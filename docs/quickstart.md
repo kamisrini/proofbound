@@ -1,0 +1,197 @@
+# Quick start: set up Proofbound on your project
+
+About 5 minutes. This page only **sets Proofbound up**. Once it's done:
+
+- every commit that changes code must name the spec it implements, and an unclaimed one is refused;
+- your agents' commits name their spec automatically;
+- every pull request gets a Proofbound check;
+- the people who review agent changes have signing keys.
+
+To use it for a change after setup, see [Your first warranty](releases/mvp/QUICKSTART.md). All other
+documentation: [docs home](README.md).
+
+**Choose your spec tool:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit). Every other step is the same
+for both.
+
+## Before you start
+
+- **Linux or macOS.** On Windows, use WSL, or see the Windows note in step 1.
+- **git**, and a **GitHub** repository if you want the pull-request check.
+- **Your project already writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
+  [Spec Kit](https://github.com/github/spec-kit). If it doesn't yet, set that tool up first.
+- **Port 55432 free**, or your own PostgreSQL (see step 1).
+
+## 1. Install the CLI
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+proofbound version
+```
+
+```text
+proofbound v0.3.2
+```
+
+- The installer puts one binary in `~/.local/bin` (`PROOFBOUND_INSTALL_DIR` changes that), never uses
+  `sudo`, and installs nothing if the download does not match the release's `SHA256SUMS`.
+  `PROOFBOUND_VERSION=v0.3.2` pins a release. If an older `proofbound` is earlier on your PATH, the
+  installer warns you and names it.
+- **Windows:** download `proofbound_windows_amd64.tar.gz` from the
+  [releases page](https://github.com/kamisrini/proofbound/releases) and extract it with `tar -xzf`.
+- **Database: nothing to set up.** On first use, Proofbound starts a private embedded PostgreSQL for
+  the repository on port 55432. It downloads it once per machine (about 15 MB, from Maven Central).
+  That download's published signature did not verify when we checked it. If that matters to you, use
+  your own PostgreSQL: `export DATABASE_URL=postgres://user:pass@host:5432/proofbound`.
+
+## 2. Set up your repository
+
+Run this once, at the root of your repository. Pick your spec tool.
+
+### OpenSpec
+
+```bash
+proofbound init openspec
+```
+
+Proofbound reads your changes from `openspec/changes/<change>/` and the specs inside them. A task
+name is the change's folder name, for example `add-csv-export`.
+
+### Spec Kit
+
+```bash
+proofbound init speckit
+```
+
+Proofbound reads your features from `specs/<feature>/spec.md`. A task name is the feature's folder
+name, for example `001-csv-export`.
+
+### What `init` writes (both tools)
+
+```text
+wrote .proofbound/sdd-profile.json
+appended .gitignore
+appended AGENTS.md
+wrote .claude/agents/proofbound-reviewer.md
+wrote .claude/settings.json
+wrote .git/hooks/commit-msg
+wrote .git/hooks/prepare-commit-msg
+wrote .github/workflows/proofbound.yml
+```
+
+| File | What it does |
+|---|---|
+| `.proofbound/sdd-profile.json` | Tells Proofbound which spec tool you use and where your specs live. |
+| `.gitignore` | Keeps Proofbound's local files out of git and lets the shared ones (keys, tests, waivers) in. |
+| `AGENTS.md` | A section that tells coding agents to start a task before writing code, and how to review. |
+| `.claude/settings.json` | Two Claude Code hooks: one refuses an agent's edit outside the spec's area as it is made, one logs which session wrote which lines. If you already had this file, `init` leaves it alone and prints the JSON to add. |
+| `.claude/agents/proofbound-reviewer.md` | An optional Claude Code reviewer subagent. |
+| `.git/hooks/commit-msg`, `prepare-commit-msg` | Add the spec claim to your commits and refuse code commits without one. These live in your clone, not in git (see step 5). |
+| `.github/workflows/proofbound.yml` | The pull-request check. |
+
+`init` is safe to run again: it leaves existing files alone (`exists`, `unchanged`).
+
+## 3. Commit the setup
+
+```bash
+git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
+git commit -m "add proofbound"
+```
+
+This commit is the one code-like change that needs no spec claim: it is the commit that first adds
+the profile.
+
+## 4. Declare the reviewers' signing keys
+
+Each person who reviews agent changes or issues warranties runs this on their own machine, and commits
+the public half. The private key never leaves their machine.
+
+```bash
+proofbound keys init --name ana
+git add .proofbound/keys
+git commit -m "declare ana's signing key"
+```
+
+```text
+key e37d9330f77e3c5a
+private ~/.config/proofbound/signing-key (never commit it)
+public .proofbound/keys/ana.pub (commit it: it declares the key for this repository)
+```
+
+A review counts only when it is signed by a key declared here, and never by the change's author or
+the spec's owner. Note your fingerprint (`e37d9330f77e3c5a` here): people who check your warranties
+need it.
+
+## 5. Turn on the pull-request check
+
+1. Push. The workflow runs on every pull request.
+2. In GitHub, go to **Settings → Branches**. Add a branch protection rule for your main branch and turn
+   on **Require status checks to pass**, then pick **proofbound**. If you skip this, a red check can
+   still be merged.
+3. Optional: in `.github/workflows/proofbound.yml`, change `kamisrini/proofbound@main` to
+   `kamisrini/proofbound@v0.3.2` to pin a release.
+
+**Teammates:** git hooks are not stored in git, so after cloning, each person runs `init` once:
+
+```bash
+proofbound init openspec   # or: proofbound init speckit
+```
+
+```text
+exists .proofbound/sdd-profile.json
+...
+wrote .git/hooks/commit-msg
+wrote .git/hooks/prepare-commit-msg
+```
+
+## 6. Check that it works
+
+A code commit with no spec claim is refused:
+
+```bash
+echo test > scratch.sh && git add scratch.sh && git commit -m "quick fix"
+```
+
+```text
+proofbound: this commit changes code (scratch.sh) but claims no spec.
+  Run `proofbound task start <change>` and commit again: the claim is added for you.
+  Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.
+```
+
+Clean up with `git reset -q scratch.sh && rm scratch.sh`. Then run the same check the pull request
+runs, against the commit before your setup:
+
+```bash
+proofbound check HEAD~2
+```
+
+```text
+Proofbound: NO CLAIMS (no commit in HEAD~2..HEAD claims a spec)
+```
+
+That's it: Proofbound is set up.
+
+## Optional, recommended
+
+- **Tests that can fail.** Commit `.proofbound/tests.json` with your test command. Reviews then undo
+  each part of an agent's change, run your tests each time, and name each part no test noticed.
+  [How](releases/mvp/QUICKSTART.md#tests-that-can-fail-optional).
+- **Fence each change.** Add a `scope.paths` file to a change's folder (`openspec/changes/<change>/` or
+  `specs/<feature>/`), one file pattern per line, before the work starts. The Claude Code hook then
+  refuses agent edits outside it, and every line changed outside it is named in review.
+
+## Troubleshooting
+
+| You see | Do this |
+|---|---|
+| `proofbound version` prints an old version | An older binary is earlier on your PATH. The installer named it; remove it. The git hooks also call `proofbound` from PATH. |
+| `task: no change "<name>": write the spec first` | Create the change folder (`openspec/changes/<name>/` or `specs/<name>/`) before `proofbound task start <name>`. |
+| A database error, or `process already listening` on 55432 | Another program holds port 55432. Stop it, or set `DATABASE_URL` to your own PostgreSQL. |
+| `init` printed JSON instead of writing `.claude/settings.json` | You already had that file. Add the printed hooks to it and commit it. |
+
+## Next steps
+
+- **Use it on a change:** [Your first warranty](releases/mvp/QUICKSTART.md): start a task, let the
+  agent work, review, get a PASS and a signed warranty.
+- **See it all first:** the [agent demo](releases/r3/DEMO-AGENT.md) (15 minutes, you type every step)
+  or the [live agent demo](releases/r3/DEMO-AGENT-LIVE.md) with a real Claude Code agent.
+- **Everything else:** the [docs home](README.md).

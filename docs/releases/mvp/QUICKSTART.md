@@ -1,55 +1,16 @@
-# Proofbound quickstart: install and get your first warranty
+# Your first warranty: use Proofbound on a change
 
 Proofbound is a warranty layer for code written by AI agents. For each commit that claims to implement
 a spec, it tells you whether someone other than the agent and its author has checked every promise in
 that spec, what the change touched outside the spec's area, and whether its tests notice when its code
-is undone, and it gives you a signed file that proves it. To see all of that on one agent's change
-first, follow the [agent demo](../r3/DEMO-AGENT.md).
+is undone, and it gives you a signed file that proves it.
 
-## 1. Install (Linux or macOS, about 10 seconds)
+**Set up first:** the [quick start](../../quickstart.md) installs the CLI and sets up your OpenSpec or
+Spec Kit repository in about 5 minutes. This page starts after that. All documentation:
+[docs home](../../README.md). To see everything on one agent's change first, follow the
+[agent demo](../r3/DEMO-AGENT.md).
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
-proofbound version
-```
-
-- It installs one binary into `~/.local/bin` (`PROOFBOUND_INSTALL_DIR` changes that) and never uses
-  `sudo`. `PROOFBOUND_VERSION=v0.3.0` pins a release.
-- It checks the download against the release's `SHA256SUMS` and installs nothing on a mismatch. That
-  checksum comes from the same place as the download, so it proves the file is intact, not that the
-  source is honest; signed releases are planned.
-- **Windows:** download `proofbound_windows_amd64.tar.gz` from the
-  [releases page](https://github.com/kamisrini/proofbound/releases) and run `tar -xzf` on it, or use
-  WSL and the command above.
-
-If an older `proofbound` comes earlier on your PATH, the installer warns and names it. To try the
-install path from a clone without the network, `bash docs/releases/mvp/demo-install.sh` builds the
-archives locally, installs from them, and runs the loop below with the installed binary.
-
-## 2. The database (nothing to set up)
-
-Proofbound keeps its record in PostgreSQL. With nothing configured, the first command starts a
-private embedded PostgreSQL for the repository on port 55432, downloading a build of it (about 15 MB,
-once per machine) from Maven Central. **Caveat:** that download's published signature did not
-verify when we checked it (`DEF-P7-001`). If that matters to you, point Proofbound at your own
-PostgreSQL instead:
-
-```bash
-export DATABASE_URL=postgres://user:pass@host:5432/proofbound
-```
-
-## 3. First warranty in your project
-
-In a repository that uses [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
-[Spec Kit](https://github.com/github/spec-kit). Starting from an empty folder instead? Follow
-[DEMO-MANUAL.md](../r3/DEMO-MANUAL.md) steps 0 to 3: it creates the repository and its first spec
-by hand.
-
-```bash
-proofbound init openspec          # or: proofbound init speckit
-git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
-git commit -m "add proofbound"
-```
+## 1. Start a task, review it, get a warranty
 
 Before an agent writes code for a change, run `proofbound task start <change-or-feature-name>`:
 every commit that changes code then ends with `Intent: sdd:<name>` without anyone typing it, and a
@@ -91,7 +52,7 @@ which parts no test noticed. It runs the commit's own code on the reviewer's mac
 Step-by-step, with what each command prints: [Release 2 demo hub §4](../r2/DEMO.md#4-use-it-on-your-own-openspec-or-spec-kit-project)
 and the [warranty demo](../r3/DEMO.md).
 
-## 4. Every pull request gets a verdict
+## 2. Every pull request gets a verdict
 
 `init` also writes `proofbound.yml` in the tenant's `.github/workflows/`. On each pull request it installs Proofbound,
 runs `proofbound sync all`, then `proofbound check origin/<base>`:
@@ -110,7 +71,7 @@ change that). Make the `proofbound` job a required status check in the branch pr
 red check can still be merged. The same check runs locally:
 `proofbound check main`.
 
-## 5. Attach the proof to a release
+## 3. Attach the proof to a release
 
 ```bash
 proofbound warranty bundle <previous-release-tag> -o dist/warranties
@@ -126,7 +87,7 @@ nothing installed can check the warranty files in a browser with `proofbound-ver
 offline against a key fingerprint they got from you separately (SIGNATURE ONLY or INVALID), and
 `warranty verify --repo` stays the full check.
 
-## 6. See it run first (from a clone, on Linux or WSL)
+## 4. See it run first (from a clone, on Linux or WSL)
 
 `bash docs/releases/mvp/demo-install.sh` needs Go (to build the release archives), GNU tar, and port
 55432 free. It builds the archives for all five platforms, then times the user's part: install →

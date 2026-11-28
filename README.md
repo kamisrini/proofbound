@@ -2,6 +2,8 @@
 
 **Proofbound is a warranty layer for code written by AI agents.**
 
+**[Quick start](docs/quickstart.md)** (set it up on your OpenSpec or Spec Kit project) · **[Docs](docs/README.md)** · [Agent demo](docs/releases/r3/DEMO-AGENT.md)
+
 People write code at a pace other people can review. Agents do not: they produce many changes a day,
 each larger than a person would write, and the commit log rarely says which agent did what, what it
 was asked to do, or whether it stayed inside that job. Proofbound keeps that record, and makes it
@@ -61,7 +63,7 @@ Each page and record says what it does not prove.
 - **The perimeter.** Compliance asks whether the agent acted only inside what was authorized. A commit
   log cannot answer that; Proofbound's Audit room answers it control by control.
 
-**Start here:** install and the agent demo, in [docs/releases/r3/README.md](docs/releases/r3/README.md).
+**Start here:** set up with the [quick start](docs/quickstart.md); all documentation is in the [docs home](docs/README.md).
 The [agent demo](docs/releases/r3/DEMO-AGENT.md) shows an agent going off-script, step by step; the
 [live agent demo](docs/releases/r3/DEMO-AGENT-LIVE.md) does it with a real Claude Code agent.
 
@@ -123,8 +125,8 @@ verification, and flagging drift when a verified spec changes.
 verdict-schema cleanup that lets `proofbound verify` run on a fresh clone. The maintained scope and
 status view is [`docs/plans/RELEASE-PLAN.md`](docs/plans/RELEASE-PLAN.md).
 
-**New to Proofbound? Start here:** [`docs/releases/r3/README.md`](docs/releases/r3/README.md), one page
-with install, the quickstart, every command and demo, and links to the earlier releases.
+**New to Proofbound? Start here:** the [quick start](docs/quickstart.md) sets it up; the
+[docs home](docs/README.md) links every guide, demo and reference.
 
 Earlier releases' pages, for history:
 
@@ -148,7 +150,8 @@ Earlier releases' pages, for history:
 curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
 ```
 
-Then follow the [quickstart](docs/releases/mvp/QUICKSTART.md) to your first warranty. Current release:
+Then follow the [quick start](docs/quickstart.md) to set up your repository, and
+[Your first warranty](docs/releases/mvp/QUICKSTART.md) to use it. Current release:
 [v0.3.2](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2).
 
 New in v0.3.2, in the browser (`proofbound ui`):

@@ -12,31 +12,25 @@ and runs entirely on your machine and in your CI.
 [agent demo](DEMO-AGENT.md) (about 15 minutes, every step typed by you). Then watch a **real** agent
 do it in the [live agent demo](DEMO-AGENT-LIVE.md) (Claude Code on your own account, about 20 minutes).
 
-This page is the one place to start. Older releases' pages are linked at the bottom as history; you do
-not need them to use Proofbound.
+This page covers the current release. All documentation starts at the [docs home](../../README.md);
+older releases' pages are linked at the bottom as history.
 
-## 1. Install (Linux or macOS)
+## 1. Install and set up
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
-proofbound version   # proofbound v0.3.2
-```
-
-The script checks the archive against `SHA256SUMS` and never uses `sudo`. Windows: download
-`proofbound_windows_amd64.tar.gz` from the
-[v0.3.2 release](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2).
+Follow the [quick start](../../quickstart.md): install the CLI and set up your OpenSpec or Spec Kit
+repository in about 5 minutes.
 
 ## 2. Use it on your repository
 
-Follow the [quickstart](../mvp/QUICKSTART.md): `proofbound init`, `proofbound task start <change>` so
-your agent's commits claim the spec automatically, have someone else review it, and get your first PASS
-and warranty. It also sets up the pull-request check.
+Follow [Your first warranty](../mvp/QUICKSTART.md): `proofbound task start <change>` so your agent's
+commits claim the spec automatically, have someone else review it, and get your first PASS, a
+pull-request verdict and a warranty.
 
 ## 3. What you can do
 
 | Goal | Command | Details |
 |---|---|---|
-| Set up a repository for OpenSpec or Spec Kit (also writes the GitHub workflow) | `proofbound init openspec` or `init speckit` | [quickstart](../mvp/QUICKSTART.md) |
+| Set up a repository for OpenSpec or Spec Kit (also writes the GitHub workflow) | `proofbound init openspec` or `init speckit` | [quick start](../../quickstart.md) |
 | Tell the hooks which spec an agent is working on, so its code commits claim it | `proofbound task start <change>`, `task stop`, `task` | [tour, chapter 13](DEMO.md#13-agents-the-claim-is-added-for-them-and-unclaimed-code-fails-the-check) |
 | Declare which files a change may touch; every line outside is named and needs a signed decision (C10) | `scope.paths` in the spec folder | [agent demo, step 3](DEMO-AGENT.md#step-3--the-spec-and-the-area-it-allows) |
 | Stop a Claude Code agent's edit outside that area as it is made, and log which session wrote which lines | the hooks `init` writes to `.claude/settings.json` (`hook pre-tool-use`, `hook post-tool-use`) | [agent demo, steps 4, 5 and 8](DEMO-AGENT.md#step-4--the-agent-starts-its-task) |
