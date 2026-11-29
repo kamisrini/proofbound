@@ -9,10 +9,14 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** (1) commit the setup fixes (item 6) once `make check` and their non-author
-review are green; (2) revise `docs/plans/ui-functional-spec.md` for its review (NEEDS_WORK: F1 cause
-function in cli not gates, F2 now answered by VD-needs-work-fix-forward-kkb4sf, F3-F9 MED fixed, F10-F13
-LOW recorded); (3) write the fix-forward spec (item 1); non-author review for each spec before code.
+**Exact next action:** build in this order, one at a time (their tests share port 55432):
+(1) signed reviews (`docs/plans/signed-reviews-spec.md`; round 2, the last, was running at the time of
+writing); (2) fix-forward (`docs/plans/fix-forward-spec.md`, accepted); (3) the UI pass
+(`docs/plans/ui-functional-spec.md`, accepted; its 1b also gets signed-review cause rows). Each gets one
+non-author code review. **Release signing (`e9ffe8b`) is committed but must NOT be pushed** until the
+v0.3.2 republish uploads `SHA256SUMS.sig` (install.sh refuses an unsigned release). Owner to-dos:
+back up `~/.config/proofbound/release-key` offline; confirm pilot@proofbound.app both ways; send the
+pilot terms to a lawyer.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
@@ -28,7 +32,8 @@ LOW recorded); (3) write the fix-forward spec (item 1); non-author review for ea
 - **A stranger reaches a PASS:** 6. quick-start fixes + `keys init` reuses the machine key (CLI-INV-85)
   + one-command-per-line usage + workflow comment (`CI-launch-setup-polish-a2hl8o`, built, uncommitted);
   7. "Your first warranty" as a typed walkthrough, incl. fix-forward; 8. PR check proven on a brand-new
-  GitHub repo; 9. `DEF-AGENT-NATIVE-INTENT-001`.
+  GitHub repo (DONE 2026-11-29: private `kamisrini/proofbound-pr-check-proof` PR #1, v0.3.2 Action red NO REVIEW
+  then green WARRANTED after a signed review; re-run it after the republish); 9. `DEF-AGENT-NATIVE-INTENT-001`.
 - **Reliability:** 10. `DEF-FIRST-START-CRASH-001`; 11. `DEF-REPORT-WEEK-V2-001` (fix, not hide).
 - **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
   first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. final gate.
