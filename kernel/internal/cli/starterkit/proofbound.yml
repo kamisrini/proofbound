@@ -1,6 +1,7 @@
 # Proofbound pull-request check: is every commit that claims a spec verified by someone other than
 # its author? Written by `proofbound init`; edit freely. Docs: docs/releases/mvp/QUICKSTART.md in the
-# Proofbound repository. Pin `@main` to a release tag once one is published.
+# Proofbound repository. To take updates only when you choose, pin `@main` to a release tag from
+# https://github.com/kamisrini/proofbound/releases (for example `@v0.3.2`).
 name: proofbound
 on: pull_request
 jobs:

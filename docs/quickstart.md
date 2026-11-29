@@ -121,6 +121,10 @@ A review counts only when it is signed by a key declared here, and never by the 
 the spec's owner. Note your fingerprint (`e37d9330f77e3c5a` here): people who check your warranties
 need it.
 
+**Second project on the same machine?** Run the same command. Your machine keeps one signing key, so
+`keys init` declares that key in this repository too and says so (`this machine's existing key,
+reused`). The fingerprint is the same in every repository.
+
 ## 5. Turn on the pull-request check
 
 1. Push. The workflow runs on every pull request.
@@ -161,7 +165,7 @@ Clean up with `git reset -q scratch.sh && rm scratch.sh`. Then run the same chec
 runs, against the commit before your setup:
 
 ```bash
-proofbound check HEAD~2
+proofbound check HEAD~2   # HEAD~2: the commit before steps 3 and 4; adjust if you made more commits
 ```
 
 ```text

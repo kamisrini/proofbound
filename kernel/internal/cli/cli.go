@@ -38,7 +38,34 @@ import (
 	"github.com/kamisrini/proofbound/kernel/internal/twin"
 )
 
-const usage = "usage: proofbound version | proofbound task [start <change>|stop] | proofbound ui [--base <ref>] [--port <n>] [--open] [--agent-review] | proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open] | proofbound check <base> [--markdown] [--require-claims] | proofbound sync {git|checks|sessions|reviews|github|all} | proofbound sync intent {records|specdir|sdd|all} | proofbound migrate historical-evidence | proofbound rebuild | proofbound verify | proofbound report {week|github|drift|intent <id>|requirement <id>} | proofbound report agents <base> [--json] | proofbound intent check --commit <sha> | proofbound gates {canary|enforce} | proofbound twin replay [--through <seq>] [--candidate <file>] | proofbound init {openspec|speckit} [--owner <name>] | proofbound review {draft <commit>|seal <draft-dir>} | proofbound review agent <commit> --agent-review [--yes] | proofbound keys init [--name <name>] | proofbound keys git-sign | proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD> | proofbound warranty export <commit> [-o <file>] | proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>] | proofbound warranty cosign <file> [-o <file>] | proofbound warranty bundle <base> [-o <dir>]"
+// usage prints one command per line (the first line keeps "usage: proofbound version").
+var usage = "usage: " + strings.Join([]string{
+	"proofbound version",
+	"proofbound task [start <change>|stop]",
+	"proofbound ui [--base <ref>] [--port <n>] [--open] [--agent-review]",
+	"proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open]",
+	"proofbound check <base> [--markdown] [--require-claims]",
+	"proofbound sync {git|checks|sessions|reviews|github|all}",
+	"proofbound sync intent {records|specdir|sdd|all}",
+	"proofbound migrate historical-evidence",
+	"proofbound rebuild",
+	"proofbound verify",
+	"proofbound report {week|github|drift|intent <id>|requirement <id>}",
+	"proofbound report agents <base> [--json]",
+	"proofbound intent check --commit <sha>",
+	"proofbound gates {canary|enforce}",
+	"proofbound twin replay [--through <seq>] [--candidate <file>]",
+	"proofbound init {openspec|speckit} [--owner <name>]",
+	"proofbound review {draft <commit>|seal <draft-dir>}",
+	"proofbound review agent <commit> --agent-review [--yes]",
+	"proofbound keys init [--name <name>]",
+	"proofbound keys git-sign",
+	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
+	"proofbound warranty export <commit> [-o <file>]",
+	"proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>]",
+	"proofbound warranty cosign <file> [-o <file>]",
+	"proofbound warranty bundle <base> [-o <dir>]",
+}, "\n       ")
 
 const verifyTimeout = 15 * time.Minute
 

@@ -39,8 +39,22 @@ func keysInit(ctx context.Context, root, name string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	pub, err := pbwarranty.InitKey(path)
-	if err != nil {
+	// A machine has one signing key for every repository it reviews in (CLI-INV-85): when it already
+	// exists, declare it here instead of refusing; it is loaded with LoadKey's checks and never replaced
+	// (W-INV-8). A key inside a git work tree is refused, as InitKey refuses to create one there, so a
+	// private key is never declared from a place `git add` could commit it (review F1).
+	var pub ed25519.PublicKey
+	existing := false
+	if _, statErr := os.Lstat(path); statErr == nil {
+		if strings.TrimSpace(gitOutput(ctx, filepath.Dir(path), "rev-parse", "--is-inside-work-tree")) == "true" {
+			return fmt.Errorf("keys init: %s is inside a git work tree; move it out (or set PROOFBOUND_KEY to a key outside any repository)", path)
+		}
+		priv, err := pbwarranty.LoadKey(path)
+		if err != nil {
+			return err
+		}
+		pub, existing = priv.Public().(ed25519.PublicKey), true
+	} else if pub, err = pbwarranty.InitKey(path); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(pubPath), 0o755); err != nil {
@@ -52,7 +66,14 @@ func keysInit(ctx context.Context, root, name string, output io.Writer) error {
 	if err := appendMissingLines(output, root, ".gitignore", []string{"!.proofbound/keys/"}); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(output, "key %s\nprivate %s (never commit it)\npublic %s (commit it: it declares the key for this repository)\n", pbwarranty.Fingerprint(pub), path, pubPath)
+	private := "private %s (never commit it)\n"
+	if existing {
+		private = "private %s (this machine's existing key, reused; never commit it)\n"
+		if os.Getenv("PROOFBOUND_KEY") != "" {
+			private = "private %s (the existing key from $PROOFBOUND_KEY, reused; never commit it)\n"
+		}
+	}
+	_, err = fmt.Fprintf(output, "key %s\n"+private+"public %s (commit it: it declares the key for this repository)\n", pbwarranty.Fingerprint(pub), path, pubPath)
 	return err
 }
 
