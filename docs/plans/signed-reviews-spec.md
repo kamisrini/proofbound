@@ -1,6 +1,7 @@
 # Spec: the check counts only signed reviews by keys declared at the base
 
-**Status:** draft 2, 2026-11-29, not built. Round 1 NEEDS_WORK (§7); round 2 is the last. Decision: VD-warranted-needs-signed-reviews-m2oz8o (owner,
+**Status:** draft 3, 2026-11-29, **accepted for build** (Law 11 budget spent: round 2 found 1 HIGH and
+3 MED, all fixed here without a third round, §7-§8; §8 is normative and overrides earlier text). Decision: VD-warranted-needs-signed-reviews-m2oz8o (owner,
 2026-11-29). Resolves `DEF-KEY-ADDED-IN-RANGE-001` when built.
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
 
@@ -164,3 +165,59 @@ is NO CLAIMS. A root commit can't be in `base..HEAD`, so there is no such case.
 - **F7:** Proofbound's own repository is stated.
 - **LOWs:** F8 (removed by F1), F9 (the key rule wording aligned with fix-forward) and F10 (controls
   and cases added).
+
+**Round 2 (non-author, 2026-11-29): NEEDS_WORK, 1 HIGH, 3 MED, 3 LOW.** Round 1 status: F2, F4 and
+F6-F9 fixed; F1, F3, F5 and F10 partly, and completed by §8. The reviewer confirmed the per-row rule
+can be built from what the ledger stores. The reviews connector's payload carries `artifact_path`,
+`artifact_sha256` and `declared_reviewer` (reviews.go:221-225), and `ParseObligationVerdict` /
+`ParseRequirementReview` already enforce path and self-digest (v2.go:90-99, 326).
+
+## 8. Round 2 amendments (normative)
+
+**N1 (HIGH), deleted and reverted reviews are judged from git, not the ledger.** §1 rule 2 is
+replaced. For every path under `docs/verification/verdicts/` that a commit in `base..HEAD` added,
+changed or deleted (`git log --name-status base..HEAD`), X is BLOCKED when that path is about X (an
+`OV-`/`RR-` record whose parsed commit or revision is X's) and either:
+- it is absent at HEAD: `review record deleted in this range: <path>`; or
+- HEAD's blob equals an earlier blob of that path (the base's included) that a later commit in the
+  range replaced: `review record reverted in this range: <path>`.
+
+A ledger row whose bytes aren't at HEAD simply doesn't count under rule 1, so there is no "fresh
+ledger" advice, and no false BLOCK on a developer's ledger that synced other branches. Both tests run
+on a fresh ledger, as the Action does (`fresh_ledger_e2e_test.go`).
+
+**N2 (MED), option B (cosign) no longer makes a commit reviewed for `check` or `export`.**
+- A reviewer proves a review only by a `.sig` (option A).
+- `warranty cosign` stays, as an extra signature on a warranty that is already exportable, and
+  `warranty verify` keeps accepting cosignatures on warranties issued before this change (W-INV-9
+  unchanged for verification).
+- Seal's unsigned message drops "until the reviewer cosigns".
+- §4 adds `docs/releases/r3/demo-warranty.sh` (its steps 2-5 export after an unsigned seal: it seals
+  signed instead, and shows cosign as an extra signature), `docs/releases/r3/DEMO-AGENT-LIVE.md` and
+  `docs/releases/r2/DEMO.md`.
+
+**N3 (MED), the neutral control.** Renaming a record breaks its `artifact_path`, so that control
+would rightly fail. The neutral control is instead: add an unrelated signed RR for another
+requirement. It must survive.
+
+**N4 (MED), `check` runs its own query.**
+- `obligation_verdicts_view` has no reviewer column, and the gate's count exposes no row ids.
+  `check` runs its own targets-and-rows query, joining `events` on `event_id` for `artifact_path`,
+  `artifact_sha256` and `declared_reviewer`.
+- **Test:** this query and the gate's select the same target set for every gate fixture (a
+  disagreement fails the test).
+
+**N5 (LOW), how authors are compared.**
+- Comparing by public key applies to the verified signer, and to an author or agent whose `KeyName`
+  has a declared key.
+- Otherwise the comparison is by `KeyName`. A git author name is a claim, not a proof, and the
+  release notes say so.
+
+**N6 (LOW), the spec owner can't review.** Whoever is the profile's owner of the spec paths (`init
+--owner`, default `project-owner`) can't be the reviewer: seal already refuses it (starter.go:539),
+and rule 4 now blocks it in `check`. The "spec owner" reason names the fix: a different reviewer, or
+change the owners pattern in `.proofbound/sdd-profile.json`. The quick start and release notes state
+that a reviewer must be someone other than the spec's owner and the code's writers.
+
+**N7 (LOW), hand-written test records.** The case-variant self-review and reverted-revision tests
+write their records by hand, as the e2e helpers do, because seal refuses both.
