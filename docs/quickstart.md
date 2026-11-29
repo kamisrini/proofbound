@@ -120,9 +120,12 @@ private ~/.config/proofbound/signing-key (never commit it)
 public .proofbound/keys/ana.pub (commit it: it declares the key for this repository)
 ```
 
-A review counts only when it is signed by a key declared here, and never by the change's author or
-the spec's owner. Note your fingerprint (`e37d9330f77e3c5a` here): people who check your warranties
-need it.
+A review counts only when it is signed by a key declared here **before the pull request it reviews**:
+merge this commit first, because a key added or changed inside a pull request never counts. The
+reviewer must be someone other than the spec's owner and the code's writers (its author, co-authors
+and agents); a git author name is a claim, not a proof, so declare a key for each writer too. An
+unsigned review is recorded but never makes `check` pass. Note your fingerprint (`e37d9330f77e3c5a`
+here): people who check your warranties need it.
 
 **Second project on the same machine?** Run the same command. Your machine keeps one signing key, so
 `keys init` declares that key in this repository too and says so (`this machine's existing key,

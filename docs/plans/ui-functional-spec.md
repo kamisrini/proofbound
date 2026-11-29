@@ -98,10 +98,17 @@ is collected), and the test that proves it.
 | Tests baseline did not pass / unreliable / whole change not caught | Said in those words, with the test command (tests.go:501-526). |
 | Review status unreadable | "The review record's status can't be read: re-seal the review." |
 | NEEDS_WORK with none of the above | "The reviewer recorded NEEDS_WORK without marking a promise or line: open the review." |
+| Review not signed / signature does not verify (CLI-INV-98) | "The review of this change isn't signed: `docs/verification/verdicts/OV-….md` has no signature. The reviewer seals it with their declared key." |
+| Review key not declared at the base / missing at HEAD / shared by two names (CLI-INV-98) | "demo-reviewer's key was added in this pull request, so their review doesn't count yet: merge the key first, then review again." |
+| Review not independent (CLI-INV-98) | "demo-reviewer is the author of this change, so their review doesn't count: someone else reviews it." |
+| Review record not at HEAD / deleted / reverted in the range (CLI-INV-98) | "A review of this change was deleted in this pull request: `docs/verification/verdicts/OV-….md`. Restore it, or review again." |
 
 - Each line-level cause shows its code excerpt (the bench's read-only diff rendering) and a **Show
   the line** link. The raw gate reason stays under **Details**, and in the JSON.
-- Self-review is **not** a block cause. It is C8's own exception, with its own label.
+- Self-review is **not** a block cause. It is C8's own exception, with its own label. Amended
+  2026-11-29 (signed-reviews-spec §2): a `check` BLOCK under CLI-INV-98 is a cause, read from the
+  `check` line's reason, so a signature BLOCK with every promise PROVEN still names its cause; the
+  signed-review rows above get one fixture each, like every other cause.
 - **Test:** one fixture per cause, including review incomplete and status unreadable. Each page names
   exactly that cause, and only it. A neutral control, run on every fixture: changing the gate's reason
   text changes no cause.

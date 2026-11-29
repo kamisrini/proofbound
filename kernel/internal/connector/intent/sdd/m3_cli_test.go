@@ -32,6 +32,8 @@ const m3Profile = `{
 type m3Tenant struct {
 	t    *testing.T
 	root string
+	// reviewerKey is proofbound-reviewer's key once declareReviewer ran: review seals signed with it.
+	reviewerKey string
 }
 
 func newM3Tenant(t *testing.T) *m3Tenant {

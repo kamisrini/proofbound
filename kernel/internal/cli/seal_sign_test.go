@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -18,7 +19,9 @@ import (
 func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 	short := sealCommit[:12]
 	artifacts := []string{"docs/verification/verdicts/RR-" + short + "-1.md", "docs/verification/verdicts/OV-" + short + "-1.md"}
-	declare := func(t *testing.T, root string, pub ed25519.PublicKey) {
+	// declareInTree writes the key line in the working tree only; declare also commits it, so HEAD
+	// declares it (CLI-INV-19 amended: seal reads the key from HEAD).
+	declareInTree := func(t *testing.T, root string, pub ed25519.PublicKey) {
 		t.Helper()
 		p := filepath.Join(root, ".proofbound", "keys", "proofbound-reviewer.pub")
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -27,6 +30,12 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 		if err := os.WriteFile(p, []byte(pbwarranty.PubLine(pub)), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	declare := func(t *testing.T, root string, pub ed25519.PublicKey) {
+		t.Helper()
+		declareInTree(t, root, pub)
+		sealGit(t, root, "add", "--", ".proofbound/keys")
+		sealGit(t, root, "commit", "-q", "-m", "declare the reviewer's key")
 	}
 	localKey := func(t *testing.T) ed25519.PublicKey {
 		t.Helper()
@@ -54,7 +63,7 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 	}
 
 	t.Run("declared and held: signs", func(t *testing.T) {
-		root := t.TempDir()
+		root := sealRepo(t)
 		pub := localKey(t)
 		declare(t, root, pub)
 		out, err := seal(t, root)
@@ -70,18 +79,29 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 		}
 	})
 	t.Run("no key declared: unsigned with a notice", func(t *testing.T) {
-		root := t.TempDir()
+		root := sealRepo(t)
 		localKey(t)
 		out, err := seal(t, root)
-		if err != nil || !strings.Contains(out, "unsigned: no key declared for proofbound-reviewer") {
+		if err != nil || !strings.Contains(out, "unsigned: this review will not count in check until it is signed by a key declared before the pull request") {
 			t.Fatalf("%v\n%s", err, out)
 		}
 		if _, err := os.Lstat(filepath.Join(root, artifacts[0]+".sig")); err == nil {
 			t.Fatal("an unsigned seal wrote a .sig")
 		}
 	})
+	t.Run("declared in the working tree only: unsigned with a notice", func(t *testing.T) {
+		root := sealRepo(t)
+		declareInTree(t, root, localKey(t))
+		out, err := seal(t, root)
+		if err != nil || !strings.Contains(out, "unsigned: this review will not count in check") || !strings.Contains(out, "HEAD declares no .proofbound/keys/proofbound-reviewer.pub") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if _, err := os.Lstat(filepath.Join(root, artifacts[0]+".sig")); err == nil {
+			t.Fatal("a seal signed with a key HEAD does not declare")
+		}
+	})
 	t.Run("declared, another key here: refuses", func(t *testing.T) {
-		root := t.TempDir()
+		root := sealRepo(t)
 		localKey(t)
 		declare(t, root, ed25519.NewKeyFromSeed(make([]byte, 32)).Public().(ed25519.PublicKey))
 		if _, err := seal(t, root); err == nil || !strings.Contains(err.Error(), "not the key declared") {
@@ -90,7 +110,7 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 		wroteNothing(t, root, "mismatch")
 	})
 	t.Run("declared, no key here: refuses", func(t *testing.T) {
-		root := t.TempDir()
+		root := sealRepo(t)
 		t.Setenv("PROOFBOUND_KEY", filepath.Join(t.TempDir(), "missing"))
 		declare(t, root, ed25519.NewKeyFromSeed(make([]byte, 32)).Public().(ed25519.PublicKey))
 		if _, err := seal(t, root); err == nil || !strings.Contains(err.Error(), "cannot use one") {
@@ -99,7 +119,7 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 		wroteNothing(t, root, "missing key")
 	})
 	t.Run("an existing .sig: refuses", func(t *testing.T) {
-		root := t.TempDir()
+		root := sealRepo(t)
 		declare(t, root, localKey(t))
 		p := filepath.Join(root, filepath.FromSlash(artifacts[1]+".sig"))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -113,6 +133,25 @@ func TestReviewSealSignsWithTheDeclaredKey(t *testing.T) {
 		}
 		wroteNothing(t, root, "existing sig")
 	})
+}
+
+// sealRepo is an empty git repository with one commit, so HEAD exists and declares no key.
+func sealRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	sealGit(t, root, "init", "-q", "-b", "main")
+	sealGit(t, root, "commit", "-q", "--allow-empty", "-m", "root")
+	return root
+}
+
+func sealGit(t *testing.T, root string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=fixture", "GIT_AUTHOR_EMAIL=fixture@example.invalid", "GIT_COMMITTER_NAME=fixture", "GIT_COMMITTER_EMAIL=fixture@example.invalid")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
 }
 
 func mustLoad(t *testing.T) ed25519.PrivateKey {

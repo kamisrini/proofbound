@@ -24,6 +24,7 @@ func TestWarrantyEndToEnd(t *testing.T) {
 	}
 	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n- **SC-001**: An export of 10k rows completes in under 2 seconds.\n")
 	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	m.declareReviewer() // the shared signed-review fixture: the reviewer's key is declared before x
 	m.commit("specify 001-export")
 	m.write("src/x", "one\n")
 	x := m.commit("implement 001-export", "Intent: sdd:001-export")
@@ -41,12 +42,8 @@ func TestWarrantyEndToEnd(t *testing.T) {
 		t.Fatal("a refused export wrote a file")
 	}
 
-	// MVP step 3 (A): the reviewer has their own declared key, so seal signs the review.
-	t.Setenv("PROOFBOUND_KEY", filepath.Join(t.TempDir(), "reviewer-key"))
-	m.mustRun("keys", "init", "--name", "proofbound-reviewer")
+	// MVP step 3 (A): the reviewer's own key is declared, so seal signs the review.
 	m.review(x, "SATISFIED")
-	t.Setenv("PROOFBOUND_KEY", "")
-	gitIn(t, m.root, "add", "--", ".proofbound/keys")
 	m.commit("review x")
 	m.mustRun("sync", "all")
 	mustContain(t, m.mustRun("warranty", "export", x, "-o", out), "warranty ", "obligations=2")
@@ -111,9 +108,9 @@ func TestWarrantyEndToEnd(t *testing.T) {
 	}
 }
 
-// MVP step 3 (B, CLI-INV-27, W-INV-2 amended): an unsigned review exports with a warning and verifies
-// UNREVIEWED (exit 3); the reviewer's `warranty cosign` makes it VALID; a repeat, and a key that is
-// not a declared reviewer's, are refused.
+// MVP step 3 (B, CLI-INV-27), W-INV-2 amended by signed-reviews-spec §8 N2: an unsigned review no
+// longer exports (the same reason `check` gives); once the review is signed it exports VALID, and
+// `warranty cosign` is an extra signature on it: the exporter's key and a repeat are refused.
 func TestWarrantyCosignEndToEnd(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("PROOFBOUND_KEY", "")
@@ -126,6 +123,7 @@ func TestWarrantyCosignEndToEnd(t *testing.T) {
 	}
 	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n")
 	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	m.declareReviewer()
 	m.commit("specify 001-export")
 	m.write("src/x", "one\n")
 	x := m.commit("implement 001-export", "Intent: sdd:001-export")
@@ -134,24 +132,42 @@ func TestWarrantyCosignEndToEnd(t *testing.T) {
 	m.commit("declare key")
 	m.mustRun("sync", "all")
 	m.mustRun("review", "draft", x)
-	m.review(x, "SATISFIED") // no key declared for the reviewer: unsigned
-	m.commit("review x")
+	m.review(x, "SATISFIED")
+	// The review committed without its signatures: export refuses it, writing nothing.
+	sigs, _ := filepath.Glob(filepath.Join(m.root, "docs", "verification", "verdicts", "*-"+x[:12]+"-1.md.sig"))
+	if len(sigs) != 2 {
+		t.Fatalf("calibration: %d review signatures", len(sigs))
+	}
+	kept := map[string][]byte{}
+	for _, sig := range sigs {
+		kept[sig], _ = os.ReadFile(sig)
+		if err := os.Remove(sig); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.commit("review x, unsigned")
 	m.mustRun("sync", "all")
-
 	out := filepath.Join(t.TempDir(), "w.json")
-	mustContain(t, m.mustRun("warranty", "export", x, "-o", out), "warning: unreviewed", "warranty ")
-	if code, msg := runCLI(t, t.TempDir(), "warranty", "verify", out, "--repo", m.root); code != 3 || !strings.HasPrefix(msg, "UNREVIEWED ") {
-		t.Fatalf("an unsigned review: exit %d\n%s", code, msg)
+	if code, msg := runCLI(t, m.root, "warranty", "export", x, "-o", out); code == 0 || !strings.Contains(msg, "warranty: review not signed: docs/verification/verdicts/") {
+		t.Fatalf("an unsigned review exported: exit %d\n%s", code, msg)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Fatal("a refused export wrote a file")
+	}
+	for sig, data := range kept {
+		m.write(strings.TrimPrefix(sig, m.root+string(filepath.Separator)), string(data))
+	}
+	m.commit("sign the review")
+	m.mustRun("sync", "all")
+	mustContain(t, m.mustRun("warranty", "export", x, "-o", out), "warranty ")
+	if code, msg := runCLI(t, t.TempDir(), "warranty", "verify", out, "--repo", m.root); code != 0 || !strings.HasPrefix(msg, "VALID ") {
+		t.Fatalf("a signed review: exit %d\n%s", code, msg)
 	}
 	// The exporter's own key is not a reviewer's.
 	if code, msg := runCLI(t, m.root, "warranty", "cosign", out); code != 1 || !strings.Contains(msg, "not the declared key of a reviewer") {
 		t.Fatalf("exporter cosign: exit %d\n%s", code, msg)
 	}
-
-	t.Setenv("PROOFBOUND_KEY", filepath.Join(t.TempDir(), "reviewer-key"))
-	m.mustRun("keys", "init", "--name", "proofbound-reviewer")
-	gitIn(t, m.root, "add", "--", ".proofbound/keys")
-	m.commit("declare the reviewer's key")
+	t.Setenv("PROOFBOUND_KEY", m.reviewerKey)
 	cosigned := filepath.Join(t.TempDir(), "cosigned.json")
 	mustContain(t, m.mustRun("warranty", "cosign", out, "-o", cosigned), "cosigned ", "reviewer=proofbound-reviewer", "now=VALID")
 	clone := filepath.Join(t.TempDir(), "clone")

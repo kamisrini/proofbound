@@ -41,9 +41,9 @@ pull-request verdict and a warranty.
 | See what each control gives evidence toward in SOC 2, ISO 27001, NIST SSDF and the EU AI Act | the Audit room, or [FRAMEWORK-MAP.md](../../compliance/FRAMEWORK-MAP.md) | [release notes](RELEASE-NOTES.md) |
 | Record history: commits, specs, reviews | `proofbound sync all` | [quickstart](../mvp/QUICKSTART.md) |
 | Review a commit against its spec, signed by the reviewer's key | `proofbound review draft <commit>`, then `review seal` | [quickstart](../mvp/QUICKSTART.md) |
-| Check a pull request: is every spec-claiming commit verified, and does every code commit claim a spec? | `proofbound check <base>`, or the GitHub Action | [quickstart](../mvp/QUICKSTART.md) |
+| Check a pull request: is every spec-claiming commit verified by a signed, independent review (by a key declared and merged before the pull request), and does every code commit claim a spec? | `proofbound check <base>`, or the GitHub Action | [quickstart](../mvp/QUICKSTART.md) |
 | Export a signed warranty, and verify one with no database | `proofbound warranty export`, `warranty verify` | [tour](DEMO.md) |
-| Add a reviewer's signature to an existing warranty | `proofbound warranty cosign` | [release notes](RELEASE-NOTES.md) |
+| Add a reviewer's extra signature to a warranty that is already exportable (it no longer makes a commit reviewed: only a review signed at seal does) | `proofbound warranty cosign` | [release notes](RELEASE-NOTES.md) |
 | Attach proof to a release: signed files, a verification page, an index, a badge | `proofbound warranty bundle <base>` | [release notes](RELEASE-NOTES.md) |
 | See which verified specs have since changed | `proofbound report drift` | [R2 demo](../r2/DEMO.md) |
 | Audit, review and track promises in a browser: Audit room, Now, Review bench, Changes, Promise map, Agent surface | `proofbound ui` | [manual, step 15](DEMO-MANUAL.md#step-15--the-audit-room-audit-the-release-in-a-browser-and-close-the-exception) |
@@ -65,8 +65,8 @@ jq, Go to build the CLI (the loop demo accepts `PROOFBOUND_BIN=<installed binary
 | **The full tour (start here)** | Every feature in order on one Spec Kit project, explained chapter by chapter with why each matters, in [DEMO.md](DEMO.md) | `bash docs/releases/r3/tour.sh` |
 | **By hand, step by step** | The same tour, but you type every command, with what each step does and its business value, in [DEMO-MANUAL.md](DEMO-MANUAL.md) | follow [DEMO-MANUAL.md](DEMO-MANUAL.md) (about 20–30 minutes) |
 | Install like a stranger | Builds the release archives, installs from them with `install.sh`, and times install → first gate PASS (Linux or WSL) | `bash docs/releases/mvp/demo-install.sh` |
-| The warranty loop | Spec → claiming commit → independent review → gate PASS → drift when the spec changes (OpenSpec or Spec Kit) | `bash docs/releases/r2/demo-loop.sh speckit` |
-| Portable signed warranty | Export a warranty, verify it on a fresh clone, UNREVIEWED until the reviewer signs, then VALID | `bash docs/releases/r3/demo-warranty.sh speckit` |
+| The warranty loop | Spec → claiming commit → independent signed review → the gate passes → drift when the spec changes (OpenSpec or Spec Kit) | `bash docs/releases/r2/demo-loop.sh speckit` |
+| Portable signed warranty | Export a warranty for a commit reviewed and signed by a reviewer whose key was declared first, verify it VALID on a fresh clone, add the reviewer's cosignature | `bash docs/releases/r3/demo-warranty.sh speckit` |
 | Shareable proof for a release | `warranty bundle`: signed files, `VERIFY.md`, `index.json`, badge, checked from a fresh clone | `bash docs/releases/mvp/demo-share.sh` |
 | A real OpenSpec repository at scale | Proofbound run over OpenSpec's own history (clones it from GitHub) | `bash docs/releases/r2/demo-openspec.sh` |
 

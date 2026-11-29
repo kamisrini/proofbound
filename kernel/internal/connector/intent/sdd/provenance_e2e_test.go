@@ -43,6 +43,7 @@ func TestSessionProvenanceEndToEnd(t *testing.T) {
 	}
 	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n")
 	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	m.declareReviewer() // the shared signed-review fixture (CLI-INV-98): seal reads the key from HEAD
 	m.commit("specify 001-export")
 	file := filepath.Join(m.root, "src", "x.sh")
 	m.write("src/x.sh", "echo header row\necho first row\n")
@@ -60,8 +61,6 @@ func TestSessionProvenanceEndToEnd(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), `"provenance"`) {
 		t.Fatalf("draft.json has no provenance: %v %s", err, raw)
 	}
-	t.Setenv("PROOFBOUND_KEY", filepath.Join(t.TempDir(), "reviewer-key"))
-	m.mustRun("keys", "init", "--name", "proofbound-reviewer")
 	m.review(x, "SATISFIED")
 	rec, err := os.ReadFile(filepath.Join(m.root, "docs", "verification", "verdicts", "PROV-"+x[:12]+".json"))
 	if err != nil || !strings.Contains(string(rec), "e2e-session-1") {

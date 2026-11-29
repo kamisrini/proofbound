@@ -255,8 +255,39 @@ and never uses `sudo`. Quickstart:
 
 ## Changes in behaviour
 
+- **`proofbound check` counts only signed, independent reviews by keys declared at the base**
+  (v0.3.2, [`VD-warranted-needs-signed-reviews-m2oz8o`](../../decisions/VD-warranted-needs-signed-reviews-m2oz8o.md),
+  CLI-INV-98). After the gate passes, each review it counted must be committed at HEAD byte for byte,
+  carry a `.sig` that verifies, and be signed by the reviewer's key declared with the same public key
+  at the pull request's base and at HEAD; the reviewer must not be the change's author, a co-author,
+  an agent named on it, its verified signer or the spec's owner. A review record about the commit
+  deleted or reverted inside the pull request also blocks it. Otherwise the commit is **BLOCKED**
+  with the reason and the fix (`review not signed`, `review key not declared at the base`, …).
+  - Declare and merge a reviewer's key (`proofbound keys init --name <reviewer>`) **before** the pull
+    request whose reviews it signs: a key added or changed inside a pull request never counts.
+  - `review seal` reads the reviewer's key from HEAD, not the working tree. With none it still writes
+    the review, and says `unsigned: this review will not count in check until it is signed by a key
+    declared before the pull request`. Unsigned reviews sealed earlier stop counting until sealed again.
+  - `warranty export` refuses what `check` would block, with the same reason. `warranty cosign` stays,
+    as an extra signature on a warranty that is already exportable, and `warranty verify` still accepts
+    cosignatures on warranties issued earlier; a cosignature no longer makes a commit reviewed.
+  - `gates canary` / `gates enforce` are the raw gate and now say so in one more line,
+    "gate only; `proofbound check` also requires signed, independent reviews".
+  - `check` reads the range's whole history, merges included, so a review deleted, rewritten or
+    reverted inside the pull request blocks it; history erased by a force-push is out of its reach,
+    so branch protection (no force-push to the protected branch) is assumed.
+  - `warranty export <commit> [--base <rev>]` judges the reviews against the pull request's base: by
+    default the merge-base with origin/HEAD, or, once merged, the base of the merge commit that
+    brought the commit in (its parent for a squash, rebase or fast-forward). This guards an honest
+    exporter; a recipient relies on `warranty verify` and the pull-request check.
+  - A git author or co-author name is a claim, not a proof: it is compared by key name, and by key only
+    when that name has a declared key. Give every writer and reviewer their own key.
+  - Proofbound's own repository declares no reviewer keys and its historical verdicts are unsigned, so
+    `proofbound check <old base>` on it reads those claims as BLOCKED; its own gate (`make check`) does
+    not run tenant `check`.
 - `warranty verify` now returns **UNREVIEWED (exit 3)** for a warranty whose reviewer has not signed;
-  warranties made before reviewer signatures existed verify UNREVIEWED until the reviewer cosigns.
+  warranties made before reviewer signatures existed verify UNREVIEWED until the reviewer cosigns
+  (verification only: since v0.3.2 `check` and `export` need reviews signed at seal).
 - Reviewer and owner names are compared by key name: `Alice` and `alice` are one person.
 - `proofbound check` lists a mistyped claim (for example `intent: SDD:x`) as UNBOUND instead of ignoring it.
 

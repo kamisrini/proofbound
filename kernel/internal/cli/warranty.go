@@ -195,17 +195,31 @@ func warrantyBody(ctx context.Context, ledger *store.Store, sha string) (pbwarra
 // warrantyExport writes a signed warranty for a commit whose readiness gate is PASS, after verifying
 // it against this repository exactly as a recipient would; it never writes one that would not
 // verify (W-INV-2).
-func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, out string, output io.Writer) error {
+func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, out, base string, output io.Writer) error {
 	sha, err := resolveCommit(ctx, root, arg)
 	if err != nil {
 		return err
 	}
-	data, body, _, unreviewed, err := buildWarranty(ctx, root, ledger, sha)
+	// W-INV-2 amended (signed-reviews-spec §2): once the gate says PASS, export refuses what `check`
+	// would BLOCK under CLI-INV-98, with the same reason, judged over the pull request's range
+	// (exportBase), before it signs anything.
+	from, err := exportBase(ctx, root, sha, base)
+	if err != nil {
+		return err
+	}
+	signed := func() error {
+		why, err := exportSignedReviewsReason(ctx, root, ledger, sha, from)
+		if err == nil && why != "" {
+			err = fmt.Errorf("warranty: %s", why)
+		}
+		return err
+	}
+	data, body, _, unreviewed, err := buildWarrantyAfter(ctx, root, ledger, sha, signed)
 	if err != nil {
 		return err
 	}
 	if unreviewed != nil {
-		if _, werr := fmt.Fprintf(output, "warning: %v; it will verify UNREVIEWED until the reviewer runs `proofbound warranty cosign`\n", unreviewed); werr != nil {
+		if _, werr := fmt.Fprintf(output, "warning: %v; it will verify UNREVIEWED until every named reviewer's records are signed\n", unreviewed); werr != nil {
 			return werr
 		}
 	}
@@ -237,6 +251,12 @@ func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, 
 // file bytes, the body, the proven reviewers, and a non-nil unreviewed error when the result is
 // UNREVIEWED; any other failure is err, and nothing is returned to write.
 func buildWarranty(ctx context.Context, root string, ledger *store.Store, sha string) ([]byte, pbwarranty.Body, []pbwarranty.ProvenReviewer, error, error) {
+	return buildWarrantyAfter(ctx, root, ledger, sha, nil)
+}
+
+// buildWarrantyAfter is buildWarranty with passed, when given, run once the gate says PASS: its
+// error stops the build (W-INV-2 amended).
+func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, sha string, passed func() error) ([]byte, pbwarranty.Body, []pbwarranty.ProvenReviewer, error, error) {
 	var none pbwarranty.Body
 	gateID := "ready-" + sha[:12]
 	definitions, err := gates.LoadDir(filepath.Join(root, "gates"))
@@ -258,6 +278,11 @@ func buildWarranty(ctx context.Context, root string, ledger *store.Store, sha st
 	}
 	if result.State != gates.StatePass {
 		return nil, none, nil, nil, fmt.Errorf("warranty: gate %s is %s (%s); only a PASS commit can be warranted", gateID, result.State, result.Reason)
+	}
+	if passed != nil {
+		if err := passed(); err != nil {
+			return nil, none, nil, nil, err
+		}
 	}
 	body, err := warrantyBody(ctx, ledger, sha)
 	if err != nil {

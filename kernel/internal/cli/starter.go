@@ -690,34 +690,38 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	}
 	keyFile := pbwarranty.KeysDir + "/" + pbwarranty.KeyName(reviewer) + ".pub"
 	if signer == nil {
-		_, err = fmt.Fprintf(output, "unsigned: no key declared for %s (%s); warranties for this commit will verify UNREVIEWED until the reviewer cosigns\n", reviewer, keyFile)
+		_, err = fmt.Fprintf(output, "unsigned: this review will not count in check until it is signed by a key declared before the pull request (HEAD declares no %s)\n", keyFile)
 	} else {
-		_, err = fmt.Fprintf(output, "signed as %s (key %s); commit %s with the review if it is not committed yet\n", reviewer, pbwarranty.Fingerprint(signer.Public().(ed25519.PublicKey)), keyFile)
+		_, err = fmt.Fprintf(output, "signed as %s (key %s, declared at HEAD in %s)\n", reviewer, pbwarranty.Fingerprint(signer.Public().(ed25519.PublicKey)), keyFile)
 	}
 	return err
 }
 
-// reviewSigner decides how `review seal` signs (mvp-3 spec §3): nil when no key is declared for the
-// reviewer in the working tree; the local key when it is exactly the declared one; an error (nothing
-// written) for an unusable name, a declaration that is not an exact key line, or a declared key this
-// machine does not hold.
+// reviewSigner decides how `review seal` signs (mvp-3 spec §3, CLI-INV-19 amended): nil when HEAD
+// declares no key for the reviewer (seal reads the committed key, never the working tree, so what it
+// signs with is what `check` finds, CLI-INV-98); the local key when it is exactly the declared one;
+// an error (nothing written) for an unusable name, a declaration that is not an exact key line or a
+// regular file, or a declared key this machine does not hold.
 func reviewSigner(root, reviewer string) (ed25519.PrivateKey, error) {
 	name := pbwarranty.KeyName(reviewer)
 	if name == "" {
 		return nil, fmt.Errorf("seal: reviewer %q has no usable key name; use letters, digits or '-'", reviewer)
 	}
-	pubPath := filepath.Join(root, filepath.FromSlash(pbwarranty.KeysDir), name+".pub")
-	info, err := os.Lstat(pubPath)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	ctx := context.Background()
+	rel := pbwarranty.KeysDir + "/" + name + ".pub"
+	listed, err := gitBytes(ctx, root, "ls-tree", "-z", "--full-tree", "HEAD", "--", rel)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("seal: cannot read %s at HEAD (git ls-tree failed: %v); nothing written", rel, err)
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("seal: %s is not a regular file", pubPath)
+	entry := strings.TrimSuffix(string(listed), "\x00")
+	if entry == "" {
+		return nil, nil // HEAD declares no key for the reviewer: seal writes unsigned
 	}
-	declared, err := os.ReadFile(pubPath)
+	meta, _, _ := strings.Cut(entry, "\t")
+	if f := strings.Fields(meta); len(f) != 3 || f[1] != "blob" || (f[0] != "100644" && f[0] != "100755") {
+		return nil, fmt.Errorf("seal: %s at HEAD is not a regular file", rel)
+	}
+	declared, err := gitBytes(ctx, root, "cat-file", "blob", strings.Fields(meta)[2])
 	if err != nil {
 		return nil, err
 	}
@@ -730,7 +734,7 @@ func reviewSigner(root, reviewer string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("seal: a key is declared for %s but this machine cannot use one: %v", reviewer, err)
 	}
 	if pbwarranty.PubLine(key.Public().(ed25519.PublicKey)) != string(declared) {
-		return nil, fmt.Errorf("seal: this machine's key is not the key declared for %s in %s (set PROOFBOUND_KEY to %s's key)", reviewer, pubPath, reviewer)
+		return nil, fmt.Errorf("seal: this machine's key is not the key declared for %s in %s at HEAD (set PROOFBOUND_KEY to %s's key)", reviewer, rel, reviewer)
 	}
 	return key, nil
 }

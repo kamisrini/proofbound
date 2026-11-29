@@ -61,7 +61,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
-	"proofbound warranty export <commit> [-o <file>]",
+	"proofbound warranty export <commit> [--base <rev>] [-o <file>]   # base: merge-base with origin/HEAD, or the merge that brought it in; else the commit's parent",
 	"proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>]",
 	"proofbound warranty cosign <file> [-o <file>]",
 	"proofbound warranty bundle <base> [-o <dir>]",
@@ -212,7 +212,7 @@ func parseCommand(args []string) command {
 		return commandKeysGitSign
 	case args0(args, "keys", "init") && flagsOK(args[2:], "--name"):
 		return commandKeysInit
-	case args0(args, "warranty", "export") && len(args) >= 3 && args[2] != "" && !strings.HasPrefix(args[2], "-") && flagsOK(args[3:], "-o"):
+	case args0(args, "warranty", "export") && len(args) >= 3 && args[2] != "" && !strings.HasPrefix(args[2], "-") && flagsOK(args[3:], "-o", "--base"):
 		return commandWarrantyExport
 	case args0(args, "warranty", "bundle") && len(args) >= 3 && args[2] != "" && !strings.HasPrefix(args[2], "-") && flagsOK(args[3:], "-o"):
 		return commandWarrantyBundle
@@ -980,7 +980,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			return err
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
-		return warrantyExport(ctx, root, ledger, args[2], flagValue(args[3:], "-o"), output)
+		return warrantyExport(ctx, root, ledger, args[2], flagValue(args[3:], "-o"), flagValue(args[3:], "--base"), output)
 	case commandWarrantyCosign:
 		return warrantyCosign(ctx, root, args[2], flagValue(args[3:], "-o"), output)
 	case commandWarrantyBundle:
@@ -1168,6 +1168,16 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			}
 			results = append(results, result)
 		}
+		// The gates commands stay the raw gate; a readiness gate's PASS is not yet `check`'s
+		// (signed-reviews-spec §2, CLI-INV-98).
+		for _, definition := range definitions {
+			if definition.Rule == "intent-delivery-readiness" {
+				if _, err := io.WriteString(output, gatesOnlyLine); err != nil {
+					return err
+				}
+				break
+			}
+		}
 		switch cmd {
 		case commandGatesEnforce:
 			if err := enforceGateResults(definitions, results); err != nil {
@@ -1281,6 +1291,9 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 	}
 	return nil
 }
+
+// gatesOnlyLine follows the gates commands' results when a readiness gate was evaluated.
+const gatesOnlyLine = "gate only; `proofbound check` also requires signed, independent reviews\n"
 
 func enforceDefinitions(definitions []gates.Definition) []gates.Definition {
 	promoted := make([]gates.Definition, 0, len(definitions))

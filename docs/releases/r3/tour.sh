@@ -6,13 +6,14 @@
 #
 # The walkthrough that explains each chapter, and why it matters, is docs/releases/r3/DEMO.md.
 # Chapters:
-#   1. init: a Spec Kit project gets a profile, a commit hook, a reviewer agent and the PR workflow
+#   1. init: a Spec Kit project gets a profile, a commit hook, a reviewer agent and the PR workflow;
+#      the spec owner and an independent reviewer each declare a signing key, before any pull request
 #   2. a spec with two promises (obligations), and a commit that claims it
 #   3. the record: the claim is bound to the exact spec revision; every promise starts UNVERIFIED
 #   4. the pull-request check before review: NOT WARRANTED, and what to do next
-#   5. identities: the spec owner and an independent reviewer each declare a signing key
+#   5. identities: the keys were declared at the base, so the reviewer's signature counts
 #   6. no one grades their own work: the spec owner cannot review their own change
-#   7. independent review, signed by the reviewer: the gate turns PASS
+#   7. independent review, signed by the reviewer: the gate passes
 #   8. the pull-request check after review: WARRANTED (also as the Markdown the Action posts)
 #   9. a portable signed warranty: VALID from a fresh clone, no database; edits and wrong keys fail
 #  10. release proof: a bundle with signed files, a verification page, an index and a badge
@@ -50,10 +51,15 @@ git init -q -b main
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
 nc() { git commit -qm "$@"; }
 
-chapter "1. init: set up a Spec Kit project"
+chapter "1. init: set up a Spec Kit project, and declare the signing keys"
 run init speckit
 git add -A .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
 nc "add proofbound"
+echo "-- reviewers' keys are declared and merged before a pull request's reviews count:"
+run keys init --name spec-owner
+step "PROOFBOUND_KEY=$reviewer_key proofbound keys init --name demo-reviewer"
+PROOFBOUND_KEY=$reviewer_key pb keys init --name demo-reviewer
+git add .gitignore .proofbound/keys; nc "declare the spec owner's and the reviewer's keys"
 base=$(git rev-parse HEAD)
 step "git ls-files"; git ls-files
 
@@ -88,13 +94,10 @@ run report intent sdd:001-csv-export
 chapter "4. the pull-request check before review"
 run_may_fail check "$base"
 
-chapter "5. identities: the spec owner and the reviewer each declare a signing key"
-run keys init --name spec-owner
-step "PROOFBOUND_KEY=$reviewer_key proofbound keys init --name demo-reviewer"
-PROOFBOUND_KEY=$reviewer_key pb keys init --name demo-reviewer
-git add .gitignore .proofbound/keys; nc "declare the spec owner's and the reviewer's keys"
+chapter "5. identities: the keys were declared before the pull request"
+echo "(both keys were committed in chapter 1, before the base: a key added inside the pull request never counts)"
 step "git ls-files .proofbound/keys"; git ls-files .proofbound/keys
-pb sync all >/dev/null
+step "git log --format=%s -1 -- .proofbound/keys"; git log --format=%s -1 -- .proofbound/keys
 
 chapter "6. no one grades their own work"
 run review draft "$csv"
@@ -104,7 +107,7 @@ decide spec-owner
 echo "(the spec owner fills in the draft as reviewer of their own change)"
 run_may_fail review seal "$draft"
 
-chapter "7. independent review, signed by the reviewer: the gate turns PASS"
+chapter "7. independent review, signed by the reviewer: the gate passes"
 echo "-- the reviewer runs the code against each promise:"
 step "sh src/export.sh"; sh src/export.sh
 decide demo-reviewer

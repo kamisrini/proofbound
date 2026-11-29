@@ -392,7 +392,7 @@ wrote docs/verification/verdicts/AREA-9c887d3d5e67.json
 wrote docs/verification/verdicts/TESTS-9c887d3d5e67.json
 wrote docs/verification/verdicts/PROV-9c887d3d5e67.json
 wrote gates/ready-9c887d3d5e67.yaml
-signed as demo-reviewer (key 1f9834b2f85b4562); commit .proofbound/keys/demo-reviewer.pub with the review if it is not committed yet
+signed as demo-reviewer (key 1f9834b2f85b4562, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 NEEDS_WORK
 ```
 
@@ -622,7 +622,7 @@ wrote docs/verification/verdicts/OV-b1ecdc3ed0cb-1.md.sig
 wrote docs/verification/verdicts/TESTS-b1ecdc3ed0cb.json
 wrote docs/verification/verdicts/PROV-b1ecdc3ed0cb.json
 wrote gates/ready-b1ecdc3ed0cb.yaml
-signed as demo-reviewer (key 1f9834b2f85b4562); commit .proofbound/keys/demo-reviewer.pub with the review if it is not committed yet
+signed as demo-reviewer (key 1f9834b2f85b4562, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 ```
 
 ## Step 17 — Warranted, and verifiable by anyone

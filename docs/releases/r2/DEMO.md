@@ -33,7 +33,8 @@ bash docs/releases/r2/demo-loop.sh openspec    # works in ${TMPDIR:-/tmp}/proofb
 bash docs/releases/r2/demo-loop.sh speckit     # works in ${TMPDIR:-/tmp}/proofbound-speckit-loop
 ```
 
-Both create a project, run `proofbound init <kit>`, and then:
+Both create a project, run `proofbound init <kit>`, declare the reviewer's signing key in that setup
+commit (a review counts only by a key declared before the change it reviews), and then:
 
 1. **Write a spec** with two obligations: an OpenSpec change `add-csv-export`, or a Spec Kit feature
    `001-csv-export` (`- **FR-001**: …`, `- **FR-002**: …`).
@@ -41,15 +42,18 @@ Both create a project, run `proofbound init <kit>`, and then:
 3. **Sync and report:** the claim binds to the spec's exact revision, and every obligation is
    `UNVERIFIED`.
 4. **Review:** the demo runs the feature's test, records each outcome, and runs
-   `proofbound review seal`. The demo plays the reviewer and says so. In real use, a person or the
-   `proofbound-reviewer` agent who did not write the commit decides.
-5. **The gate says PASS**, with the counts.
+   `proofbound review seal`, which signs each review file with the reviewer's declared key. The demo
+   plays the reviewer and says so. In real use, a person or the `proofbound-reviewer` agent who did
+   not write the commit decides.
+5. **The gate passes**, with the counts (`gates canary` is the gate only; `proofbound check` also
+   requires the reviews to be signed and independent).
 6. **The spec owner rewords one obligation.** `report drift` flags exactly that one.
 
 What you see at the end (Spec Kit; OpenSpec's is the same, with `O-ADD-HEADER-ROW`):
 
 ```
 gate=ready-<commit12> state=PASS ... reason="2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE"
+gate only; `proofbound check` also requires signed, independent reviews
 drift change=CI-001-csv-export-... state=CURRENT ...
 ...
 drift change=CI-001-csv-export-... state=STALE ...
@@ -118,7 +122,8 @@ exists. Commits that only touch specs, docs, `gates/`, review records or Markdow
 code commit without one is refused, and fails the pull-request check as `UNCOVERED`.
 
 **Warrant a commit.** Someone who did not write it (another person, or the `proofbound-reviewer`
-subagent in a separate session) runs:
+subagent in a separate session), whose key (`proofbound keys init --name <reviewer>`) was committed
+and merged before the change, runs:
 
 ```bash
 proofbound sync all
@@ -133,8 +138,11 @@ proofbound sync all && proofbound gates canary
 
 `seal` takes only the reviewer's decisions from the draft and rebuilds everything else from the
 ledger. It refuses the spec's owner as reviewer, an undecided outcome, or a draft that no longer
-matches. The commit's `ready-<commit12>` gate says **PASS** only when every obligation is SATISFIED
-and every requirement VERIFIABLE; otherwise BLOCKED, with the counts.
+matches. It signs each file with the reviewer's key declared at HEAD; with none it writes the review
+unsigned and says it will not count in `check`. The commit's `ready-<commit12>` gate says **PASS**
+only when every obligation is SATISFIED and every requirement VERIFIABLE; otherwise BLOCKED, with the
+counts. `proofbound check` also requires each counted review to be signed by a key declared at the
+pull request's base, by someone other than the commit's writers and the spec's owner.
 
 **Watch for drift** whenever specs change:
 

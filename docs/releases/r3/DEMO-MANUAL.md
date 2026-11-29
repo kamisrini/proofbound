@@ -60,7 +60,7 @@ export W="$HOME/projects/proofbound-manual-demo"
 export XDG_CONFIG_HOME="$W/config"
 unset DATABASE_URL
 cd "$W/shop"
-base=$(git rev-list --max-parents=0 HEAD 2>/dev/null)
+base=$(git log --format=%H -1 --grep="^declare the spec owner's and the reviewer's keys$" 2>/dev/null)
 csv=$(git log --format=%H -1 --grep='^Intent: sdd:001-csv-export$' 2>/dev/null)
 ```
 
@@ -77,6 +77,10 @@ specs with [GitHub Spec Kit](https://github.com/github/spec-kit) (`init openspec
 proofbound init speckit
 git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
 git commit -q -m "add proofbound"
+proofbound keys init --name spec-owner
+PROOFBOUND_KEY="$W/reviewer.key" proofbound keys init --name demo-reviewer
+git add .gitignore .proofbound/keys
+git commit -q -m "declare the spec owner's and the reviewer's keys"
 base=$(git rev-parse HEAD)
 git ls-files
 ```
@@ -88,17 +92,30 @@ wrote …/shop/.proofbound/sdd-profile.json
 appended …/shop/.gitignore
 appended …/shop/AGENTS.md
 wrote …/shop/.claude/agents/proofbound-reviewer.md
+wrote …/shop/.claude/settings.json
 wrote …/shop/.git/hooks/commit-msg
 wrote …/shop/.git/hooks/prepare-commit-msg
 wrote …/shop/.github/workflows/proofbound.yml
+unchanged …/shop/.gitignore
+key 499259f09a9fb7cd
+private …/config/proofbound/signing-key (never commit it)
+public …/shop/.proofbound/keys/spec-owner.pub (commit it: it declares the key for this repository)
+unchanged …/shop/.gitignore
+key 7a7df12f53e632bd
+private …/reviewer.key (never commit it)
+public …/shop/.proofbound/keys/demo-reviewer.pub (commit it: it declares the key for this repository)
 .claude/agents/proofbound-reviewer.md
+.claude/settings.json
 .github/workflows/proofbound.yml
 .gitignore
+.proofbound/keys/demo-reviewer.pub
+.proofbound/keys/spec-owner.pub
 .proofbound/sdd-profile.json
 AGENTS.md
 ```
 
-**What just happened.** `init` wrote six things:
+**What just happened.** `init` wrote the files below, and then the spec owner and the reviewer each
+declared a signing key (step 6 explains why that comes before any change). `init` wrote:
 
 | File | What it is for |
 |---|---|
@@ -110,8 +127,8 @@ AGENTS.md
 | `.git/hooks/prepare-commit-msg` | Adds the claim for you while a `proofbound task` is active (step 3 shows the manual way) |
 | `.github/workflows/proofbound.yml` | The pull-request check, for when this project is on GitHub |
 
-This commit changes no code (only Proofbound's own files and Markdown), so it needs no claim. It is the setup commit, the one that adds the profile, so it may also add `AGENTS.md` and the reviewer agent; a later change to either needs a claim like code. `base`
-remembers this commit: later,
+These commits change no code (only Proofbound's own files and Markdown), so they need no claim. The first is the setup commit, the one that adds the profile, so it may also add `AGENTS.md` and the reviewer agent; a later change to either needs a claim like code. `base`
+remembers the second, the key commit: later,
 the pull-request check compares everything after it, as if it were the base of a pull request.
 
 **Business value.** Adoption is one command in an existing repository: no server to host, no account,
@@ -267,42 +284,37 @@ told exactly what to do next.
 
 ---
 
-## Step 6 — Each person declares a signing key
+## Step 6 — The signing keys were declared before the change
 
-**What you're doing.** Creating two key pairs: one for the spec owner, one for the reviewer. Each
-private key stays on that person's machine. The public half is committed to the repository.
+**What you're doing.** Looking at the two keys you declared in step 1: one for the spec owner, one for
+the reviewer. Each private key stays on that person's machine; the public half is committed to the
+repository. They were committed **before** `base`, on purpose.
 
 ```bash
-proofbound keys init --name spec-owner
-PROOFBOUND_KEY="$W/reviewer.key" proofbound keys init --name demo-reviewer
-git add .gitignore .proofbound/keys
-git commit -q -m "declare the spec owner's and the reviewer's keys"
 git ls-files .proofbound/keys
-proofbound sync all
+git log --format=%s -1 -- .proofbound/keys
 ```
 
 **What you should see:**
 
 ```text
-key 499259f09a9fb7cd
-private …/config/proofbound/signing-key (never commit it)
-public …/shop/.proofbound/keys/spec-owner.pub (commit it: it declares the key for this repository)
-key 7a7df12f53e632bd
-private …/reviewer.key (never commit it)
-public …/shop/.proofbound/keys/demo-reviewer.pub (commit it: it declares the key for this repository)
 .proofbound/keys/demo-reviewer.pub
 .proofbound/keys/spec-owner.pub
+declare the spec owner's and the reviewer's keys
 ```
 
-(`unchanged …/.gitignore` lines are fine; `init` already prepared it.) **Note the first fingerprint**
-(`499259f0…` here): it is the spec owner's, and it signs the warranty in step 9.
+**Note the spec owner's fingerprint** from step 1 (the first `key …` line): it signs the warranty in
+step 11.
 
 **What just happened.** `PROOFBOUND_KEY` chose where the reviewer's private key lives, so the two keys
 are separate files, as they would be on two people's machines. Committing a `.pub` file is how the
-repository declares "this key speaks for demo-reviewer".
+repository declares "this key speaks for demo-reviewer". The check counts a review only when it is
+signed by a key declared with the same public key at the pull request's base and at its head, so a
+key added inside a pull request never counts: declare and merge a reviewer's key first.
 
-**Business value.** A signature, not a name typed into a file, identifies who reviewed. Adding a
-reviewer is itself a visible commit that can be reviewed.
+**Business value.** A signature, not a name typed into a file, identifies who reviewed, and nobody can
+mint a reviewer inside the very pull request they want approved. Adding a reviewer is itself a visible
+commit that can be reviewed.
 
 ## Step 7 — Get the review draft, and look inside it
 
@@ -406,15 +418,18 @@ wrote docs/verification/verdicts/OV-e620a48ca48b-1.md
 wrote docs/verification/verdicts/OV-e620a48ca48b-1.md.sig
 wrote docs/verification/verdicts/PROV-e620a48ca48b.json
 wrote gates/ready-e620a48ca48b.yaml
-signed as demo-reviewer (key 7a7df12f53e632bd); …
+signed as demo-reviewer (key 7a7df12f53e632bd, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 …
 gate=ready-e620a48ca48b state=PASS … reason="2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE"
+gate only; `proofbound check` also requires signed, independent reviews
 ```
 
 **What just happened.** The output shows a header row and CSV rows, so both promises hold. `seal` wrote
 two review files, `RR-…` (requirement review) and `OV-…` (obligation verdict), each with a `.sig`
 signature by the reviewer's key, plus a readiness **gate** for the commit. They are committed with the
-code. The gate is `PASS` because every promise is `SATISFIED` and every requirement `VERIFIABLE`. Open
+code. The gate is `PASS` because every promise is `SATISFIED` and every requirement `VERIFIABLE`; its
+last line says the pull-request check asks for more: each review signed by a key declared before the
+change, by someone who did not write it or own its spec. Open
 `docs/verification/verdicts/OV-*.md` to see what a review looks like.
 
 **Business value.** The evidence lives in your own repository, as plain signed files. Reviews are no
@@ -481,7 +496,7 @@ warranty …/warranty.json commit=e620a48c… change=sdd:001-csv-export key=4992
 UNVERIFIED key=499259f09a9fb7cd: signature only; pass --repo to check the claims
 ```
 
-**What just happened.** The file is signed by the spec owner's key (step 6). Verifying it **without the
+**What just happened.** The file is signed by the spec owner's key (declared in step 1). Verifying it **without the
 repository** only checks the signature, so it is never a pass: `UNVERIFIED`.
 
 Now pretend to be the buyer. They clone the project themselves and verify against their clone. Then
@@ -628,14 +643,13 @@ get the same answer, so it holds up to scrutiny.
 ## Step 15 — The Audit room: audit the release in a browser, and close the exception
 
 **What you're doing.** Changing hats a third time: you are now **compliance**, checking whether
-everything since the keys were declared followed the rules. You open the Audit room in a browser,
+everything after the first change (`$csv`) followed the rules. You open the Audit room in a browser,
 read the answers, and close the one exception with a signed outcome, without typing another
 command. The reviewer's key signs it, because nobody may close an exception on their own commit and
 the spec owner wrote that commit.
 
 ```bash
-keys=$(git log --diff-filter=A --format=%H -- .proofbound/keys | tail -1)
-PROOFBOUND_KEY="$W/reviewer.key" proofbound ui --base "$keys"
+PROOFBOUND_KEY="$W/reviewer.key" proofbound ui --base "$csv"
 ```
 
 **What you should see** (your port and link differ; the command keeps running until you press Ctrl-C):
@@ -703,7 +717,7 @@ git log --oneline -1
 ```
 
 **Optional: prove who made each commit.** Author names in git are typed by whoever commits. To make
-the spec owner's commits provable, sign them with the key you declared in step 6:
+the spec owner's commits provable, sign them with the key you declared in step 1:
 
 ```bash
 proofbound keys git-sign

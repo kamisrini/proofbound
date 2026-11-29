@@ -18,7 +18,10 @@ code commit with no claim is refused (`proofbound task stop` when the change is 
 only touch specs, docs, `gates/`, review records or Markdown need no claim, except a coding agent's instructions (`CLAUDE.md`, `AGENTS.md`, `.claude/`), which count as code. Then have
 someone who is not the author review it (`proofbound review draft <commit>`, decide, `review seal`;
 or in the browser, `proofbound ui` and the **Review bench** tab, which runs the tests and seals there),
-and run `proofbound sync all`. The commit's gate turns **PASS** when every obligation is verified.
+and run `proofbound sync all`. The commit is **PASS** in `proofbound check` when every obligation is
+verified and every review is signed by a reviewer's key declared and merged before the pull request
+(`proofbound keys init --name <reviewer>`, [quick start step 4](../../quickstart.md)); the reviewer
+must be someone other than the spec's owner and the code's writers.
 `proofbound warranty export <commit>` then writes a signed `warranty.json` that anyone can check
 with `proofbound warranty verify warranty.json --repo <clone>`.
 

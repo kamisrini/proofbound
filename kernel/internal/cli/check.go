@@ -62,11 +62,16 @@ func parseCheck(args []string) (base string, markdown, requireClaims, ok bool) {
 // checkRange reports, for every commit in base..HEAD that claims an sdd change, whether its
 // readiness gate is PASS, using only reads: git, the gate files at HEAD, and the ledger (CHK-1..3).
 func checkRange(ctx context.Context, root string, ledger *store.Store, base string, markdown, requireClaims bool, output io.Writer) error {
-	lines, err := classifiedRange(ctx, root, ledger, base)
+	// The base is resolved to one SHA, once, for the range, the keys and every rule (CLI-INV-98).
+	baseSHA := base
+	if sha, err := resolveCommit(ctx, root, base); err == nil {
+		baseSHA = sha
+	}
+	lines, err := classifiedRange(ctx, root, ledger, baseSHA)
 	if err != nil {
 		return err
 	}
-	listed, err := uncoveredCommits(ctx, root, base, lines)
+	listed, err := uncoveredCommits(ctx, root, baseSHA, lines)
 	if err != nil {
 		return err
 	}
@@ -127,8 +132,12 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 	return nil
 }
 
-// classifiedRange is every claiming commit in base..HEAD with its CLI-INV-26 state, oldest first.
+// classifiedRange is every claiming commit in base..HEAD with its CLI-INV-26 state, oldest first: a
+// gate PASS stays PASS only when its reviews are signed and independent (CLI-INV-98).
 func classifiedRange(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, error) {
+	if sha, err := resolveCommit(ctx, root, base); err == nil {
+		base = sha
+	}
 	shas, err := commitsInRange(ctx, root, base)
 	if err != nil {
 		return nil, err
@@ -142,6 +151,9 @@ func classifiedRange(ctx context.Context, root string, ledger *store.Store, base
 	}
 	if len(lines) > 0 {
 		if err := classifyClaims(ctx, root, ledger, lines); err != nil {
+			return nil, err
+		}
+		if err := applySignedReviews(ctx, root, ledger, base, lines); err != nil {
 			return nil, err
 		}
 	}

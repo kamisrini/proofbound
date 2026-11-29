@@ -9,12 +9,13 @@
 #   2. writes a spec (an OpenSpec change, or a Spec Kit feature) with two obligations;
 #   3. implements it with a test, in a commit that claims the spec (`Intent: sdd:<name>`);
 #   4. shows the claim bound and every obligation UNVERIFIED;
-#   5. reviews it: runs the feature's test, records the outcomes, seals; the gate turns PASS;
+#   5. reviews it: runs the feature's test, records the outcomes, seals signed; the gate passes;
 #   6. rewords one obligation in the spec: `report drift` flags exactly that obligation.
 # The demo plays the reviewer in step 5, and says so. In real use, a person or the
 # proofbound-reviewer agent who did not write the commit makes those decisions.
 # PROOFBOUND_BIN=<path> uses that binary instead of building one (docs/releases/mvp/demo-install.sh).
-# DEMO_REVIEWER_KEY=<path> gives the reviewer their own declared key, so `review seal` signs (MVP step 3).
+# DEMO_REVIEWER_KEY=<path> is where the reviewer's own key is made (default <workdir>/reviewer-key). It is
+# declared in the setup commit, before any review, so `review seal` signs and the check counts it.
 # Needs git, go and jq; nothing is fetched or pushed. Needs the embedded database's port 55432 free.
 set -euo pipefail
 
@@ -54,7 +55,10 @@ git config user.email spec-owner@example.invalid
 
 say "proofbound init $kit (the spec owner is 'spec-owner', from git config)"
 pb init "$kit"
-git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude
+reviewer_key=${DEMO_REVIEWER_KEY:-$work/reviewer-key}
+echo "-- the reviewer declares their own key now: a review counts only by a key declared before the change"
+PROOFBOUND_KEY=$reviewer_key pb keys init --name demo-reviewer
+git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .proofbound/keys
 git commit -qm "add proofbound"
 
 if [[ $kit == openspec ]]; then
@@ -133,19 +137,13 @@ jq '.declared_reviewer = "demo-reviewer"
     | .reviews[].obligations[].outcome = "VERIFIABLE"
     | .verdicts[].obligations[].outcome = "SATISFIED"' "$draft" >"$draft.tmp" && mv "$draft.tmp" "$draft"
 echo "-- outcomes recorded: every obligation SATISFIED, every requirement VERIFIABLE, by demo-reviewer"
-if [[ -n ${DEMO_REVIEWER_KEY:-} ]]; then
-  # MVP step 3, option A: the reviewer has their own key, declared in the repository, so seal signs.
-  PROOFBOUND_KEY=$DEMO_REVIEWER_KEY pb keys init --name demo-reviewer
-  PROOFBOUND_KEY=$DEMO_REVIEWER_KEY pb review seal "$draft"
-  git add .proofbound/keys
-else
-  pb review seal "$draft"
-fi
+# MVP step 3, option A: the reviewer's key is declared at HEAD, so seal signs every review file.
+PROOFBOUND_KEY=$reviewer_key pb review seal "$draft"
 git add docs/verification/verdicts gates
 git commit -qm "review $commit"
 pb sync all
 
-say "the readiness gate for the reviewed commit"
+say "the readiness gate for the reviewed commit (the gate passes; \`proofbound check\` also checks the signatures)"
 pb gates canary
 
 say "drift: the verified spec is current"
@@ -163,7 +161,8 @@ cat <<EOF
 == what this shows ($kit)
 - The commit claiming \`sdd:$name\` bound to the spec's exact revision; its obligations started
   UNVERIFIED.
-- After a review by someone other than the spec owner, the commit's gate said PASS, with the counts.
+- After a review signed by someone other than the spec owner, with a key declared before the change,
+  the commit's gate passed, with the counts.
 - When the spec was reworded, \`report drift\` flagged exactly the reworded obligation: the warranty
   no longer covers what the spec promises, until someone re-verifies.
 Workdir: $work (delete it when done).

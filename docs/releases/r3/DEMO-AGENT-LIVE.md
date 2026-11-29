@@ -385,7 +385,7 @@ proofbound check demo-base
 
 ```text
 tests exit 0
-signed as demo-reviewer (key a2fc20519a021285); commit .proofbound/keys/demo-reviewer.pub with the review if it is not committed yet
+signed as demo-reviewer (key a2fc20519a021285, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 NEEDS_WORK
 Proofbound: NOT WARRANTED (0 of 1 claiming commits verified)
   34ce0ff362d5 sdd:001-csv-export BLOCKED  the reviewer recorded NEEDS_WORK (OV-34ce0ff362d5-1); 2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE

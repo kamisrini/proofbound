@@ -28,6 +28,7 @@ func TestPRCheckOnAFreshLedger(t *testing.T) {
 	}
 	a.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n")
 	a.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	a.declareReviewer() // the shared signed-review fixture: the key is declared at the base (CLI-INV-98)
 	base := a.commit("specify 001-export")
 	a.write("src/x", "x\n")
 	x := a.commit("export", "Intent: sdd:001-export")

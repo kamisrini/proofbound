@@ -46,7 +46,7 @@ agent with its own key. Output below is trimmed where marked (`…`).
 
 ---
 
-## 1. Set up a project: `proofbound init speckit`
+## 1. Set up a project, and declare the signing keys
 
 ```
 $ proofbound init speckit
@@ -54,15 +54,26 @@ wrote .proofbound/sdd-profile.json
 appended .gitignore
 appended AGENTS.md
 wrote .claude/agents/proofbound-reviewer.md
+wrote .claude/settings.json
 wrote .git/hooks/commit-msg
 wrote .git/hooks/prepare-commit-msg
 wrote .github/workflows/proofbound.yml
+-- reviewers' keys are declared and merged before a pull request's reviews count:
+
+$ proofbound keys init --name spec-owner
+key 45c130163754c40c
+private …/config/proofbound/signing-key (never commit it)
+public .proofbound/keys/spec-owner.pub (commit it: it declares the key for this repository)
+
+$ PROOFBOUND_KEY=…/reviewer.key proofbound keys init --name demo-reviewer
+key 0c2b73b75ddcf092
 ```
 
 One command adds a profile naming the spec owner (from `git config user.name`), two commit-message hooks
 (one adds the spec claim for a coding agent, one refuses code that claims no spec, chapter 13),
 instructions for coding agents (`AGENTS.md`), a ready-made reviewer agent, and the GitHub workflow that
-runs the pull-request check.
+runs the pull-request check. Then the spec owner and the reviewer each declare a signing key, and that
+commit becomes the base of the pull request that follows (chapter 5 says why it must come first).
 
 **Why it matters:** adoption is one command in an existing repository. Nothing to host, no account.
 
@@ -86,13 +97,13 @@ mistaken for verified work, and a mistyped claim fails the check instead of slip
 ```
 $ proofbound sync all
 sdd listed=2 appended=2 existing=0
-intent appended=2 git appended=3 checks appended=0 sessions appended=0 reviews appended=0
+intent appended=2 git appended=4 checks appended=0 sessions appended=0 reviews appended=0
 
 $ proofbound report intent sdd:001-csv-export
 intent=CI-001-csv-export-184wxu … state=IMPLEMENTED_UNVERIFIED spec=unreviewed
   target=…#O-FR-001 … review=UNREVIEWED outcome=UNVERIFIED statement="System MUST export a report as CSV."
   target=…#O-FR-002 … review=UNREVIEWED outcome=UNVERIFIED statement="System MUST start every export with a header row."
-  commit=0c5c80d374d2…
+  commit=90ff0bc32b83…
 ```
 
 `sync all` reads git history, every spec revision and every review into an append-only event ledger.
@@ -106,7 +117,7 @@ nobody can later swap in a friendlier version of the spec.
 ```
 $ proofbound check <base>
 Proofbound: NOT WARRANTED (0 of 1 claiming commits verified)
-  0c5c80d374d2 sdd:001-csv-export NO REVIEW  no readiness gate gates/ready-0c5c80d374d2.yaml; a reviewer runs `proofbound review draft 0c5c80d374d2`
+  90ff0bc32b83 sdd:001-csv-export NO REVIEW  no readiness gate gates/ready-90ff0bc32b83.yaml; a reviewer runs `proofbound review draft 90ff0bc32b83`
 (exit 1)
 ```
 
@@ -115,28 +126,30 @@ the PR's base. It fails the PR and names the next command.
 
 **Why it matters:** the rule is enforced where work merges, not remembered by people.
 
-## 5. Identities: each person declares a signing key
+## 5. Identities: the keys were declared before the pull request
 
 ```
-$ proofbound keys init --name spec-owner
-key 5000cd017a655baa
-private …/config/proofbound/signing-key (never commit it)
-public .proofbound/keys/spec-owner.pub (commit it: it declares the key for this repository)
+$ git ls-files .proofbound/keys
+.proofbound/keys/demo-reviewer.pub
+.proofbound/keys/spec-owner.pub
 
-$ PROOFBOUND_KEY=…/reviewer.key proofbound keys init --name demo-reviewer
-key 0877ffc28ca972b9
+$ git log --format=%s -1 -- .proofbound/keys
+declare the spec owner's and the reviewer's keys
 ```
 
 Private keys stay on each person's machine. Committing the public half is how the repository declares
-"this key speaks for demo-reviewer".
+"this key speaks for demo-reviewer". The check counts a review only when it is signed by a key declared
+with the same public key at the pull request's base and at its head, so both keys were committed in
+chapter 1, before the base.
 
-**Why it matters:** a signature, not a name typed into a file, identifies the reviewer. Adding a
-reviewer is a visible, reviewable commit.
+**Why it matters:** a signature, not a name typed into a file, identifies the reviewer, and nobody can
+mint a reviewer inside the very pull request they want approved. Adding a reviewer is a visible,
+reviewable commit of its own.
 
 ## 6. No one grades their own work
 
 ```
-$ proofbound review draft 0c5c80d374d2…
+$ proofbound review draft 90ff0bc32b83…
 obligation CI-001-csv-export-184wxu O-FR-001: System MUST export a report as CSV.
 obligation CI-001-csv-export-184wxu O-FR-002: System MUST start every export with a header row.
 provenance src/export.sh: 0 by a session, 4 with no recorded agent edit (lines 1, 2, 3, 4), 0 common
@@ -154,20 +167,21 @@ exactly that. With Claude Code, the same lines read "by Claude Code session …"
 **Why it matters:** independence is enforced by the tool, not by policy. This is what makes the record
 credible to someone outside the team.
 
-## 7. Independent review, signed: the gate turns PASS
+## 7. Independent review, signed: the gate passes
 
 ```
 $ PROOFBOUND_KEY=…/reviewer.key proofbound review seal …/draft.json
-wrote docs/verification/verdicts/RR-0c5c80d374d2-1.md
-wrote docs/verification/verdicts/RR-0c5c80d374d2-1.md.sig
-wrote docs/verification/verdicts/OV-0c5c80d374d2-1.md
-wrote docs/verification/verdicts/OV-0c5c80d374d2-1.md.sig
-wrote docs/verification/verdicts/PROV-0c5c80d374d2.json
-wrote gates/ready-0c5c80d374d2.yaml
-signed as demo-reviewer (key 0877ffc28ca972b9)
+wrote docs/verification/verdicts/RR-90ff0bc32b83-1.md
+wrote docs/verification/verdicts/RR-90ff0bc32b83-1.md.sig
+wrote docs/verification/verdicts/OV-90ff0bc32b83-1.md
+wrote docs/verification/verdicts/OV-90ff0bc32b83-1.md.sig
+wrote docs/verification/verdicts/PROV-90ff0bc32b83.json
+wrote gates/ready-90ff0bc32b83.yaml
+signed as demo-reviewer (key 0c2b73b75ddcf092, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 
 $ proofbound gates canary
-gate=ready-0c5c80d374d2 state=PASS … reason="2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE"
+gate=ready-90ff0bc32b83 state=PASS … reason="2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE"
+gate only; `proofbound check` also requires signed, independent reviews
 ```
 
 The reviewer judges two things: is each requirement **verifiable** as written (`RR-…`), and does the
@@ -182,36 +196,40 @@ longer trapped in a SaaS tool or a chat thread.
 ```
 $ proofbound check <base>
 Proofbound: WARRANTED (1 of 1 claiming commits verified)
-  0c5c80d374d2 sdd:001-csv-export PASS  2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE
+  90ff0bc32b83 sdd:001-csv-export PASS  2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE
 ```
 
 With `--markdown` the same result becomes the table the Action posts as the job summary:
 
 | Commit | Claims | State | Why |
 |---|---|---|---|
-| `0c5c80d374d2` | `sdd:001-csv-export` | **PASS** | 2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE |
+| `90ff0bc32b83` | `sdd:001-csv-export` | **PASS** | 2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE |
 
-The check runs on a fresh CI machine with an empty database and gets the same answer (fixed in v0.3.1).
+The gate's PASS is not enough on its own: `check` also requires each review it counted to be committed
+byte for byte, signed by a key declared at the base, by someone who neither wrote the change nor owns
+its spec; otherwise the commit is BLOCKED with the reason (`review not signed: …`, `review key not
+declared at the base: …`). The check runs on a fresh CI machine with an empty database and gets the
+same answer (fixed in v0.3.1).
 
 **Why it matters:** "warranted" becomes a merge requirement that anyone on the team can read.
 
 ## 9. A portable signed warranty
 
 ```
-$ proofbound warranty export 0c5c80d374d2… -o warranty.json
-warranty warranty.json commit=0c5c80d374d2… change=sdd:001-csv-export key=5000cd017a655baa obligations=2
+$ proofbound warranty export 90ff0bc32b83… -o warranty.json
+warranty warranty.json commit=90ff0bc32b83… change=sdd:001-csv-export key=45c130163754c40c obligations=2
 
 $ proofbound warranty verify warranty.json                      # no repository: never a pass
-UNVERIFIED key=5000cd017a655baa: signature only; pass --repo to check the claims          (exit 2)
+UNVERIFIED key=45c130163754c40c: signature only; pass --repo to check the claims          (exit 2)
 
-$ proofbound warranty verify warranty.json --repo buyer-clone --trust-key 5000cd017a655baa
-VALID key=5000cd017a655baa commit=0c5c80d374d2… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:0877ffc28ca972b9
+$ proofbound warranty verify warranty.json --repo buyer-clone --trust-key 45c130163754c40c
+VALID key=45c130163754c40c commit=90ff0bc32b83… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:0c2b73b75ddcf092
 
 $ proofbound warranty verify tampered.json --repo buyer-clone       # one promise edited in the file
 INVALID: signature                                                                         (exit 1)
 
 $ proofbound warranty verify warranty.json --repo buyer-clone --trust-key 0000000000000000
-INVALID: fingerprint mismatch: key 5000cd017a655baa, expected 0000000000000000             (exit 1)
+INVALID: fingerprint mismatch: key 45c130163754c40c, expected 0000000000000000             (exit 1)
 ```
 
 The warranty is one JSON file: the commit, every promise word for word, the review outcomes, and
@@ -224,16 +242,16 @@ auditor checks it in seconds, with no access to your systems.
 
 ```
 $ proofbound warranty bundle <base> -o release-warranties
-warranty release-warranties/warranty-0c5c80d374d2.json … VALID reviewers=demo-reviewer:0877ffc28ca972b9
-not warranted 45ce3fba83c4 sdd:002-totals-row NO REVIEW  …
-bundle release-warranties (bdc4eac50884..45ce3fba83c4): 1 of 2 claims verified (1 VALID, 0 UNREVIEWED); VERIFY.md, index.json, badge.svg
+warranty release-warranties/warranty-90ff0bc32b83.json … VALID reviewers=demo-reviewer:0c2b73b75ddcf092
+not warranted da4b59a744da sdd:002-totals-row NO REVIEW  …
+bundle release-warranties (f0e1c0bed111..da4b59a744da): 1 of 2 claims verified (1 VALID, 0 UNREVIEWED); VERIFY.md, index.json, badge.svg
 (exit 3)
 
 $ ls release-warranties
-VERIFY.md  badge.svg  index.json  warranty-0c5c80d374d2.json
+VERIFY.md  badge.svg  index.json  warranty-90ff0bc32b83.json
 ```
 
-`VERIFY.md` is a page anyone can read: what is covered, what is not ("4 commit(s) in this range claim
+`VERIFY.md` is a page anyone can read: what is covered, what is not ("3 commit(s) in this range claim
 none and are not covered"), a table per commit, and the exact steps to verify each file. It says up
 front that it and `index.json` are unsigned conveniences and only the warranty files are proof. The
 badge reads "1 of 2 claims verified" for your README. Exit 3 means "written, but not everything is
@@ -245,7 +263,7 @@ VALID".
 
 ```
 $ proofbound report drift
-drift change=CI-001-csv-export-184wxu state=STALE verified_commit=0c5c80d374d2 … verified_revision=46d1df8f current_revision=00aeaa1e
+drift change=CI-001-csv-export-184wxu state=STALE verified_commit=90ff0bc32b83 … verified_revision=46d1df8f current_revision=00aeaa1e
   changed O-FR-002 "System MUST start every export with a header row." -> "System MUST start every export with a header row naming each column in lower case."
 summary warranted=1 current=0 stale=1 other=0
 ```
@@ -261,8 +279,8 @@ but Proofbound flags exactly which promise moved, so someone re-verifies.
 $ proofbound rebuild
 $ proofbound check <base>
 Proofbound: NOT WARRANTED (1 of 2 claiming commits verified)
-  0c5c80d374d2 sdd:001-csv-export PASS  …
-  45ce3fba83c4 sdd:002-totals-row NO REVIEW  …
+  90ff0bc32b83 sdd:001-csv-export PASS  …
+  da4b59a744da sdd:002-totals-row NO REVIEW  …
 ```
 
 `rebuild` drops every derived view and replays the append-only ledger; the answers are the same. On a
@@ -290,8 +308,8 @@ no task
 $ git commit --no-verify -m "sneak in a change"      # skips the hooks: no claim
 $ proofbound check <before these commits>
 Proofbound: NOT WARRANTED (0 of 1 claiming commits verified; 1 commit changes code without claiming a spec)
-  72c2a430b618 sdd:002-totals-row NO REVIEW  …
-  4a79ce286a4a - UNCOVERED  claims no spec but changes src/hello.sh; run `proofbound task start <change>` …
+  6981937bc3a1 sdd:002-totals-row NO REVIEW  …
+  e90d241f3105 - UNCOVERED  claims no spec but changes src/hello.sh; run `proofbound task start <change>` …
 ```
 
 A coding agent runs `proofbound task start <change>` once; from then on every commit that changes
@@ -313,21 +331,22 @@ change: `proofbound task start <change>` (chapter 13). The signing steps:
 ```bash
 proofbound keys init                       # private key in ~/.config/proofbound (never in the repo)
 git add .gitignore .proofbound/keys && git commit -m "declare warranty key"   # keys need no claim
-proofbound warranty export <commit>        # only for a commit whose ready-<commit12> gate is PASS
+proofbound warranty export <commit>        # only for a commit that is PASS in `proofbound check`
 ```
 
-**The reviewer signs with their own key.** Either way makes the warranty VALID instead of UNREVIEWED:
+**The reviewer signs with their own key, declared and merged before the pull request** (a key added
+inside a pull request never counts):
 
 ```bash
-PROOFBOUND_KEY=~/.config/proofbound/reviewer-key proofbound keys init --name <reviewer>   # once; commit the .pub
-# A: declare the key before sealing; `review seal` then writes a .sig beside each review file (chapter 7)
-# B: after export, cosign the warranty file
+PROOFBOUND_KEY=~/.config/proofbound/reviewer-key proofbound keys init --name <reviewer>   # once; commit and merge the .pub
+# `review seal` then writes a .sig beside each review file (chapter 7); check and export need it
+# optional, after export: an extra cosignature on the warranty file
 PROOFBOUND_KEY=~/.config/proofbound/reviewer-key proofbound warranty cosign warranty-<commit12>.json
 ```
 
-Option B, from UNREVIEWED to VALID, is shown end to end by
-`bash docs/releases/r3/demo-warranty.sh speckit` (also: a key the repository never declared is refused
-at export).
+A cosignature no longer makes a commit reviewed: an unsigned review is BLOCKED in `check` and refused
+by `export`. `bash docs/releases/r3/demo-warranty.sh speckit` shows the signed review, the export, the
+cosignature, and a key the repository never declared refused at export.
 
 Whoever receives `warranty-<commit12>.json`:
 

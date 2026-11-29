@@ -26,6 +26,7 @@ func TestPRCheckEndToEnd(t *testing.T) {
 	}
 	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n- **SC-001**: An export of 10k rows completes in under 2 seconds.\n")
 	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	m.declareReviewer() // the shared signed-review fixture: the key is declared at the base (CLI-INV-98)
 	base := m.commit("specify 001-export")
 	m.write("src/z", "z\n")
 	z := m.commit("first attempt", "Intent: sdd:001-export")

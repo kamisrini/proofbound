@@ -28,7 +28,9 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n")
 	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
 	// y claims its own spec: requirement reviews are per requirement, so an unsigned review of the
-	// same requirement would also be cited by x's warranty and leave x UNREVIEWED.
+	// same requirement would also be cited by x's warranty and leave x UNREVIEWED. The reviewer's key
+	// is declared at the base (the shared signed-review fixture, CLI-INV-98).
+	m.declareReviewer()
 	m.write("specs/002-import/spec.md", "# Feature: Import\n\n- **FR-001**: System MUST import CSV files.\n")
 	m.write("specs/002-import/tasks.md", "- [ ] T001 Import CSV\n")
 	m.mustRun("keys", "init", "--name", "owner-a")
@@ -37,7 +39,7 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 	m.write("src/z", "z\n")
 	z := m.commit("never reviewed", "Intent: sdd:001-export")
 	m.write("src/y", "y\n")
-	y := m.commit("reviewed without a reviewer key", "Intent: sdd:002-import")
+	y := m.commit("reviewed, plus a second reviewer who never signed", "Intent: sdd:002-import")
 	m.write("src/x", "x\n")
 	x := m.commit("reviewed and signed", "Intent: sdd:001-export")
 	m.write("src/plain", "p\n")
@@ -45,14 +47,17 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 	m.mustRun("sync", "all")
 
 	m.mustRun("review", "draft", y)
-	m.review(y, "SATISFIED") // no reviewer key yet: unsigned
-	reviewerKey := filepath.Join(t.TempDir(), "reviewer-key")
-	t.Setenv("PROOFBOUND_KEY", reviewerKey)
-	m.mustRun("keys", "init", "--name", "proofbound-reviewer")
+	m.review(y, "SATISFIED") // signed (A), so the check passes y
+	// carol also reviewed y's requirement and never signed: the check still counts the signed review,
+	// but y's warranty cites carol's too and verifies UNREVIEWED.
+	rr := filepath.Join("docs", "verification", "verdicts", "RR-"+y[:12]+"-1.md")
+	data, err := os.ReadFile(filepath.Join(m.root, rr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.write("docs/verification/verdicts/RR-"+y[:12]+"-9.md", string(handWritten(t, data, "RR-"+y[:12]+"-1", "RR-"+y[:12]+"-9", `"declared_reviewer":"proofbound-reviewer"`, `"declared_reviewer":"carol"`)))
 	m.mustRun("review", "draft", x)
 	m.review(x, "SATISFIED") // signed (A)
-	t.Setenv("PROOFBOUND_KEY", "")
-	gitIn(t, m.root, "add", "--", ".proofbound/keys")
 	m.commit("reviews")
 	m.mustRun("sync", "all")
 
@@ -107,7 +112,7 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 			t.Fatalf("%s verifies with exit %d, index says %s\n%s", e.File, c, e.State, msg)
 		}
 	}
-	if len(ix.Entries[1].ReviewersMissing) != 1 || ix.Entries[1].ReviewersMissing[0] != "proofbound-reviewer" {
+	if len(ix.Entries[1].ReviewersMissing) != 1 || ix.Entries[1].ReviewersMissing[0] != "carol" {
 		t.Fatalf("UNREVIEWED entry does not name the missing reviewer: %+v", ix.Entries[1])
 	}
 	page, _ := os.ReadFile(filepath.Join(out, "VERIFY.md"))

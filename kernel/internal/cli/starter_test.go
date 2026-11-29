@@ -144,7 +144,7 @@ func writeDraft(t *testing.T, root string, d draftFile) string {
 // half (gate PASS/BLOCKED on a real ledger) is the sdd package's TestStarterKitReviewFlow.
 func TestReviewSealWritesAcceptedArtifacts(t *testing.T) {
 	for _, c := range []struct{ outcome, status string }{{"SATISFIED", "ACCEPTABLE"}, {"INCONCLUSIVE", "NEEDS_WORK"}} {
-		root := t.TempDir()
+		root := sealRepo(t)
 		dir := writeDraft(t, root, sealDraft(c.outcome, "VERIFIABLE"))
 		var out bytes.Buffer
 		if err := reviewSeal(context.Background(), root, dir, ledgerTruth, &out); err != nil {
@@ -250,7 +250,7 @@ func TestReviewSealWritesNothingOnAnyFailure(t *testing.T) {
 // CLI-INV-20 (amended, portable evidence): evidence edited in the draft is ignored, and the sealed
 // verdict cites only the reviewed commit's portable reference with no ledger-local event id.
 func TestReviewSealCitesTheReviewedCommit(t *testing.T) {
-	root := t.TempDir()
+	root := sealRepo(t)
 	d := sealDraft("SATISFIED", "VERIFIABLE")
 	d.Verdicts[0].Obligations[0].EvidenceRefs = []string{connectorreviews.CommitEvidenceRef(strings.Repeat("e", 40))}
 	dir := writeDraft(t, root, d)
@@ -301,7 +301,7 @@ func TestInitSpecKitWritesASpecKitProfile(t *testing.T) {
 // CLI-INV-24: seal accepts the draft.json path `review draft` prints, as well as its folder, and
 // seals exactly what the folder form seals.
 func TestReviewSealAcceptsTheDraftFile(t *testing.T) {
-	root := t.TempDir()
+	root := sealRepo(t)
 	dir := writeDraft(t, root, sealDraft("SATISFIED", "VERIFIABLE"))
 	if err := reviewSeal(context.Background(), root, filepath.Join(dir, "draft.json"), ledgerTruth, &bytes.Buffer{}); err != nil {
 		t.Fatalf("seal draft.json: %v", err)

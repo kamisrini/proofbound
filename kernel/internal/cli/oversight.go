@@ -137,6 +137,20 @@ func roleFor(ctx context.Context, ledger *store.Store, c auditCommit) auditRole 
 // independence applies C8's rule: no reviewer may be, by key name, the commit's author, an agent
 // named on it, its verified signer or a spec owner.
 func independence(c auditCommit, reviewers, owners []string) (bool, string) {
+	wrote := independenceRoles(c, owners)
+	for _, rv := range reviewers {
+		if k := pbwarranty.KeyName(rv); k != "" {
+			if role, ok := wrote[k]; ok {
+				return false, fmt.Sprintf("reviewer %s is %s", rv, role)
+			}
+		}
+	}
+	return true, "reviewed by someone who neither wrote nor owns it"
+}
+
+// independenceRoles is C8's map from key name to role: the commit's author, its agents, its verified
+// signer and the spec owners (the check adds co-authors, CLI-INV-98).
+func independenceRoles(c auditCommit, owners []string) map[string]string {
 	wrote := map[string]string{pbwarranty.KeyName(c.Author): "its author"}
 	for _, a := range c.Agents {
 		wrote[pbwarranty.KeyName(a)] = "its agent"
@@ -147,14 +161,7 @@ func independence(c auditCommit, reviewers, owners []string) (bool, string) {
 	for _, o := range owners {
 		wrote[pbwarranty.KeyName(o)] = "a spec owner"
 	}
-	for _, rv := range reviewers {
-		if k := pbwarranty.KeyName(rv); k != "" {
-			if role, ok := wrote[k]; ok {
-				return false, fmt.Sprintf("reviewer %s is %s", rv, role)
-			}
-		}
-	}
-	return true, "reviewed by someone who neither wrote nor owns it"
+	return wrote
 }
 
 // auditSession is one observed agent session in the period and the commits made while it ran.

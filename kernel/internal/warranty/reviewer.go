@@ -63,6 +63,10 @@ func checkArtifactSig(data, line []byte) (ed25519.PublicKey, error) {
 	return pub, nil
 }
 
+// CheckArtifactSig is checkArtifactSig for the pull-request check (CLI-INV-98): it verifies a `.sig`
+// line over data and returns its key, with no change in behaviour.
+func CheckArtifactSig(data, line []byte) (ed25519.PublicKey, error) { return checkArtifactSig(data, line) }
+
 // cosigBytes binds the exporter's key as well as the body, so a cosignature cannot be carried onto the
 // same body re-signed by another exporter.
 func cosigBytes(exporterHex string, canonical []byte) []byte {
