@@ -30,6 +30,7 @@
 - [VD-r3-warranty-first-s59ktv: Release 3 starts with a portable signed warranty, ahead of witnessed regeneration](VD-r3-warranty-first-s59ktv.md) — Accepted (2026-11-19)
 - [VD-release-line-kwdh4v: Release 1 is the Trust Record; the revenue organs are Release 2](VD-release-line-kwdh4v.md) — Superseded by VD-release-line-r2-sdd-t5j34p (2026-11-10)
 - [VD-release-line-r2-sdd-t5j34p: Release 1 is shipped; Release 2 is the SDD Warranty Connector; the revenue organs are Release 3](VD-release-line-r2-sdd-t5j34p.md) — Accepted (2026-11-16)
+- [VD-release-signing-ssh-keygen-he4a5k: Releases are signed with ssh-keygen, and install.sh refuses an unsigned one](VD-release-signing-ssh-keygen-he4a5k.md) — Accepted (2026-11-29)
 - [VD-repo-structure-55mzvd: the repo root is the mono-home; vision docs stay at root](VD-repo-structure-55mzvd.md) — Accepted (2026-08-07)
 - [VD-review-ceremony-tiers-v2b6kp: review ceremony is tiered by package class, and the parallel round comes EARLY](VD-review-ceremony-tiers-v2b6kp.md) — Accepted (2026-08-10)
 - [VD-sdd-accountable-identity-ypcx7x: SDD owner and sponsor are declared in the tenant's committed profile](VD-sdd-accountable-identity-ypcx7x.md) — Accepted (2026-11-16)

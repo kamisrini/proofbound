@@ -23,13 +23,17 @@ say() { printf '\n== %s\n' "$*"; }
 case $(uname -m) in x86_64 | amd64) arch=amd64 ;; aarch64 | arm64) arch=arm64 ;; *) echo "unsupported machine" >&2; exit 1 ;; esac
 case $(uname -s) in Linux) os=linux ;; Darwin) os=darwin ;; *) echo "unsupported system" >&2; exit 1 ;; esac
 
-say "maintainer side: build the release archives (all five targets) and SHA256SUMS"
-bash "$repo/scripts/release-build.sh" --allow-dirty v0.0.0-demo "$work/release"
+say "maintainer side: build the release archives (all five targets), SHA256SUMS and its signature"
+# A throwaway demo key stands in for the Proofbound release key; install.sh is told to trust it.
+ssh-keygen -q -t ed25519 -N '' -C demo -f "$work/demo-release-key"
+PROOFBOUND_RELEASE_KEY="$work/demo-release-key" PROOFBOUND_TRUSTED_RELEASE_KEY="$(cut -d' ' -f1,2 "$work/demo-release-key.pub")" \
+  bash "$repo/scripts/release-build.sh" --allow-dirty v0.0.0-demo "$work/release"
 cat "$work/release/SHA256SUMS"
 
 say "user side: install with install.sh (a file:// release stands in for GitHub; nothing needs go from here)"
 start=$(date +%s)
-PROOFBOUND_BASE_URL="file://$work/release" PROOFBOUND_INSTALL_DIR="$work/bin" sh "$repo/install.sh"
+PROOFBOUND_TRUSTED_RELEASE_KEY="$(cut -d' ' -f1,2 "$work/demo-release-key.pub")" \
+  PROOFBOUND_BASE_URL="file://$work/release" PROOFBOUND_INSTALL_DIR="$work/bin" sh "$repo/install.sh"
 "$work/bin/proofbound" version
 
 say "user side: the Release 2 loop with the installed binary (init, spec, claim, review, PASS)"

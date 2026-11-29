@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Build reproducible per-OS release archives of the proofbound CLI plus SHA256SUMS.
 #
-#   scripts/release-build.sh [--allow-dirty] <version> [outdir]    # outdir defaults to dist/
+#   scripts/release-build.sh [--allow-dirty] [--unsigned] <version> [outdir]    # outdir defaults to dist/
+#
+# SHA256SUMS is signed (SHA256SUMS.sig, `ssh-keygen -Y sign`, namespace proofbound-release) with the
+# maintainer's release key: $PROOFBOUND_RELEASE_KEY, default ~/.config/proofbound/release-key. The key
+# must be a regular 0600 file outside any git work tree. --unsigned skips signing (tests and demos
+# only; install.sh refuses an unsigned release). Contract: docs/plans/release-signing-spec.md.
 #
 # Contract: docs/plans/mvp-1-install-spec.md §2.2 (REL-1, REL-2). Archive names carry no version
 # (proofbound_<os>_<arch>.tar.gz) so a "latest" download URL is stable; the version is stamped into
@@ -11,10 +16,18 @@
 # make archives reproducible). Installing (install.sh) works on Linux and macOS.
 set -euo pipefail
 
-usage() { echo "usage: $0 [--allow-dirty] <vMAJOR.MINOR.PATCH[-pre]> [outdir]" >&2; exit 2; }
+usage() { echo "usage: $0 [--allow-dirty] [--unsigned] <vMAJOR.MINOR.PATCH[-pre]> [outdir]" >&2; exit 2; }
 
 allow_dirty=0
-if [[ ${1:-} == --allow-dirty ]]; then allow_dirty=1; shift; fi
+unsigned=0
+while [[ ${1:-} == --* ]]; do
+  case $1 in
+    --allow-dirty) allow_dirty=1 ;;
+    --unsigned) unsigned=1 ;;
+    *) usage ;;
+  esac
+  shift
+done
 version=${1:-}
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || usage
 (($# <= 2)) || usage
@@ -34,6 +47,25 @@ command -v sha256sum >/dev/null && tar --version 2>/dev/null | grep -q 'GNU tar'
   echo "release-build: needs GNU tar and sha256sum (build releases on Linux)" >&2
   exit 1
 }
+if ((unsigned == 0)); then
+  key=${PROOFBOUND_RELEASE_KEY:-${HOME:?HOME is not set}/.config/proofbound/release-key}
+  command -v ssh-keygen >/dev/null || { echo "release-build: ssh-keygen is required to sign (or pass --unsigned)" >&2; exit 1; }
+  [[ -f $key && ! -L $key ]] || { echo "release-build: no release key at $key (a regular file; or pass --unsigned)" >&2; exit 1; }
+  [[ $(stat -c %a "$key") == 600 ]] || { echo "release-build: $key must have mode 600" >&2; exit 1; }
+  if git -C "$(dirname "$key")" rev-parse --git-dir >/dev/null 2>&1; then
+    echo "release-build: $key is inside a git work tree; keep the release key outside every repository" >&2
+    exit 1
+  fi
+  # The key must be the one install.sh trusts, or nobody could install this release (review F1).
+  # PROOFBOUND_TRUSTED_RELEASE_KEY names another public key, for test and demo builds.
+  trusted=${PROOFBOUND_TRUSTED_RELEASE_KEY:-$(sed -n "s/^release_key='\(.*\)'$/\1/p" "$repo/install.sh")}
+  [[ -n $trusted ]] || { echo "release-build: cannot read release_key from $repo/install.sh" >&2; exit 1; }
+  have=$(ssh-keygen -y -f "$key" 2>/dev/null | cut -d' ' -f1,2)
+  [[ $have == "$(printf '%s' "$trusted" | cut -d' ' -f1,2)" ]] || {
+    echo "release-build: $key is not the release key install.sh trusts ($trusted); nobody could install this release" >&2
+    exit 1
+  }
+fi
 
 targets=${PROOFBOUND_RELEASE_TARGETS:-"linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64"}
 epoch=$(git -C "$repo" log -1 --format=%ct HEAD)
@@ -77,3 +109,14 @@ fi
 
 (cd "$outdir" && shopt -s nullglob && LC_ALL=C sha256sum proofbound_*.tar.gz proofbound-verify.htm[l] | LC_ALL=C sort -k2 >SHA256SUMS)
 echo "wrote $outdir/SHA256SUMS ($version)"
+if ((unsigned == 0)); then
+  ssh-keygen -q -Y sign -f "$key" -n proofbound-release "$outdir/SHA256SUMS" ||
+    { echo "release-build: signing SHA256SUMS failed" >&2; exit 1; }
+  printf 'proofbound-release %s\n' "$trusted" >"$stage/allowed_signers"
+  ssh-keygen -Y verify -f "$stage/allowed_signers" -I proofbound-release -n proofbound-release \
+    -s "$outdir/SHA256SUMS.sig" <"$outdir/SHA256SUMS" >/dev/null 2>&1 ||
+    { echo "release-build: SHA256SUMS.sig does not verify against the trusted key" >&2; exit 1; }
+  echo "wrote $outdir/SHA256SUMS.sig (key $(ssh-keygen -lf "$key" | cut -d' ' -f2))"
+else
+  echo "release-build: UNSIGNED (--unsigned); install.sh refuses this release without PROOFBOUND_TRUSTED_RELEASE_KEY or the escape hatch"
+fi

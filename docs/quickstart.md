@@ -33,7 +33,10 @@ proofbound v0.3.2
 ```
 
 - The installer puts one binary in `~/.local/bin` (`PROOFBOUND_INSTALL_DIR` changes that), never uses
-  `sudo`, and installs nothing if the download does not match the release's `SHA256SUMS`.
+  `sudo`, and installs nothing unless the release's `SHA256SUMS` is signed by the Proofbound release key
+  and the download matches it. Checking the signature needs `ssh-keygen` (OpenSSH 8.1 or later, already
+  on Linux, macOS and GitHub's runners); `PROOFBOUND_INSECURE_SKIP_SIGNATURE=1` skips it, which isn't
+  recommended.
   `PROOFBOUND_VERSION=v0.3.2` pins a release. If an older `proofbound` is earlier on your PATH, the
   installer warns you and names it.
 - **Windows:** download `proofbound_windows_amd64.tar.gz` from the

@@ -239,7 +239,8 @@ proofbound version
 ```
 
 Linux and macOS (amd64, arm64); Windows users download `proofbound_windows_amd64.tar.gz`. The script
-checks the archive against `SHA256SUMS` and never uses `sudo`. Quickstart:
+checks that `SHA256SUMS` is signed by the Proofbound release key, then checks the archive against it,
+and never uses `sudo`. Quickstart:
 [`docs/releases/mvp/QUICKSTART.md`](../mvp/QUICKSTART.md).
 
 ## What's new since v0.2.0
@@ -274,5 +275,16 @@ checks the archive against `SHA256SUMS` and never uses `sudo`. Quickstart:
 - A reviewer signature proves the key declared for that name signed, not who holds it.
 - The embedded database downloads a PostgreSQL build from Maven Central on first use; its published
   signature did not verify when we checked (`DEF-P7-001`). Set `DATABASE_URL` to use your own.
-- Release archives are checksummed, not signed. Pin the action to a tag once you rely on it.
+- Release archives are listed in `SHA256SUMS`, which is signed with the Proofbound release key
+  (`SHA256SUMS.sig`, fingerprint `SHA256:JJboh9f0sFMRXCiMbVxUSWuxRQT7+BKBtkSj9RU+33I`); `install.sh`
+  checks the signature with `ssh-keygen` and installs nothing if it fails. The key comes from this
+  repository, so the signature proves the release files were not swapped after signing, not that the
+  repository is uncompromised. Releases before v0.3.2 are unsigned. To check a download by hand (for
+  example on Windows): put `proofbound-release ssh-ed25519
+  AAAAC3NzaC1lZDI1NTE5AAAAIFLIwnIq3YYymWK+4jjvFefgK356m/6mi+yI2A3gCj3U` in a file `signers`, then run
+  `ssh-keygen -Y verify -f signers -I proofbound-release -n proofbound-release -s SHA256SUMS.sig < SHA256SUMS`
+  (in PowerShell, wrap it: `cmd /c "ssh-keygen ... < SHA256SUMS"`). The installer, and so the GitHub
+  Action, refuses an unsigned release such as v0.3.1 or earlier; set
+  `PROOFBOUND_INSECURE_SKIP_SIGNATURE: "1"` in the job's `env` to install one anyway. Pin the action to
+  a tag once you rely on it.
 - Only OpenSpec and GitHub Spec Kit are supported.

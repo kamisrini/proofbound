@@ -1,9 +1,9 @@
 # Spec: signed release archives
 
-**Status:** draft 1, 2026-11-29, not built. Owner put "signed release archives" in the v0.3.2 launch
-scope on merit (2026-11-29, `notes/state.md` item 4). **Amends** the install contract in
-`docs/plans/mvp-1-install-spec.md` §2.3. Needs the owner's choice on D1–D3 (§5) and a decision record
-before code (Law 8: `ssh-keygen` becomes a prerequisite for installing).
+**Status:** draft 2, 2026-11-29, **built (simplified)**. Owner: "keep it on the list, go with
+recommended, but keep it simple for now so we can move fast" (2026-11-29), so D1–D3 take the
+recommended options, simplified as §6 says. Decision: VD-release-signing-ssh-keygen-he4a5k.
+**Amends** the install contract in `docs/plans/mvp-1-install-spec.md` §2.3.
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
 
 ## 0. The gap
@@ -32,7 +32,7 @@ sells verifiable signatures, its own releases should be signed.
    inside a git work tree, is a symlink, or has a mode other than 0600 (the same rules as W-INV-8).
 2. **The public key.** `install.sh` carries an `allowed_signers` block, `proofbound-release
    ssh-ed25519 AAAA…`, holding at most two keys (current and next) for rotation. The same key and its
-   fingerprint appear in the README and the release notes.
+   fingerprint appear in the release notes (§6: one key for now).
 3. **Verifying (`install.sh`).** It downloads `SHA256SUMS.sig` and runs `ssh-keygen -Y verify -f
    <allowed_signers> -I proofbound-release -n proofbound-release -s SHA256SUMS.sig < SHA256SUMS`
    before it reads any checksum. It then checks that `SHA256SUMS`'s version line equals the requested
@@ -82,3 +82,37 @@ still verifies).
   (`ssh-keygen -t ed25519 -f ~/.config/proofbound/release-key -C proofbound-release`), keep it outside
   every repository, and keep one offline backup. A second, "next" key is generated now and kept
   offline, so a rotation never needs a release signed by a lost key.
+
+## 6. Simplified for launch (owner, 2026-11-29)
+
+Built as §2, except:
+
+- **No version line in `SHA256SUMS`.** Its format is unchanged, so the signature doesn't bind the
+  version, and a validly signed older release could be served under a newer tag's URL. Deferred.
+- **One key**, the maintainer's (`~/.config/proofbound/release-key`, fingerprint
+  `SHA256:JJboh9f0sFMRXCiMbVxUSWuxRQT7+BKBtkSj9RU+33I`), with an offline backup. No pre-made "next" key.
+  `install.sh`'s trusted-keys list takes a second line when a rotation needs it.
+- **`PROOFBOUND_TRUSTED_RELEASE_KEY`** overrides the embedded key, for test and demo releases (the
+  installer's own tests and `docs/releases/mvp/demo-install.sh` use throwaway keys). Only whoever runs
+  `install.sh` can set it.
+- **`release-build.sh --unsigned`** builds without signing (tests only); `install.sh` refuses such a
+  release unless it is told to trust another key or skip the check.
+- **Tests as built:** `scripts/tests/install.test.sh` INST-4 (a re-hashed tampered archive, another
+  key, no signature, no `ssh-keygen`, the escape hatch, and the embedded key refusing a test-signed
+  release) and `scripts/tests/release-build.test.sh` SIGN-1/SIGN-2 (missing, symlinked, mode-0644 and
+  in-work-tree keys refused; the signed build verifies). Positive control: with the verify call made
+  to always pass, INST-4's tampered case installs and the test fails.
+- **Going live:** `install.sh` on `main` refuses a release with no `.sig`, so this change and the
+  v0.3.2 republish (with `SHA256SUMS.sig`) must be pushed together, never this alone.
+
+## 7. Code review (owner-visible)
+
+**Round 1 (non-author, 2026-11-29): NEEDS_WORK, 2 MED, 4 LOW.** Fixed:
+- **F1 (MED):** `release-build.sh` now refuses a key that isn't the one `install.sh` trusts, before
+  building, and verifies the signature against it after signing.
+- **F2 (MED):** `install.sh` names an OpenSSH older than 8.1 as "too old", never as tampering, and shows
+  `ssh-keygen`'s own error otherwise.
+- **LOWs:** F3 (stale docs and the PowerShell hand-check), F4 (tests: the escape hatch only `=1`, the
+  embedded-key refusal's message), F6 (a key under `.git/` refused; the GNU tool check before the key
+  checks) are fixed. F5 (old versions in the Action) is documented in the release notes. The push
+  order stands: upload `SHA256SUMS.sig` to v0.3.2 before `install.sh` reaches `main`.
