@@ -15,9 +15,9 @@ accepted), one at a time (their tests share port 55432; the full kernel suite ta
 gets a non-author code review; restage + regenerate the route-matrix and task2 pins before `make
 check`; commit within 90 minutes of the tree going dirty (commit-cadence gate). DONE 2026-11-29:
 signed reviews `7dfd57e` (CLI-INV-98, `make check` green); release signing `e9ffe8b` (**not pushed**:
-push only with the v0.3.2 republish carrying `SHA256SUMS.sig`). Owner to-dos: back up
-`~/.config/proofbound/release-key` offline; confirm pilot@proofbound.app both ways; send the pilot
-terms to a lawyer.
+push only with the v0.3.2 republish carrying `SHA256SUMS.sig`). Owner, 2026-11-29: release key backed up
+offline (passphrase-protected copy); keep the contact email as is for now; the lawyer review of the
+pilot terms is deferred ("we will do later") — do not raise it again until the owner does.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
