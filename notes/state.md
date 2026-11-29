@@ -9,32 +9,33 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** write the UI functional-pass spec (`docs/plans/ui-functional-spec.md`) from
-the findings below, then stop for the owner's OK before any UI code (owner: "dont make UI change now").
+**Exact next action:** (1) commit the setup fixes (item 6) once `make check` and their non-author
+review are green; (2) revise `docs/plans/ui-functional-spec.md` for its review (NEEDS_WORK: F1 cause
+function in cli not gates, F2 now answered by VD-needs-work-fix-forward-kkb4sf, F3-F9 MED fixed, F10-F13
+LOW recorded); (3) write the fix-forward spec (item 1); non-author review for each spec before code.
 
-**Launch scope (owner put ALL of it in scope, 2026-11-29), in priority order:**
-1. UI functional pass. Findings from `proofbound ui` on the demo's `totals-row` branch:
-   1a links everywhere (exception → change → flagged line; commit ids; promise → spec/commit; Now
-   items → where you act); 1b why-blocked in plain words with the findings and code (today: the
-   OV-/SATISFIED/VERIFIABLE reason string, never the out-of-area pricing line); 1c labels ("Unreviewed
-   change" on a reviewed change; Promise map PROVEN beside a BLOCKED change, unexplained); 1d real next
-   steps (Changes "Your next step: none"; Now offers `proofbound check <sha>`); 1e auditor export
-   (print view, CSV, evidence-pack download); 1f open a sealed review; 1g helpful read-only mode;
-   1h layout (Review outcomes table cut off at 1400 px, time rail, filters); 1i auto-refresh.
-2. Rewrite "Your first warranty" (`docs/releases/mvp/QUICKSTART.md`) as a typed walkthrough.
-3. Quick start: second-project key note (`keys init` refuses an existing key; copy the `.pub`), and a
-   comment on `check HEAD~2`. (Every quick-start block was run on fresh OpenSpec + Spec Kit repos
-   2026-11-29 and matched; all links resolve.)
-4. `keys init` writes the `.pub` for an existing key; `help` one command per line; workflow comment
-   "pin @main once one is published" is stale.
-5. Pull-request check proven on a brand-new GitHub repository (the demo repo's Action never started).
-6. `DEF-KEY-ADDED-IN-RANGE-001`. 7. `DEF-FIRST-START-CRASH-001`. 8. `DEF-REPORT-WEEK-V2-001`.
-9. Commercial README (launch date, proofbound.app, pilot@proofbound.app two-way test).
-10. Launch post + first three outreach emails + film. 11. Demo repo public or not.
-12. Lawyer review of pilot terms (send Monday). 13. Saturday: `make check`, republish, clean install.
-Week: Mon spec + 3/4/5 + send 12; Tue 1a 1c; Wed 1b 1d; Thu 1e 1f; Fri 1g-1i, review, 6, 7, 8, 9;
-Sat 2, 10, 11, 13. After launch: the roadmap features (agent-native intent, self-contained warranties,
-signed releases, more agents, team features, #2b, Governor, Twin, Trust Engine).
+**Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
+"yes to all"). All of it ships in v0.3.2:**
+- **Core trust rules:** 1. fix-forward after NEEDS_WORK via a whole-change review
+  (VD-needs-work-fix-forward-kkb4sf; the docs' "red until the work is fixed" is wrong until then);
+  2. `DEF-KEY-ADDED-IN-RANGE-001`; 3. `DEF-WARRANTY-CITES-AREA-TESTS-001`; 4. signed release archives.
+- **UI does the job:** 5. UI functional pass 1a-1i (`docs/plans/ui-functional-spec.md`), its next step
+  is item 1's flow.
+- **A stranger reaches a PASS:** 6. quick-start fixes + `keys init` reuses the machine key (CLI-INV-85)
+  + one-command-per-line usage + workflow comment (`CI-launch-setup-polish-a2hl8o`, built, uncommitted);
+  7. "Your first warranty" as a typed walkthrough, incl. fix-forward; 8. PR check proven on a brand-new
+  GitHub repo; 9. `DEF-AGENT-NATIVE-INTENT-001`.
+- **Reliability:** 10. `DEF-FIRST-START-CRASH-001`; 11. `DEF-REPORT-WEEK-V2-001` (fix, not hide).
+- **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
+  first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. final gate.
+- **After launch, on merit:** more agents (Cursor, Copilot, Codex); own PostgreSQL build (pre-launch
+  if a buyer's security review would stop at the signature caveat); team features from pilots; #2b,
+  Governor, Twin, Trust Engine.
+
+UI findings behind item 5 (2026-11-29, `proofbound ui` on the demo's `totals-row`): no cross-links;
+the blocked reason never names the rejected out-of-area line; "Unreviewed change" on a reviewed
+change; Promise map PROVEN beside BLOCKED; next step "none"; no print/CSV; sealed reviews can't be
+opened; read-only box repeated; table cut off at 1400 px; no refresh.
 
 **Done 2026-11-29 (commercial repo, not this one):** the r3 film on proofbound.app's hero, live.
 

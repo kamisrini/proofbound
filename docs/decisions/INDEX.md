@@ -7,6 +7,7 @@
 - [VD-commit-is-durability-6p29qf: committing is durability, not acceptance — never withhold a commit pending a verdict](VD-commit-is-durability-6p29qf.md) — Accepted (2026-08-09)
 - [VD-fix-discipline-0e0tnz: four rules for FIXING, derived from nine review rounds on one package](VD-fix-discipline-0e0tnz.md) — Accepted (2026-08-11)
 - [VD-local-only-backup-mjic4a: local-only git for now; bundles are the backup mechanism](VD-local-only-backup-mjic4a.md) — Accepted (2026-08-08)
+- [VD-needs-work-fix-forward-kkb4sf: A NEEDS_WORK change is fixed forward, by a review of the whole change](VD-needs-work-fix-forward-kkb4sf.md) — Accepted (2026-11-29)
 - [VD-no-graph-2aa4vz: no knowledge graph during bootstrap — files + git are the record](VD-no-graph-2aa4vz.md) — Accepted (2026-08-07)
 - [VD-north-star-6io56h: The 100x magic-wand vision is VERA's ratified north star](VD-north-star-6io56h.md) — Accepted (2026-08-07)
 - [VD-p3-github-connector-2026-08-26: GitHub Actions and deployments first](VD-p3-github-connector-2026-08-26.md) — Accepted (2026-08-26) (2026-08-26)
