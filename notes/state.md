@@ -2,22 +2,45 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-11-27
+As of: 2026-11-29
 
-## Resume — 2026-11-27
+## Resume — 2026-11-29
 
-**Exact next action:** nothing in flight. `be23c7d` (agent instruction files are code; agents keep off
-the trust configuration) is pushed and v0.3.2 republished at it, verified from a fresh install
-(journal). Fold changes into
-v0.3.2 until Sunday 2026-11-29, launch 2026-11-30.
+**Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
+v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
+
+**Exact next action:** write the UI functional-pass spec (`docs/plans/ui-functional-spec.md`) from
+the findings below, then stop for the owner's OK before any UI code (owner: "dont make UI change now").
+
+**Launch scope (owner put ALL of it in scope, 2026-11-29), in priority order:**
+1. UI functional pass. Findings from `proofbound ui` on the demo's `totals-row` branch:
+   1a links everywhere (exception → change → flagged line; commit ids; promise → spec/commit; Now
+   items → where you act); 1b why-blocked in plain words with the findings and code (today: the
+   OV-/SATISFIED/VERIFIABLE reason string, never the out-of-area pricing line); 1c labels ("Unreviewed
+   change" on a reviewed change; Promise map PROVEN beside a BLOCKED change, unexplained); 1d real next
+   steps (Changes "Your next step: none"; Now offers `proofbound check <sha>`); 1e auditor export
+   (print view, CSV, evidence-pack download); 1f open a sealed review; 1g helpful read-only mode;
+   1h layout (Review outcomes table cut off at 1400 px, time rail, filters); 1i auto-refresh.
+2. Rewrite "Your first warranty" (`docs/releases/mvp/QUICKSTART.md`) as a typed walkthrough.
+3. Quick start: second-project key note (`keys init` refuses an existing key; copy the `.pub`), and a
+   comment on `check HEAD~2`. (Every quick-start block was run on fresh OpenSpec + Spec Kit repos
+   2026-11-29 and matched; all links resolve.)
+4. `keys init` writes the `.pub` for an existing key; `help` one command per line; workflow comment
+   "pin @main once one is published" is stale.
+5. Pull-request check proven on a brand-new GitHub repository (the demo repo's Action never started).
+6. `DEF-KEY-ADDED-IN-RANGE-001`. 7. `DEF-FIRST-START-CRASH-001`. 8. `DEF-REPORT-WEEK-V2-001`.
+9. Commercial README (launch date, proofbound.app, pilot@proofbound.app two-way test).
+10. Launch post + first three outreach emails + film. 11. Demo repo public or not.
+12. Lawyer review of pilot terms (send Monday). 13. Saturday: `make check`, republish, clean install.
+Week: Mon spec + 3/4/5 + send 12; Tue 1a 1c; Wed 1b 1d; Thu 1e 1f; Fri 1g-1i, review, 6, 7, 8, 9;
+Sat 2, 10, 11, 13. After launch: the roadmap features (agent-native intent, self-contained warranties,
+signed releases, more agents, team features, #2b, Governor, Twin, Trust Engine).
+
+**Done 2026-11-29 (commercial repo, not this one):** the r3 film on proofbound.app's hero, live.
 
 **Immediate blockers:** none. **Owner pending (do not nag; the deferral rows hold them):**
-- `DEF-UI-BENCH-BROWSER-CHECK-001` and `DEF-UI-BUNDLE-BROWSER-CHECK-001`: RESOLVED 2026-11-27, closed by
-  the owner on the headless-Chrome evidence (journal).
 - `DEF-UI-AGENT-REQ-ROUND6-001`: unchanged.
-- `DEF-FIRST-START-CRASH-001` (new): a kill during the very first start leaves a half-made ledger.
-- `DEF-KEY-ADDED-IN-RANGE-001` (new): a reviewer key added inside the pull request still counts.
-- `DEF-AGENT-FILES-LOWS-001` (new): the review LOWs F6-F8 (symlink/Windows trust paths, other agents' files).
+- `DEF-AGENT-FILES-LOWS-001`: the review LOWs F6-F8 (symlink/Windows trust paths, other agents' files).
 - Update the local binary: `curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh`.
 
 **2026-11-27 in brief** (details: `notes/journal/2026-11-27.md`):
