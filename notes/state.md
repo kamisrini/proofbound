@@ -18,7 +18,11 @@ LOW recorded); (3) write the fix-forward spec (item 1); non-author review for ea
 "yes to all"). All of it ships in v0.3.2:**
 - **Core trust rules:** 1. fix-forward after NEEDS_WORK via a whole-change review
   (VD-needs-work-fix-forward-kkb4sf; the docs' "red until the work is fixed" is wrong until then);
-  2. `DEF-KEY-ADDED-IN-RANGE-001`; 3. `DEF-WARRANTY-CITES-AREA-TESTS-001`; 4. signed release archives.
+  2. signed reviews: `check` counts a review only when signed by a key declared at the base and HEAD
+  (VD-warranted-needs-signed-reviews-m2oz8o; found 2026-11-29: check verified no review signature at
+  all, so the deferral `DEF-KEY-ADDED-IN-RANGE-001` was the narrow case); 3. `DEF-WARRANTY-CITES-AREA-TESTS-001`; 4. signed release archives (VD-release-signing-ssh-keygen-he4a5k;
+  built, uncommitted at time of writing, key `~/.config/proofbound/release-key`; push ONLY with the
+  v0.3.2 republish carrying `SHA256SUMS.sig`, since `install.sh` refuses an unsigned release).
 - **UI does the job:** 5. UI functional pass 1a-1i (`docs/plans/ui-functional-spec.md`), its next step
   is item 1's flow.
 - **A stranger reaches a PASS:** 6. quick-start fixes + `keys init` reuses the machine key (CLI-INV-85)

@@ -42,3 +42,4 @@
 - [VD-verification-asymmetry-2dyjnd: finding defects converges; fixing them does not — mechanism is the only lever that has moved either](VD-verification-asymmetry-2dyjnd.md) — Accepted (2026-08-14)
 - [VD-vertical-mvp-first-ai3dhn: Finish one vertical MVP path before deepening any organ](VD-vertical-mvp-first-ai3dhn.md) — Accepted (2026-11-20)
 - [VD-vision-pass-rulings-90zdiw: four north-star rulings, taken on delegated authority](VD-vision-pass-rulings-90zdiw.md) — Accepted (2026-08-11)
+- [VD-warranted-needs-signed-reviews-m2oz8o: The check counts a review only when it is signed by a key declared at the base](VD-warranted-needs-signed-reviews-m2oz8o.md) — Accepted (2026-11-29)
