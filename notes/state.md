@@ -9,22 +9,23 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** build in this order, one at a time (their tests share port 55432):
-(1) signed reviews (`docs/plans/signed-reviews-spec.md`; round 2, the last, was running at the time of
-writing); (2) fix-forward (`docs/plans/fix-forward-spec.md`, accepted); (3) the UI pass
-(`docs/plans/ui-functional-spec.md`, accepted; its 1b also gets signed-review cause rows). Each gets one
-non-author code review. **Release signing (`e9ffe8b`) is committed but must NOT be pushed** until the
-v0.3.2 republish uploads `SHA256SUMS.sig` (install.sh refuses an unsigned release). Owner to-dos:
-back up `~/.config/proofbound/release-key` offline; confirm pilot@proofbound.app both ways; send the
-pilot terms to a lawyer.
+**Exact next action:** build fix-forward (`docs/plans/fix-forward-spec.md`, accepted; §12 folds in
+item 3, the warranty citing AREA/TESTS records), then the UI pass (`docs/plans/ui-functional-spec.md`,
+accepted), one at a time (their tests share port 55432; the full kernel suite takes ~25 min). Each
+gets a non-author code review; restage + regenerate the route-matrix and task2 pins before `make
+check`; commit within 90 minutes of the tree going dirty (commit-cadence gate). DONE 2026-11-29:
+signed reviews `7dfd57e` (CLI-INV-98, `make check` green); release signing `e9ffe8b` (**not pushed**:
+push only with the v0.3.2 republish carrying `SHA256SUMS.sig`). Owner to-dos: back up
+`~/.config/proofbound/release-key` offline; confirm pilot@proofbound.app both ways; send the pilot
+terms to a lawyer.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
 - **Core trust rules:** 1. fix-forward after NEEDS_WORK via a whole-change review
   (VD-needs-work-fix-forward-kkb4sf; the docs' "red until the work is fixed" is wrong until then);
-  2. signed reviews: `check` counts a review only when signed by a key declared at the base and HEAD
+  2. DONE `7dfd57e` signed reviews: `check` counts a review only when signed by a key declared at the base and HEAD
   (VD-warranted-needs-signed-reviews-m2oz8o; found 2026-11-29: check verified no review signature at
-  all, so the deferral `DEF-KEY-ADDED-IN-RANGE-001` was the narrow case); 3. `DEF-WARRANTY-CITES-AREA-TESTS-001`; 4. signed release archives (VD-release-signing-ssh-keygen-he4a5k;
+  all, so the deferral `DEF-KEY-ADDED-IN-RANGE-001` was the narrow case); 3. `DEF-WARRANTY-CITES-AREA-TESTS-001` (folded into fix-forward §12); 4. signed release archives (VD-release-signing-ssh-keygen-he4a5k;
   built, uncommitted at time of writing, key `~/.config/proofbound/release-key`; push ONLY with the
   v0.3.2 republish carrying `SHA256SUMS.sig`, since `install.sh` refuses an unsigned release).
 - **UI does the job:** 5. UI functional pass 1a-1i (`docs/plans/ui-functional-spec.md`), its next step

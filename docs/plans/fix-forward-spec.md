@@ -325,3 +325,25 @@ from a PROV record.
 - **Other changes' hunks:** accepting another change's out-of-area hunk in X's covering review changes
   nothing in that change's own records (area.go:484-505 reads only `AREA-<own commit>`). It is X's
   reviewer saying it can ship with X, not a review of the other change.
+
+## 12. Folded in: the warranty cites the area and tests records (owner, 2026-11-29)
+
+`DEF-WARRANTY-CITES-AREA-TESTS-001` lands with the warranty v2 schema (§4), because it changes the
+same body and verification.
+
+- A v2 warranty for a commit whose review wrote an `AREA-` or `TESTS-` record (one-commit or covering)
+  cites each one by path and sha256 in a new body field, `records: [{path, sha256}]`. A covering
+  review also cites its PROV and FIXFWD records.
+- `warranty verify --repo` checks each cited record:
+  - it is at HEAD with that digest;
+  - it verifies against its signer's key, by the record's own signature rule (acts.go:150-166);
+  - it names the warranted commit.
+
+  A missing, changed or unverifiable record makes the warranty INVALID (amends W-INV-5).
+- The verify page lists the cited records; its check is unchanged (W-INV-13).
+- **Tests:**
+  - a warranty for a commit with an AREA record verifies VALID;
+  - with that record changed at HEAD it is INVALID;
+  - with it deleted it is INVALID;
+  - a v1 warranty still verifies.
+- The deferral row is resolved when this ships.
