@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 )
 
 // The review of the whole change, git only (CLI-INV-95, fix-forward-spec §1, §6, §11 N2, N3, N7):
@@ -439,5 +443,156 @@ func TestBenchCoverReviewer(t *testing.T) {
 	}
 	if err := coverReviewerFor(v, reviewUnit{Commit: u.Commit}, nil); err != nil {
 		t.Fatalf("a one-commit review: %v", err)
+	}
+}
+
+// TestDraftBaseIgnoresTheUpstream is code review F2: a pushed branch's upstream holds the branch's
+// own commits, so the default base is the merge base with origin/HEAD, never with the upstream.
+func TestDraftBaseIgnoresTheUpstream(t *testing.T) {
+	ctx := context.Background()
+	root, base := ffRepo(t)
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	uiGit(t, root, "init", "-q", "--bare", remote)
+	uiGit(t, root, "remote", "add", "origin", remote)
+	uiGit(t, root, "push", "-q", "origin", "main")
+	uiGit(t, root, "remote", "set-head", "origin", "main")
+	uiGit(t, root, "checkout", "-q", "-b", "agent")
+	uiWrite(t, root, "src/cart/a.go", "a\nA\n")
+	uiCommit(t, root, "owner", claim("A", "cart"))
+	uiGit(t, root, "push", "-q", "-u", "origin", "agent")
+	uiWrite(t, root, "src/cart/a.go", "a\nB\n")
+	uiCommit(t, root, "owner", claim("B", "cart"))
+	got, err := draftBase(ctx, root, "")
+	if err != nil || got != base {
+		t.Fatalf("default base %q (%v), want the merge base with origin/HEAD %s", got, err, base[:12])
+	}
+}
+
+// TestRejectionsSurviveTheirRecords is code review F5: a hunk in a file a covered commit's review
+// rejected needs a decision even after that record is deleted or flipped to accept, and after the
+// file is renamed.
+func TestRejectionsSurviveTheirRecords(t *testing.T) {
+	setup := func(t *testing.T) (root, base, a string, rec func(decision string) string) {
+		root, _ = ffRepo(t)
+		uiWrite(t, root, "openspec/changes/cart/scope.paths", "src/cart/\nsrc/pricing.sh\nsrc/price.sh\n")
+		base = uiCommit(t, root, "owner", "pricing.sh is in the area")
+		uiWrite(t, root, "src/pricing.sh", "p1\np2\nrate=2\n")
+		a = uiCommit(t, root, "owner", claim("change pricing", "cart"))
+		rec = func(decision string) string {
+			hunks, _ := canonicalJSON([]areaDecision{{Path: "src/pricing.sh", Lines: "line 3", Decision: decision, Reason: "r"}})
+			raw, _ := canonicalJSON(map[string]string{"schema": areaSchema, "commit": a, "by": "alice", "key": "", "at": "x", "hunks": string(hunks)})
+			return string(raw) + "\n"
+		}
+		uiWrite(t, root, areaRecordPath(a), rec("reject"))
+		uiCommit(t, root, "alice", "a's review")
+		return root, base, a, rec
+	}
+	flagged := func(t *testing.T, root, base, b, a, path string) {
+		t.Helper()
+		area := mustArea(t, root, mustUnit(t, root, base, b, a))
+		for _, h := range area.Hunks {
+			if h.Path == path {
+				return
+			}
+		}
+		t.Fatalf("%s needs no decision any more: %v", path, hunkSet(area))
+	}
+	t.Run("the record deleted", func(t *testing.T) {
+		root, base, a, _ := setup(t)
+		uiGit(t, root, "rm", "-q", areaRecordPath(a))
+		uiCommit(t, root, "owner", "drop the review")
+		uiWrite(t, root, "src/cart/a.go", "a\nfix\n")
+		b := uiCommit(t, root, "owner", claim("fix", "cart"))
+		flagged(t, root, base, b, a, "src/pricing.sh")
+	})
+	t.Run("the reject flipped to accept", func(t *testing.T) {
+		root, base, a, rec := setup(t)
+		uiWrite(t, root, areaRecordPath(a), rec("accept"))
+		uiCommit(t, root, "owner", "flip the review")
+		uiWrite(t, root, "src/cart/a.go", "a\nfix\n")
+		b := uiCommit(t, root, "owner", claim("fix", "cart"))
+		flagged(t, root, base, b, a, "src/pricing.sh")
+	})
+	t.Run("the file renamed", func(t *testing.T) {
+		root, base, a, _ := setup(t)
+		uiGit(t, root, "mv", "src/pricing.sh", "src/price.sh")
+		uiCommit(t, root, "other", claim("rename", "billing"))
+		uiWrite(t, root, "src/cart/a.go", "a\nfix\n")
+		b := uiCommit(t, root, "owner", claim("fix", "cart"))
+		flagged(t, root, base, b, a, "src/price.sh")
+	})
+}
+
+// TestRewordedPromiseIsListed is code review F6: a requirement reworded since a covered commit (a new
+// id) is listed as changed, to decide; full ids are compared.
+func TestRewordedPromiseIsListed(t *testing.T) {
+	verdict := func(req string) draftFile {
+		return draftFile{Verdicts: []draftVerdict{{Obligations: []draftVerdictObligation{{RequirementID: req, ObligationID: "O-FR-001"}}}}}
+	}
+	a := strings.Repeat("a", 40)
+	fresh := func(context.Context, string) (draftFile, error) { return verdict("BR-001-export-aaaaaa"), nil }
+	got := droppedPromises(context.Background(), verdict("BR-001-export-bbbbbb"), []string{a}, fresh)
+	if len(got) != 1 || !got[0].Changed || got[0].Requirement != "BR-001-export-aaaaaa" {
+		t.Fatalf("a reworded promise: %+v", got)
+	}
+	if same := droppedPromises(context.Background(), verdict("BR-001-export-aaaaaa"), []string{a}, fresh); len(same) != 0 {
+		t.Fatalf("calibration: an unchanged promise is listed: %+v", same)
+	}
+}
+
+// TestFixedForwardNeedsEveryChange is CLI-INV-97's multi-claim rule: a commit that also claims Y is
+// fixed forward only when a valid record for Y lists it too.
+func TestFixedForwardNeedsEveryChange(t *testing.T) {
+	a := strings.Repeat("a", 40)
+	ff := fixedForward{by: map[string]map[string]fixfwdRecord{a: {"x": {commit: strings.Repeat("c", 40)}}}}
+	if _, ok := ff.records(a, []string{"sdd:x", "sdd:y"}); ok {
+		t.Fatal("a commit of x and y is fixed forward by x's record alone")
+	}
+	if _, ok := ff.records(a, []string{"sdd:x"}); !ok {
+		t.Fatal("calibration: x's record does not fix a commit of x")
+	}
+}
+
+// TestBundleFixerMustBeValid is code review F4: on the bundle page, as in bundleVerified, only a
+// VALID warranty fixes an entry forward; an UNREVIEWED fixer leaves it ALTERED.
+func TestBundleFixerMustBeValid(t *testing.T) {
+	a := strings.Repeat("a", 40)
+	file := "warranty-" + strings.Repeat("c", 12) + ".json"
+	entries := []bundleEntry{{Commit: a, State: checkFixedForward, FixedBy: []string{file}}, {Commit: strings.Repeat("c", 40), State: bundleUnreviewed, File: file, Covers: []string{a}}}
+	for _, c := range []struct{ fixer, want string }{{bundleUnreviewed, bundleAltered}, {bundleSignatureOnly, bundleAltered}, {bundleValid, bundleFixedForward}} {
+		v := bundleView{Warranties: []bundleWarranty{{InIndex: true, IndexState: checkFixedForward, Commit: a}, {File: file, InIndex: true, Result: c.fixer, Covers: []string{a}}}}
+		fixedForwardRows(&v, entries)
+		if v.Warranties[0].Result != c.want {
+			t.Errorf("a %s fixer: %s (%s)", c.fixer, v.Warranties[0].Result, v.Warranties[0].Problem)
+		}
+	}
+	ix := bundleIndex{Entries: entries}
+	if bundleVerified(ix) != 0 {
+		t.Fatal("an UNREVIEWED fixer counts")
+	}
+}
+
+// TestV2WarrantyBrowserProof is code review F3: the browser check of a v2 warranty uses the body's
+// schema as the domain tag, so its signature verifies there.
+func TestV2WarrantyBrowserProof(t *testing.T) {
+	_, key, _ := ed25519.GenerateKey(bytes.NewReader(bytes.Repeat([]byte{3}, 64)))
+	body := pbwarranty.Body{Schema: pbwarranty.SchemaV2, Commit: strings.Repeat("c", 40), Records: []pbwarranty.RecordRef{{Path: "docs/verification/verdicts/AREA-x.json", SHA256: strings.Repeat("d", 64)}}}
+	data, err := pbwarranty.Sign(body, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := pbwarranty.Parse(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub := key.Public().(ed25519.PublicKey)
+	proof, ok := warrantyProof("w.json", data, pub, f.Signature.Sig)
+	if !ok {
+		t.Fatal("no proof")
+	}
+	msg, _ := base64.StdEncoding.DecodeString(proof.Bytes64)
+	sig, _ := hex.DecodeString(strings.Fields(proof.Sig)[2])
+	if proof.Tag != pbwarranty.SchemaV2+"\n" || !ed25519.Verify(pub, append([]byte(proof.Tag), msg...), sig) {
+		t.Fatalf("the browser proof of a v2 warranty does not verify (tag %q)", proof.Tag)
 	}
 }

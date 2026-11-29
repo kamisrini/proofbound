@@ -145,11 +145,25 @@ func unitPaths(ctx context.Context, root, base, sha string, covers []string) ([]
 			in[ch.path] = true
 		}
 	}
+	if err := closeOverMoves(ctx, root, base, sha, in); err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(in))
+	for p := range in {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// closeOverMoves grows in until it stops growing (§11 N2): any commit in base..sha that deletes a
+// path in it, or removes lines from one, adds every path it adds or changes.
+func closeOverMoves(ctx context.Context, root, base, sha string, in map[string]bool) error {
 	var all [][]commitChange
 	for _, m := range strings.Fields(gitOutput(ctx, root, "rev-list", base+".."+sha, "--")) {
 		changes, err := commitChanges(ctx, root, m)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		all = append(all, changes)
 	}
@@ -170,12 +184,7 @@ func unitPaths(ctx context.Context, root, base, sha string, covers []string) ([]
 			}
 		}
 	}
-	out := make([]string, 0, len(in))
-	for p := range in {
-		out = append(out, p)
-	}
-	sort.Strings(out)
-	return out, nil
+	return nil
 }
 
 // isAncestor reports whether a is an ancestor of (or equal to) b.
@@ -226,8 +235,8 @@ func coveredSet(ctx context.Context, root, c, change string, lines []checkLine) 
 	return out
 }
 
-// draftBase is the base of a covering review (spec §1): --base when given, else the merge base of
-// HEAD with the current branch's upstream, then with origin/HEAD; "" when none resolves.
+// draftBase is the base of a covering review: --base when given, else the merge base of HEAD with
+// origin/HEAD; "" when none resolves (spec §1 amended by code review F2).
 func draftBase(ctx context.Context, root, flag string) (string, error) {
 	if flag != "" {
 		sha, err := resolveCommit(ctx, root, flag)
@@ -236,7 +245,9 @@ func draftBase(ctx context.Context, root, flag string) (string, error) {
 		}
 		return sha, nil
 	}
-	for _, up := range []string{"@{upstream}", "origin/HEAD"} {
+	// origin/HEAD only (as exportBase): a pushed branch's upstream holds the branch's own commits, so
+	// its merge base would leave them out of the covered set (code review F2).
+	for _, up := range []string{"origin/HEAD"} {
 		if sha := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", up+"^{commit}")); len(sha) == 40 {
 			if mb := strings.TrimSpace(gitOutput(ctx, root, "merge-base", "HEAD", sha)); len(mb) == 40 {
 				return mb, nil
@@ -271,29 +282,24 @@ type droppedPromise struct {
 	Obligation  string `json:"obligation"`
 	Decision    string `json:"decision"`
 	Reason      string `json:"reason"`
+	// Changed: C's revision still holds this requirement, reworded (a new id); decide it like a drop.
+	Changed bool `json:"changed,omitempty"`
 }
 
 func (d droppedPromise) key() string {
 	return d.Commit + "\x00" + d.Requirement + "\x00" + d.Obligation
 }
 
-// requirementKey is a requirement's identity across revisions: an sdd requirement id ends with a
-// suffix derived from its content (BR-<key>-<suffix>), so a reworded spec gets a new id; the id
-// without that last segment names the same requirement.
-func requirementKey(id string) string {
-	if i := strings.LastIndex(id, "-"); i > 0 {
-		return id[:i]
-	}
-	return id
-}
-
-// droppedPromises lists, for each covered commit bound to a revision, every (requirement, obligation)
-// its verdict draft names that C's does not, in covered-commit order.
+// droppedPromises lists, for each covered commit bound to a revision, every (requirement,
+// obligation) its verdict draft names that C's does not, by full requirement id, in covered-commit
+// order (code review F6: a reworded requirement gets a new id and is listed as changed, never
+// matched away by a shortened id). Changed marks one whose requirement C still holds under a new id.
 func droppedPromises(ctx context.Context, truth draftFile, covers []string, fresh func(context.Context, string) (draftFile, error)) []droppedPromise {
-	kept := map[string]bool{}
+	kept, slugs := map[string]bool{}, map[string]bool{}
 	for _, v := range truth.Verdicts {
 		for _, o := range v.Obligations {
-			kept[requirementKey(o.RequirementID)+"\x00"+o.ObligationID] = true
+			kept[o.RequirementID+"\x00"+o.ObligationID] = true
+			slugs[requirementSlug(o.RequirementID)+"\x00"+o.ObligationID] = true
 		}
 	}
 	var out []droppedPromise
@@ -305,16 +311,26 @@ func droppedPromises(ctx context.Context, truth draftFile, covers []string, fres
 		seen := map[string]bool{}
 		for _, v := range d.Verdicts {
 			for _, o := range v.Obligations {
-				k := requirementKey(o.RequirementID) + "\x00" + o.ObligationID
+				k := o.RequirementID + "\x00" + o.ObligationID
 				if kept[k] || seen[k] {
 					continue
 				}
 				seen[k] = true
-				out = append(out, droppedPromise{Commit: a, Requirement: o.RequirementID, Obligation: o.ObligationID})
+				out = append(out, droppedPromise{Commit: a, Requirement: o.RequirementID, Obligation: o.ObligationID,
+					Changed: slugs[requirementSlug(o.RequirementID)+"\x00"+o.ObligationID]})
 			}
 		}
 	}
 	return out
+}
+
+// requirementSlug is an sdd requirement id without its content suffix (BR-<key>-<suffix>), used only
+// to say a listed promise was reworded rather than removed; never to match one away.
+func requirementSlug(id string) string {
+	if i := strings.LastIndex(id, "-"); i > 0 {
+		return id[:i]
+	}
+	return id
 }
 
 // decideDropped matches the reviewer's decisions to the dropped promises git and the ledger list:
@@ -490,6 +506,11 @@ type fixfwdEnv struct {
 	// reviewer is the declared reviewer of C's verdicts; pass is whether C itself passes.
 	reviewer func(c string) string
 	pass     func(c string) bool
+	// rangeBase is the base of the range being judged ("" for `warranty verify`): a record whose base
+	// is older could hide a line removed before the range and added back by a covered commit
+	// (code review F1). hidden asks, with no range base, for that removal rule instead.
+	rangeBase string
+	hidden    bool
 }
 
 // headBlob is the bytes at path in head, nil when absent or not a regular file.
@@ -523,6 +544,14 @@ func (e *fixfwdEnv) verifyFixfwd(ctx context.Context, r fixfwdRecord) string {
 	}
 	if why := baseProblem(ctx, e.root, r.base, c, e.head, r.covers); why != "" {
 		return why
+	}
+	if e.rangeBase != "" && !isAncestor(ctx, e.root, e.rangeBase, r.base) {
+		return "its base " + short(r.base, 12) + " is older than the range's base " + short(e.rangeBase, 12) + ", so a line removed before the range and added back would not be judged; review the fix again from --base " + short(e.rangeBase, 12)
+	}
+	if e.hidden {
+		if why := hiddenRemoval(ctx, e.root, r); why != "" {
+			return why
+		}
 	}
 	if rv := e.reviewer(c); rv == "" || pbwarranty.KeyName(rv) != name {
 		return "it is signed by " + printableUnit(r.by) + ", not by " + short(c, 12) + "'s reviewer"
@@ -708,6 +737,47 @@ func fixedForwardReason(recs []fixfwdRecord, was checkLine) string {
 
 // checkFixfwdEnv is the env `check` judges with: the range's claims, the ledger's owners and C's
 // state as `check` computed it.
+// hiddenRemoval is the code review F1 rule with no range base: a commit in base..C that is not a
+// descendant of the earliest covered commit's first parent and removes lines from a path of the unit
+// could hide a line a covered commit adds back, so the record fixes nothing.
+func hiddenRemoval(ctx context.Context, root string, r fixfwdRecord) string {
+	earliest := ""
+	for _, a := range r.covers {
+		first := true
+		for _, b := range r.covers {
+			first = first && (a == b || !isAncestor(ctx, root, b, a))
+		}
+		if first {
+			earliest = a
+			break
+		}
+	}
+	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", earliest+"^1"))
+	u, err := coveringUnit(ctx, root, r.base, r.commit, r.covers)
+	if err != nil || len(parent) != 40 {
+		return "the unit cannot be read"
+	}
+	inP := map[string]bool{}
+	for _, p := range u.Paths {
+		inP[p] = true
+	}
+	for _, m := range strings.Fields(gitOutput(ctx, root, "rev-list", r.base+".."+r.commit, "--")) {
+		if m != parent && isAncestor(ctx, root, parent, m) {
+			continue
+		}
+		changes, err := commitChanges(ctx, root, m)
+		if err != nil {
+			return err.Error()
+		}
+		for _, ch := range changes {
+			if inP[ch.path] && ch.removes {
+				return short(m, 12) + ", before the first covered commit, removes lines from " + printableUnit(ch.path) + ": a line added back would not be judged; review the fix again from a later base"
+			}
+		}
+	}
+	return ""
+}
+
 func checkFixfwdEnv(ctx context.Context, root, base string, lines []checkLine, owners func(string) []string) (*fixfwdEnv, error) {
 	head, err := resolveCommit(ctx, root, "HEAD")
 	if err != nil {
@@ -721,7 +791,7 @@ func checkFixfwdEnv(ctx context.Context, root, base string, lines []checkLine, o
 	for _, l := range lines {
 		state[l.commit] = l.state
 	}
-	return &fixfwdEnv{root: root, head: head, sigs: sigs,
+	return &fixfwdEnv{root: root, head: head, sigs: sigs, rangeBase: base,
 		inRange: func(c string) bool { _, ok := state[c]; return ok },
 		owners:  owners,
 		reviewer: func(c string) string {
@@ -828,34 +898,57 @@ func reviewCoverage(ctx context.Context, root, sha, base string, lines []checkLi
 	return u, change, droppedPromises(ctx, truth, covers, fresh), nil
 }
 
-// needsBase names the earlier commits of C's change, among all its ancestors, that are not PASS by
-// their gates: with no base to take, a draft refuses rather than silently reviewing C alone.
-func needsBase(ctx context.Context, root string, ledger *store.Store, sha string) ([]string, error) {
+// needsBase names the commits of C's change that are ancestors of C but not in base..C (all its
+// ancestors when base is ""), and that are neither PASS nor FIXED FORWARD by `check`'s own states,
+// computed from the oldest one's first parent (code review F2, F7): such a commit would otherwise be
+// left out of the review silently.
+func needsBase(ctx context.Context, root string, ledger *store.Store, sha, base string) ([]string, error) {
 	change := coveringChange(ctx, root, sha)
 	if change == "" {
 		return nil, nil
 	}
-	var lines []checkLine
+	var outside []string
 	for _, rec := range strings.Split(gitOutput(ctx, root, "log", "--no-merges", "--format=%H%x00%B%x1e", sha+"^@", "--"), "\x1e") {
 		a, msg, ok := strings.Cut(strings.TrimLeft(rec, "\n"), "\x00")
-		if !ok || !sha40RE.MatchString(a) {
+		if !ok || !sha40RE.MatchString(a) || (base != "" && !isAncestor(ctx, root, a, base)) {
 			continue
 		}
 		names, malformed := claimLines(msg)
 		if len(malformed) == 0 && containsString(names, "sdd:"+change) {
-			lines = append(lines, checkLine{commit: a, claims: strings.Join(names, ",")})
+			outside = append(outside, a) // newest first
 		}
 	}
-	if len(lines) == 0 {
+	if len(outside) == 0 {
 		return nil, nil
 	}
-	if err := classifyClaims(ctx, root, ledger, lines); err != nil {
-		return nil, err
+	from := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", outside[len(outside)-1]+"^1"))
+	state := map[string]string{}
+	if len(from) == 40 {
+		lines, err := classifiedRange(ctx, root, ledger, from)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			state[l.commit] = l.state
+		}
+	} else {
+		// The oldest is a root commit: no range holds it and no review can cover it, so its gate
+		// state stands (a review of the whole change could never start before it).
+		var lines []checkLine
+		for _, a := range outside {
+			lines = append(lines, checkLine{commit: a})
+		}
+		if err := classifyClaims(ctx, root, ledger, lines); err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			state[l.commit] = l.state
+		}
 	}
 	var out []string
-	for _, l := range lines {
-		if l.state != checkPass {
-			out = append(out, l.commit[:12])
+	for _, a := range outside {
+		if st := state[a]; st != checkPass && st != checkFixedForward {
+			out = append(out, a[:12])
 		}
 	}
 	return out, nil
@@ -868,14 +961,16 @@ func draftCoverage(ctx context.Context, root string, ledger *store.Store, sha, b
 	if err != nil {
 		return reviewUnit{}, "", nil, err
 	}
-	if base == "" {
-		earlier, err := needsBase(ctx, root, ledger, sha)
-		if err != nil {
-			return reviewUnit{}, "", nil, err
-		}
-		if len(earlier) > 0 {
-			return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s), so this is a review of the whole change, which needs its base: there is no upstream branch or origin/HEAD to take it from; pass --base <ref>", strings.Join(earlier, ", "))
-		}
+	earlier, err := needsBase(ctx, root, ledger, sha, base)
+	if err != nil {
+		return reviewUnit{}, "", nil, err
+	}
+	switch {
+	case len(earlier) > 0 && base == "":
+		return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s), so this is a review of the whole change, which needs its base: there is no origin/HEAD to take it from; pass --base <ref>", strings.Join(earlier, ", "))
+	case len(earlier) > 0:
+		return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s) and are not after the base %s, so the review would leave them out; pass --base <ref> with an earlier base", strings.Join(earlier, ", "), short(base, 12))
+	case base == "":
 		return oneCommitUnit(ctx, root, sha), "", nil, nil
 	}
 	if base == sha || !isAncestor(ctx, root, base, sha) {
@@ -891,6 +986,10 @@ func draftCoverage(ctx context.Context, root string, ledger *store.Store, sha, b
 	}
 	return u, change, dropped, nil
 }
+
+// sealIndependence is the independence rule seal applies; a variable only so a test can seal what an
+// honest seal refuses, and prove `check` refuses it on its own (code review F8).
+var sealIndependence = coverIndependence
 
 // sealCoverage re-derives a draft's covered set at seal (CLI-INV-95): it refuses when it differs from
 // the draft's, or when the reviewer is not independent of C and every covered commit; it returns the
@@ -933,7 +1032,7 @@ func sealCoverage(ctx context.Context, root, reviewer string, edited, truth draf
 		if c != sha {
 			d, _ = fresh(ctx, c)
 		}
-		if why := coverIndependence(ctx, root, sigs, keys, reviewer, c, draftOwners(d)); why != "" {
+		if why := sealIndependence(ctx, root, sigs, keys, reviewer, c, draftOwners(d)); why != "" {
 			return reviewUnit{}, "", nil, false, fmt.Errorf("seal: a review of the whole change must be independent of every commit it covers: %s; a different reviewer must review it; nothing written", why)
 		}
 	}
@@ -998,7 +1097,11 @@ func writeCoverLines(w io.Writer, u reviewUnit, change string, dropped []dropped
 		return err
 	}
 	for _, d := range dropped {
-		if err := p("dropped since %s: %s %s\n", d.Commit[:12], printableUnit(d.Requirement), printableUnit(d.Obligation)); err != nil {
+		what := "dropped"
+		if d.Changed {
+			what = "changed"
+		}
+		if err := p("%s since %s: %s %s; decide\n", what, d.Commit[:12], printableUnit(d.Requirement), printableUnit(d.Obligation)); err != nil {
 			return err
 		}
 	}
@@ -1008,7 +1111,7 @@ func writeCoverLines(w io.Writer, u reviewUnit, change string, dropped []dropped
 		}
 	}
 	for _, p := range area.Reconsidered {
-		if err := p2(w, "area: %s is inside the area, but an earlier review of this change rejected a part of it, so its hunks below need a decision again\n", printableUnit(p)); err != nil {
+		if err := p2(w, "area: %s is inside the area, but holds (or took over, in a move) a part an earlier review of this change rejected, so its hunks below need a decision again\n", printableUnit(p)); err != nil {
 			return err
 		}
 	}
@@ -1235,10 +1338,8 @@ func warrantyV2Problem(ctx context.Context, repo string, b pbwarranty.Body) stri
 	if fmt.Sprint(dropped) != fmt.Sprint(b.Dropped) {
 		return "the warranty's dropped promises differ from its FIXFWD record"
 	}
-	reviewer := ""
-	for _, v := range b.Verdicts {
-		reviewer = v.DeclaredReviewer
-	}
+	// C's reviewer by check's own rule (verdictReviewerAtHead), never by the body alone.
+	reviewer := verdictReviewerAtHead(ctx, repo, head, b.Commit)
 	sigs, err := commitSignatures(ctx, repo, r.base)
 	if err != nil {
 		return err.Error()
@@ -1252,6 +1353,7 @@ func warrantyV2Problem(ctx context.Context, repo string, b pbwarranty.Body) stri
 			return owners
 		},
 		reviewer: func(string) string { return reviewer },
+		hidden:   true,
 		pass:     func(c string) bool { return c == b.Commit },
 	}
 	if why := env.verifyFixfwd(ctx, r); why != "" {

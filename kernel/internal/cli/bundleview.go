@@ -69,8 +69,10 @@ func fixedForwardRows(v *bundleView, entries []bundleEntry) {
 		}
 		for _, f := range fixers {
 			w, ok := byFile[f]
-			if !ok || !w.shown() || !containsString(w.Covers, row.Commit) {
-				row.Result, row.Problem = bundleAltered, "the index says "+f+" fixes it forward, but that warranty does not list it in its signed covers"
+			// Only a VALID warranty fixes forward, as bundleVerified counts it (an UNREVIEWED or
+			// signature-only fixer does not).
+			if !ok || w.Result != bundleValid || !containsString(w.Covers, row.Commit) {
+				row.Result, row.Problem = bundleAltered, "the index says "+f+" fixes it forward, but that warranty is not VALID here or does not list it in its signed covers"
 				break
 			}
 		}
@@ -382,7 +384,7 @@ func warrantyProof(label string, data []byte, pub ed25519.PublicKey, sig string)
 		return browserProof{}, false
 	}
 	keyHex := hex.EncodeToString(pub)
-	return browserProof{Kind: "file", Label: label, Bytes64: base64.StdEncoding.EncodeToString(canonical), Sig: "ed25519 " + keyHex + " " + sig, KeyHex: keyHex, Tag: pbwarranty.Schema + "\n"}, true
+	return browserProof{Kind: "file", Label: label, Bytes64: base64.StdEncoding.EncodeToString(canonical), Sig: "ed25519 " + keyHex + " " + sig, KeyHex: keyHex, Tag: recordSchema(outer.Body) + "\n"}, true // the body's schema is the domain tag (W-INV-14)
 }
 
 // bundlePromises lists, from the signed body, each targeted obligation with its statement and its

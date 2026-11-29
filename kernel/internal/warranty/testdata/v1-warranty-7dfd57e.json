@@ -1,0 +1,118 @@
+{
+  "body": {
+    "change_intent": {
+      "artifact_path": "specs/001-export",
+      "artifact_sha256": "44c9194547ea622337fdec9a54f5b816b5d1d93af63e0d52ad21d2012a8752e2",
+      "constrained_by": [],
+      "declared_sponsor": "owner-a",
+      "intent_id": "CI-001-export-vczgw6",
+      "schema": "proofbound.change-intent.v1",
+      "status": "accepted",
+      "supersedes": [],
+      "targets": [
+        {
+          "artifact_sha256": "536a82e7c911ca260e979821b8528cd31f5a9e69f83ac30c1ad9c2237e02781e",
+          "obligation_ids": [
+            "O-FR-001"
+          ],
+          "record_id": "BR-001-export-b5loax",
+          "record_kind": "requirement",
+          "relation": "implements",
+          "source": "intent.sdd"
+        }
+      ]
+    },
+    "change_name": "001-export",
+    "commit": "9c7ebc198882e7a3f68897279ae9ee873d55be39",
+    "issued_at": "2026-11-29T22:50:40Z",
+    "issuer": "owner-a",
+    "repository_hint": "",
+    "requirements": [
+      {
+        "artifact_path": "specs/001-export/spec.md",
+        "artifact_sha256": "536a82e7c911ca260e979821b8528cd31f5a9e69f83ac30c1ad9c2237e02781e",
+        "authorized_by": [],
+        "declared_owner": "owner-a",
+        "obligations": [
+          {
+            "id": "O-FR-001",
+            "state": "active",
+            "statement": "System MUST export reports as CSV."
+          }
+        ],
+        "requirement_id": "BR-001-export-b5loax",
+        "schema": "proofbound.requirement.v1",
+        "status": "proposed",
+        "supersedes": []
+      }
+    ],
+    "reviews": [
+      {
+        "artifact_path": "docs/verification/verdicts/RR-9c7ebc198882-1.md",
+        "artifact_sha256": "b0031dcf77efdcc655b9bf186ffc84c6cc2788942c8ec3097c7bbaf33781fe86",
+        "declared_reviewer": "reviewer",
+        "outcomes": [
+          {
+            "obligation_id": "O-FR-001",
+            "outcome": "VERIFIABLE"
+          }
+        ],
+        "requirement": {
+          "artifact_sha256": "536a82e7c911ca260e979821b8528cd31f5a9e69f83ac30c1ad9c2237e02781e",
+          "record_id": "BR-001-export-b5loax",
+          "record_kind": "requirement",
+          "relation": "reviews",
+          "source": "intent.sdd"
+        },
+        "review_id": "RR-9c7ebc198882-1",
+        "schema": "proofbound.requirement-review.v1"
+      }
+    ],
+    "schema": "proofbound.warranty.v1",
+    "verdicts": [
+      {
+        "artifact_path": "docs/verification/verdicts/OV-9c7ebc198882-1.md",
+        "artifact_sha256": "297aa8c57c33e13f582bd9a98053cd6f35c8d934e8dd7aa44cbb75c9aaac2686",
+        "change_intent": {
+          "artifact_sha256": "44c9194547ea622337fdec9a54f5b816b5d1d93af63e0d52ad21d2012a8752e2",
+          "record_id": "CI-001-export-vczgw6",
+          "record_kind": "change_intent",
+          "relation": "evaluates",
+          "source": "intent.sdd"
+        },
+        "declared_reviewer": "reviewer",
+        "findings": [],
+        "obligations": [
+          {
+            "artifact_sha256": "536a82e7c911ca260e979821b8528cd31f5a9e69f83ac30c1ad9c2237e02781e",
+            "evidence_event_ids": [],
+            "evidence_refs": [
+              "git:commit.recorded:9c7ebc198882e7a3f68897279ae9ee873d55be39"
+            ],
+            "obligation_id": "O-FR-001",
+            "outcome": "SATISFIED",
+            "requirement_id": "BR-001-export-b5loax",
+            "source": "intent.sdd"
+          }
+        ],
+        "requirements": [
+          {
+            "artifact_sha256": "536a82e7c911ca260e979821b8528cd31f5a9e69f83ac30c1ad9c2237e02781e",
+            "record_id": "BR-001-export-b5loax",
+            "record_kind": "requirement",
+            "relation": "evaluates",
+            "source": "intent.sdd"
+          }
+        ],
+        "reviewed_commit": "9c7ebc198882e7a3f68897279ae9ee873d55be39",
+        "schema": "proofbound.obligation-verdict.v2",
+        "status": "ACCEPTABLE",
+        "verdict_id": "OV-9c7ebc198882-1"
+      }
+    ]
+  },
+  "signature": {
+    "key": "6a7aa2c2dcba0b147157abd6e96aa2432a2eeacc48597888b8713cdf91bf6ca7",
+    "sig": "55835869829630fd7855a64802ac1467afdb47e9c7917f1367e8792d2b47faaa9eeb4b6eb53f8fc98d5a49ef6b9961c710e4c0ceb427956471d1d05d3a23cb0f"
+  }
+}

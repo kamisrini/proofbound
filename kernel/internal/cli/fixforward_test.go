@@ -98,6 +98,11 @@ func ffDecide(reviewer, outcome, area string) func(map[string]any) {
 				h.(map[string]any)["reason"] = "decided by the test"
 			}
 		}
+		if list, ok := d["dropped"].([]any); ok && area == "accept" {
+			for _, h := range list {
+				h.(map[string]any)["decision"], h.(map[string]any)["reason"] = "accept", "reworded on purpose"
+			}
+		}
 	}
 }
 
@@ -298,6 +303,12 @@ func ffLine(sha, claims, state string) string {
 // every other check accepts.
 func (f *ffFixture) reforge(t *testing.T, dir, signer string, change func(fields map[string]any)) {
 	t.Helper()
+	f.reforgeRecords(t, dir, signer, change, nil)
+}
+
+// reforgeRecords is reforge that also edits the record digests before the FIXFWD record is signed.
+func (f *ffFixture) reforgeRecords(t *testing.T, dir, signer string, change func(fields map[string]any), recs func(map[string]string)) {
+	t.Helper()
 	ctx := context.Background()
 	strFields := func(data []byte) map[string]any {
 		var m map[string]any
@@ -325,6 +336,9 @@ func (f *ffFixture) reforge(t *testing.T, dir, signer string, change func(fields
 			data = signed
 		}
 		digests[p] = sha256Hex(data)
+	}
+	if recs != nil {
+		recs(digests)
 	}
 	raw, _ := canonicalJSON(digests)
 	fixfwd["records"] = string(raw)
@@ -508,6 +522,25 @@ func TestFixForwardCheck(t *testing.T) {
 		}
 	})
 
+	t.Run("a v2 record with no FIXFWD record is an Audit room exception", func(t *testing.T) {
+		t.Parallel()
+		dir := f.clone(t)
+		ffGit(t, dir, "owner-a", "rm", "-q", fixfwdRecordPath(b))
+		ffCommit(t, dir, "owner-a", "drop the FIXFWD record")
+		_, _ = ffCheck(t, dir, f.base, func(ledger *store.Store) {
+			rep, err := computeAudit(context.Background(), dir, ledger, f.base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range rep.Exceptions {
+				if e.Commit == b && e.Control == "C12" && strings.Contains(e.Text, "judges a whole change, but no FIXFWD record at HEAD names it") {
+					return
+				}
+			}
+			t.Fatalf("no C12 exception for B's v2 record: %+v", rep.Exceptions)
+		})
+	})
+
 	cases := []struct {
 		name, reason string
 		mutate       func(t *testing.T, dir string)
@@ -515,7 +548,7 @@ func TestFixForwardCheck(t *testing.T) {
 		{"a FIXFWD whose key is not declared at its base", "fixes nothing forward: it does not verify against the keys declared at its base " + f.root0[:12], func(t *testing.T, dir string) {
 			f.reforge(t, dir, "alice", func(m map[string]any) { m["base"] = f.root0 })
 		}},
-		{"a FIXFWD signed by a key added inside the range", "fixes nothing forward: ", func(t *testing.T, dir string) {
+		{"a FIXFWD signed by a key added inside the range", "fixes nothing forward: it does not verify against the keys declared at its base " + f.base[:12] + ": key ", func(t *testing.T, dir string) {
 			fixtureWrite(t, dir, pbwarranty.KeysDir+"/alice.pub", []byte(f.pub("mallory")))
 			f.reforge(t, dir, "mallory", func(map[string]any) {})
 		}},
@@ -552,6 +585,18 @@ func TestFixForwardCheck(t *testing.T) {
 		}},
 		{"a base after A", "is not an ancestor of " + a[:12], func(t *testing.T, dir string) {
 			f.reforge(t, dir, "alice", func(m map[string]any) { m["base"] = f.y })
+		}},
+		{"C itself does not pass", "fixes nothing forward: " + b[:12] + " itself does not pass", func(t *testing.T, dir string) {
+			ffGit(t, dir, "owner-a", "rm", "-q", verdictsDir+"OV-"+b[:12]+"-1.md.sig")
+		}},
+		{"records that leave out C's PROV record", "fixes nothing forward: its records do not cite " + provRecordPath(b), func(t *testing.T, dir string) {
+			f.reforgeRecords(t, dir, "alice", func(map[string]any) {}, func(m map[string]string) { delete(m, provRecordPath(b)) })
+		}},
+		{"records that cite another commit's record", "which is not a record of " + b[:12], func(t *testing.T, dir string) {
+			other := verdictsDir + "OV-" + f.y[:12] + "-1.md"
+			f.reforgeRecords(t, dir, "alice", func(map[string]any) {}, func(m map[string]string) {
+				m[other] = sha256Hex(headBlob(context.Background(), dir, "HEAD", other))
+			})
 		}},
 	}
 	for _, c := range cases {
@@ -620,12 +665,22 @@ func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 	ledger := openFixtureLedger(t)
 	defer func() { _ = ledger.Close() }()
 	syncFixture(t, r, ledger)
-	out, err := ffDraft(t, r, ledger, b, a1, ffDecide("alice", "SATISFIED", "accept"))
+	// Code review F2: a base that leaves A1 out is refused, naming it.
+	if out, err := ffDraft(t, r, ledger, b, a1, nil); err == nil || !strings.Contains(err.Error(), a1[:12]) || !strings.Contains(err.Error(), "are not after the base "+a1[:12]) {
+		t.Fatalf("a base that leaves A1 out: %v\n%s", err, out)
+	}
+	out, err := ffDraft(t, r, ledger, b, base, func(d map[string]any) {
+		ffDecide("alice", "SATISFIED", "accept")(d)
+		for _, dp := range d["dropped"].([]any) {
+			dp.(map[string]any)["decision"] = "" // undecided first
+		}
+	})
 	if err != nil {
 		t.Fatalf("draft: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "it covers "+a2[:12]+",") || !strings.Contains(out, "dropped since "+a2[:12]+": ") || !strings.Contains(out, "SC-001") {
-		t.Fatalf("the draft does not cover only A2, or lists no drop:\n%s", out)
+	// FR-001 is reworded with SC-001 gone (code review F6), so it is listed as changed; SC-001 as dropped.
+	if !strings.Contains(out, "it covers "+a1[:12]+", "+a2[:12]) && !strings.Contains(out, "it covers "+a2[:12]+", "+a1[:12]) || !strings.Contains(out, "dropped since "+a2[:12]+": ") || !strings.Contains(out, "O-SC-001") || !strings.Contains(out, "changed since "+a2[:12]+": ") {
+		t.Fatalf("the draft does not cover A1 and A2, or lists no drop:\n%s", out)
 	}
 	sealed, err := f.ffSeal(t, ledger, b, "alice")
 	if err != nil {
@@ -654,6 +709,10 @@ func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 		t.Fatalf("seal: %v\n%s", err, out)
 	}
 	ffCommit(t, r, "alice", "review "+b[:12])
+	// A FIXFWD record from a narrower base (A1, covering only A2), signed and consistent.
+	f.b = b
+	f.reforge(t, r, "alice", func(m map[string]any) { m["base"], m["covers"] = a1, coversJSON(a2) })
+	ffCommit(t, r, "alice", "a narrower FIXFWD record")
 	syncFixture(t, r, ledger)
 	var check bytes.Buffer
 	_ = checkRange(ctx, r, ledger, base, false, false, &check)
@@ -666,5 +725,112 @@ func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 	rec := headBlob(ctx, r, "HEAD", fixfwdRecordPath(b))
 	if !strings.Contains(string(rec), `\"obligation\":\"O-SC-001\"`) {
 		t.Fatalf("the FIXFWD record does not list the drop: %s", rec)
+	}
+}
+
+// ffSmall is a speckit repository with 001-export (FR-001 only), src/f.sh holding the line L, and the
+// keys of alice and owner-a declared at x, its first commit.
+func ffSmall(t *testing.T) (*ffFixture, string) {
+	t.Helper()
+	ctx := context.Background()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	f := &ffFixture{root: t.TempDir(), keyPaths: map[string]string{}, keys: map[string]ed25519.PrivateKey{}}
+	r := f.root
+	ffGit(t, r, "owner-a", "init", "-q", "-b", "main")
+	ffGit(t, r, "owner-a", "config", "user.name", "owner-a")
+	if err := initKit(ctx, r, "speckit", "project-owner", io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	for _, hook := range []string{"commit-msg", "prepare-commit-msg"} {
+		_ = os.Remove(filepath.Join(r, ".git", "hooks", hook))
+	}
+	fixtureWrite(t, r, "specs/001-export/spec.md", []byte("# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n"))
+	fixtureWrite(t, r, "specs/001-export/tasks.md", []byte("- [ ] T001 Export CSV\n"))
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\n"))
+	for _, name := range []string{"alice", "owner-a"} {
+		f.newKey(t, name)
+		fixtureWrite(t, r, pbwarranty.KeysDir+"/"+name+".pub", []byte(f.pub(name)))
+	}
+	return f, ffCommit(t, r, "owner-a", "specify; declare the keys")
+}
+
+// TestFixForwardOlderBaseHidesNothing is code review F1: D, before the pull request's base, deletes
+// L; A adds L back; a review of the whole change from X, before D, sees no change to L. check
+// refuses a record base older than its range's base, and verify (no range) refuses a record whose
+// unit a commit before the first covered commit removed lines from.
+func TestFixForwardOlderBaseHidesNothing(t *testing.T) {
+	ctx := context.Background()
+	f, x := ffSmall(t)
+	r := f.root
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\n"))
+	prBase := ffCommit(t, r, "owner-a", "D: remove L")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\n"))
+	a := ffCommit(t, r, "owner-a", "A: L again\n\nIntent: sdd:001-export")
+	fixtureWrite(t, r, "src/g.sh", []byte("g\n"))
+	b := ffCommit(t, r, "owner-a", "B\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	if out, err := ffDraft(t, r, ledger, b, x, ffDecide("alice", "SATISFIED", "accept")); err != nil || !strings.Contains(out, "it covers "+a[:12]) {
+		t.Fatalf("draft from X: %v\n%s", err, out)
+	}
+	if out, err := f.ffSeal(t, ledger, b, "alice"); err != nil {
+		t.Fatalf("seal: %v\n%s", err, out)
+	}
+	ffCommit(t, r, "alice", "review B from X")
+	syncFixture(t, r, ledger)
+	var out bytes.Buffer
+	err := checkRange(ctx, r, ledger, prBase, false, false, &out)
+	if err == nil || !strings.Contains(out.String(), ffLine(a, "sdd:001-export", "NO REVIEW")) || !strings.Contains(out.String(), "its base "+x[:12]+" is older than the range's base "+prBase[:12]) {
+		t.Fatalf("check from the pull request's base:\n%s", out.String())
+	}
+	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
+	var w bytes.Buffer
+	err = warrantyExport(ctx, r, ledger, b, filepath.Join(t.TempDir(), "w.json"), prBase, &w)
+	if err == nil || !strings.Contains(err.Error(), prBase[:12]+", before the first covered commit, removes lines from src/f.sh") {
+		t.Fatalf("export of B: %v", err)
+	}
+}
+
+// TestFixForwardIndependenceAtCheck is CLI-INV-97's own independence rule (code review F8): a FIXFWD
+// record signed by a reviewer who wrote a covered commit fixes nothing, even when seal was got round.
+func TestFixForwardIndependenceAtCheck(t *testing.T) {
+	ctx := context.Background()
+	f, base := ffSmall(t)
+	r := f.root
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\nalice's line\n"))
+	a := ffCommit(t, r, "alice", "A, by alice\n\nIntent: sdd:001-export")
+	fixtureWrite(t, r, "src/g.sh", []byte("g\n"))
+	b := ffCommit(t, r, "owner-a", "B\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	if out, err := ffDraft(t, r, ledger, b, base, ffDecide("alice", "SATISFIED", "accept")); err != nil {
+		t.Fatalf("draft: %v\n%s", err, out)
+	}
+	if out, err := f.ffSeal(t, ledger, b, "alice"); err == nil || !strings.Contains(err.Error(), "alice is the author of "+a[:12]) {
+		t.Fatalf("seal by A's author: %v\n%s", err, out)
+	}
+	saved := sealIndependence
+	sealIndependence = func(context.Context, string, map[string][2]string, map[string]ed25519.PublicKey, string, string, []string) string {
+		return ""
+	}
+	out, err := f.ffSeal(t, ledger, b, "alice")
+	sealIndependence = saved
+	if err != nil {
+		t.Fatalf("seal round the rule: %v\n%s", err, out)
+	}
+	ffCommit(t, r, "alice", "review B")
+	syncFixture(t, r, ledger)
+	var check bytes.Buffer
+	_ = checkRange(ctx, r, ledger, base, false, false, &check)
+	if !strings.Contains(check.String(), ffLine(b, "sdd:001-export", checkPass)) || !strings.Contains(check.String(), ffLine(a, "sdd:001-export", "NO REVIEW")) ||
+		!strings.Contains(check.String(), "fixes nothing forward: the review is not independent: alice is the author of "+a[:12]) {
+		t.Fatalf("check:\n%s", check.String())
 	}
 }

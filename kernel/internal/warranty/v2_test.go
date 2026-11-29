@@ -32,6 +32,11 @@ func TestWarrantyV2Shape(t *testing.T) {
 	if r := PageCheck(mustSign(t, v2()), Fingerprint(testKey(t).Public().(ed25519.PublicKey))); r.State != "SIGNATURE ONLY" || len(r.Covers) != 2 || len(r.Dropped) != 1 || len(r.Records) != 2 {
 		t.Fatalf("the verify page lists covers, dropped and records: %+v", r)
 	}
+	// Code review F11: a file that does not check out lists nothing.
+	tampered := bytes.Replace(mustSign(t, v2()), []byte(`"add-x"`), []byte(`"add-y"`), 1)
+	if r := PageCheck(tampered, Fingerprint(testKey(t).Public().(ed25519.PublicKey))); r.State != "INVALID" || r.Covers != nil || r.Dropped != nil || r.Records != nil {
+		t.Fatalf("an INVALID file's lists are shown: %+v", r)
+	}
 	// v1 is unchanged: no v2 field, and its bytes sign under the v1 tag as before.
 	v1 := signParse(t, sampleBody())
 	if v1.Body.Schema != Schema || !bytes.HasPrefix(signedBytes(v1.Body.Schema, v1.canonical), []byte(Schema+"\n")) {

@@ -919,7 +919,7 @@ func coverNote(u reviewUnit, area areaResult) string {
 	}
 	note := fmt.Sprintf("This is a review of the whole change from %s: earlier commits %s did not pass, so you judge everything the change did since the base, not only this commit. If you pass it, they count as fixed forward.", short(u.Base, 12), shortJoin(u.Covers))
 	for _, p := range area.Reconsidered {
-		note += " " + printableUnit(p) + " is inside the area, but an earlier review of this change rejected a part of it: decide its hunks again."
+		note += " " + printableUnit(p) + " is inside the area, but holds (or took over, in a move) a part an earlier review of this change rejected: decide its hunks again."
 	}
 	for _, w := range area.Warnings {
 		note += " Warning: " + printableUnit(w) + "."

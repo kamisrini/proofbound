@@ -282,7 +282,7 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 				others = append(others, ps)
 			}
 		}
-		forced = rejectedPaths(ctx, root, u.Covers)
+		forced = rejectedPaths(ctx, root, u.Base, sha, u.Covers)
 		res.Warnings = areaWarnings(ctx, root, u.Base, parent, res.Names)
 	}
 	raw, err := gitBytes(ctx, root, u.diff("diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z")...)
@@ -325,34 +325,50 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 	return res, nil
 }
 
-// rejectedPaths are the files holding a hunk a covered commit's AREA or TESTS record at HEAD
-// rejected (§11 N3): any hunk of the unit in one of them needs a decision, whatever the area says.
-// The records are read unverified: that can only add hunks to decide, never remove one.
-func rejectedPaths(ctx context.Context, root string, covers []string) map[string]bool {
+// rejectedPaths are the files holding a hunk a covered commit's AREA or TESTS record rejected, in
+// any revision those records had in base..HEAD or have at HEAD (§11 N3, code review F5): deleting a
+// record, or flipping a reject to accept, never drops the rule. Any hunk of the unit in one of them,
+// or in a file a commit of base..C moved one into, needs a decision, whatever the area says. The
+// records are read unverified: that can only add hunks to decide, never remove one.
+func rejectedPaths(ctx context.Context, root, base, sha string, covers []string) map[string]bool {
 	out := map[string]bool{}
 	for _, c := range covers {
 		for _, rel := range []string{areaRecordPath(c), testsRecordPath(c)} {
-			raw, err := gitBytes(ctx, root, "show", "HEAD:"+rel)
-			if err != nil {
-				continue
+			blobs := map[string]bool{}
+			if oid := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", "HEAD:"+rel)); oid != "" {
+				blobs[oid] = true
 			}
-			var fields map[string]string
-			if json.Unmarshal(raw, &fields) != nil {
-				continue
+			for _, f := range strings.Fields(gitOutput(ctx, root, "log", "--full-history", "--format=", "--raw", "--no-abbrev", "--no-renames", base+"..HEAD", "--", rel)) {
+				if len(f) == 40 && sha40RE.MatchString(f) && f != strings.Repeat("0", 40) {
+					blobs[f] = true
+				}
 			}
-			var hunks []struct {
-				Path     string `json:"path"`
-				Decision string `json:"decision"`
-			}
-			if json.Unmarshal([]byte(fields["hunks"]), &hunks) != nil {
-				continue
-			}
-			for _, h := range hunks {
-				if h.Decision == "reject" && h.Path != "" {
-					out[h.Path] = true
+			for oid := range blobs {
+				raw, err := gitBytes(ctx, root, "cat-file", "blob", oid)
+				if err != nil {
+					continue
+				}
+				var fields map[string]string
+				if json.Unmarshal(raw, &fields) != nil {
+					continue
+				}
+				var hunks []struct {
+					Path     string `json:"path"`
+					Decision string `json:"decision"`
+				}
+				if json.Unmarshal([]byte(fields["hunks"]), &hunks) != nil {
+					continue
+				}
+				for _, h := range hunks {
+					if h.Decision == "reject" && h.Path != "" {
+						out[h.Path] = true
+					}
 				}
 			}
 		}
+	}
+	if len(out) > 0 {
+		_ = closeOverMoves(ctx, root, base, sha, out)
 	}
 	return out
 }

@@ -55,9 +55,12 @@ func TestPRCheckEndToEnd(t *testing.T) {
 
 	m.mustRun("review", "draft", z)
 	m.review(z, "INCONCLUSIVE")
-	// x is reviewed alone, as before z could be fixed forward: its base is z, so z is not in its
-	// range and the review is a one-commit review (CLI-INV-95), which keeps today's expectations.
-	m.mustRun("review", "draft", x, "--base", z)
+	// z did not pass, so x's review is one of the whole change from the base and covers z
+	// (CLI-INV-95); with no origin/HEAD the draft asks for --base.
+	if code, out := runCLI(t, m.root, "review", "draft", x); code == 0 || !strings.Contains(out, "pass --base <ref>") {
+		t.Fatalf("draft with no base: exit %d\n%s", code, out)
+	}
+	mustContain(t, m.mustRun("review", "draft", x, "--base", base), "it covers "+z[:12]+",")
 	m.review(x, "SATISFIED")
 	m.commit("reviews")
 	m.mustRun("sync", "all")
@@ -68,8 +71,10 @@ func TestPRCheckEndToEnd(t *testing.T) {
 		return n
 	}
 	before, status := countEvents(), gitIn(t, m.root, "status", "--porcelain")
-	out = check(1, base)
-	mustContain(t, out, "NOT WARRANTED (1 of 2", line(z, "BLOCKED"), line(x, "PASS"), "Drift:")
+	out = check(0, base)
+	mustContain(t, out, "Proofbound: WARRANTED (2 of 2 claiming commits verified, 1 fixed forward)",
+		line(z, "FIXED FORWARD")+"fixed forward by "+x[:12]+" (review of the whole change)", line(x, "PASS"), "Drift:")
+	mustContain(t, check(0, base, "--markdown"), "| `"+z[:12]+"` | `sdd:001-export` | **FIXED FORWARD** |")
 	if after := countEvents(); after != before || gitIn(t, m.root, "status", "--porcelain") != status {
 		t.Fatalf("check wrote something: events %d -> %d", before, after)
 	}
@@ -86,25 +91,12 @@ func TestPRCheckEndToEnd(t *testing.T) {
 	m.commit("notes")
 	mustContain(t, check(0, "HEAD~1"), "Proofbound: NO CLAIMS")
 
-	// A fix w reviewed as the whole change from the base covers z (BLOCKED), and z is FIXED
-	// FORWARD: the pull request is WARRANTED once x's change is fixed (CLI-INV-95..97).
-	m.write("src/z", "z, fixed\n")
-	w := m.commit("fix the first attempt", "Intent: sdd:001-export")
-	m.mustRun("sync", "all")
-	mustContain(t, m.mustRun("review", "draft", w, "--base", base), "it covers "+z[:12]+",")
-	m.review(w, "SATISFIED")
-	m.commit("review w")
-	m.mustRun("sync", "all")
-	mustContain(t, check(0, base), "Proofbound: WARRANTED (3 of 3 claiming commits verified, 1 fixed forward)",
-		line(z, "FIXED FORWARD")+"fixed forward by "+w[:12]+" (review of the whole change)", line(x, "PASS"), line(w, "PASS"))
-	mustContain(t, check(0, base, "--markdown"), "### Proofbound: WARRANTED (3 of 3 claiming commits verified, 1 fixed forward)", "| `"+z[:12]+"` | `sdd:001-export` | **FIXED FORWARD** |")
-
 	// The mixed pull request: a reviewed claim plus an unclaimed commit that changes code is NOT
 	// WARRANTED, and the unclaimed commit is named with the path it changed (CLI-INV-33).
 	m.write("src/plain", "p\n")
 	plain := m.commit("unrelated")
 	out = check(1, z)
-	mustContain(t, out, "Proofbound: NOT WARRANTED (2 of 2 claiming commits verified; 1 commit changes code without claiming a spec)",
+	mustContain(t, out, "Proofbound: NOT WARRANTED (1 of 1 claiming commits verified; 1 commit changes code without claiming a spec)",
 		line(x, "PASS"), "  "+plain[:12]+" - UNCOVERED  claims no spec but changes src/plain")
 	mustContain(t, check(1, z, "--markdown"), "| `"+plain[:12]+"` | `-` | **UNCOVERED** |")
 	mustContain(t, check(1, "HEAD~1"), "Proofbound: NOT WARRANTED (no commit claims a spec; 1 commit changes code without claiming a spec)")
@@ -118,5 +110,43 @@ func TestPRCheckEndToEnd(t *testing.T) {
 	// A bad base is an error, not a verdict.
 	if code, msg := runCLI(t, m.root, "check", "no-such-ref"); code != 1 || !strings.Contains(msg, "cannot list no-such-ref..HEAD") {
 		t.Fatalf("bad base: exit %d\n%s", code, msg)
+	}
+}
+
+// TestPRCheckReviewedAlone keeps today's expectation (fix-forward-spec §6): x is reviewed alone,
+// before z existed, so its review covers nothing; z, reviewed INCONCLUSIVE later, stays BLOCKED and
+// the pull request is NOT WARRANTED.
+func TestPRCheckReviewedAlone(t *testing.T) {
+	m := &m3Tenant{t: t, root: t.TempDir()}
+	gitIn(t, m.root, "init", "-q", "-b", "main")
+	gitIn(t, m.root, "config", "user.name", "owner-a")
+	m.mustRun("init", "speckit")
+	if err := removeHooks(m.root); err != nil {
+		t.Fatal(err)
+	}
+	m.write("specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n")
+	m.write("specs/001-export/tasks.md", "- [ ] T001 Export CSV\n")
+	m.declareReviewer()
+	base := m.commit("specify 001-export")
+	m.write("src/x", "x\n")
+	x := m.commit("first, reviewed alone", "Intent: sdd:001-export")
+	m.mustRun("sync", "all")
+	m.mustRun("review", "draft", x)
+	m.review(x, "SATISFIED")
+	m.commit("review x")
+	m.write("src/z", "z\n")
+	z := m.commit("later", "Intent: sdd:001-export")
+	m.mustRun("sync", "all")
+	m.mustRun("review", "draft", z)
+	m.review(z, "INCONCLUSIVE")
+	m.commit("review z")
+	m.mustRun("sync", "all")
+	code, out := runCLI(t, m.root, "check", base)
+	if code != 1 {
+		t.Fatalf("check: exit %d\n%s", code, out)
+	}
+	mustContain(t, out, "Proofbound: NOT WARRANTED (1 of 2 claiming commits verified)", "  "+x[:12]+" sdd:001-export PASS  ", "  "+z[:12]+" sdd:001-export BLOCKED  ")
+	if strings.Contains(out, "FIXED FORWARD") || strings.Contains(out, "fixed forward") {
+		t.Fatalf("a review made before z covers it:\n%s", out)
 	}
 }

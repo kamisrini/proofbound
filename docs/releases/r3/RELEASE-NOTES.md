@@ -265,7 +265,8 @@ and never uses `sudo`. Quickstart:
   passes, `check` counts the earlier commits **FIXED FORWARD** (`WARRANTED (2 of 2 claiming commits
   verified, 1 fixed forward)`), the Audit room closes their exceptions as fixed forward, and the bundle
   lists them by the fix's warranty. Their rejected records stay committed, unchanged. The base defaults
-  to the merge base with the upstream, then origin/HEAD; with neither, `review draft` asks for `--base`.
+  to the merge base with origin/HEAD; with none, or when an earlier commit of the change that did not
+  pass is before the base, `review draft` refuses and asks for `--base`.
   Warranties that cite a review's `AREA-`, `TESTS-`, `PROV-` or `FIXFWD-` records are
   `proofbound.warranty.v2` (v1 warranties verify as before; v0.3.1 and earlier read v2 as unknown), and
   `warranty verify --repo` checks every cited record against the clone. A change with one commit is

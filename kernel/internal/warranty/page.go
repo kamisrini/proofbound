@@ -60,7 +60,8 @@ func PageCheck(data []byte, trustKey string) PageResult {
 	}
 	err = Verify(context.Background(), f, "", trustKey)
 	if !errors.Is(err, ErrUnverified) {
-		res.State, res.Reason = "INVALID", err.Error()
+		// Nothing from a file that does not check out is listed.
+		res.State, res.Reason, res.Covers, res.Dropped, res.Records = "INVALID", err.Error(), nil, nil, nil
 		return res
 	}
 	res.State = "SIGNATURE ONLY"

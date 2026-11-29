@@ -83,8 +83,13 @@ func TestFixForwardEndToEnd(t *testing.T) {
 	fix := m.commit("fix the totals row; put the discount back", "Intent: sdd:001-export")
 	m.mustRun("sync", "all")
 	out = m.mustRun("review", "draft", fix, "--base", base)
-	mustContain(t, out, "it covers "+a[:12], "area: every changed line is inside the declared area")
-	m.review(fix, "SATISFIED")
+	// The fix removed lines from pricing.sh, which held the rejected line, so every file it changed
+	// is decided again (code review F5): report.sh, though inside the area.
+	mustContain(t, out, "it covers "+a[:12], "outside area src/report.sh line 2")
+	if strings.Contains(out, "src/pricing.sh") && strings.Contains(out, "outside area src/pricing.sh") {
+		t.Fatalf("the removed line is still flagged:\n%s", out)
+	}
+	m.reviewWith(fix, "SATISFIED", decideOutOfArea("accept", "the totals row the spec asks for"))
 	m.commit("review " + fix[:12])
 	m.mustRun("sync", "all")
 	out = check(0)

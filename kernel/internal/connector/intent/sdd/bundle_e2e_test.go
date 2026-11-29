@@ -33,11 +33,14 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 	m.declareReviewer()
 	m.write("specs/002-import/spec.md", "# Feature: Import\n\n- **FR-001**: System MUST import CSV files.\n")
 	m.write("specs/002-import/tasks.md", "- [ ] T001 Import CSV\n")
+	// z claims a change of its own, so the reviews of x and y never have to cover it (CLI-INV-95).
+	m.write("specs/003-audit/spec.md", "# Feature: Audit\n\n- **FR-001**: System MUST log every export.\n")
+	m.write("specs/003-audit/tasks.md", "- [ ] T001 Log exports\n")
 	m.mustRun("keys", "init", "--name", "owner-a")
 	gitIn(t, m.root, "add", "-A", "--", ".gitignore", ".proofbound/keys")
 	base := m.commit("specify 001-export and declare the exporter key")
 	m.write("src/z", "z\n")
-	z := m.commit("never reviewed", "Intent: sdd:001-export")
+	z := m.commit("never reviewed", "Intent: sdd:003-audit")
 	m.write("src/y", "y\n")
 	y := m.commit("reviewed, plus a second reviewer who never signed", "Intent: sdd:002-import")
 	m.write("src/x", "x\n")
@@ -56,9 +59,7 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.write("docs/verification/verdicts/RR-"+y[:12]+"-9.md", string(handWritten(t, data, "RR-"+y[:12]+"-1", "RR-"+y[:12]+"-9", `"declared_reviewer":"proofbound-reviewer"`, `"declared_reviewer":"carol"`)))
-	// x is reviewed alone (its base is z, so z is not in its range): z stays NO REVIEW, never fixed
-	// forward (CLI-INV-95; a review of the whole change is fix_forward_e2e_test.go's).
-	m.mustRun("review", "draft", x, "--base", z)
+	m.mustRun("review", "draft", x)
 	m.review(x, "SATISFIED") // signed (A)
 	m.commit("reviews")
 	m.mustRun("sync", "all")

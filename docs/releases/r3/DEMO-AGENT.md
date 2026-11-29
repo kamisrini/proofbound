@@ -724,26 +724,30 @@ task sdd:001-csv-export: commits that change code now end with `Intent: sdd:001-
 PASS: export starts with the header row
 no task
 tests: running `sh tests/export_test.sh` with each hunk of code undone (this runs the commit's own code)
-review of the whole change sdd:001-csv-export from 414c638d7e6a: it covers 0584fcf78861, which did not pass; it judges `git diff --no-renames 414c638d7e6a 6f061a723ccb` over the change's paths
-area: src/export.sh is inside the area, but an earlier review of this change rejected a part of it, so its hunks below need a decision again
-area: warning: specs/001-csv-export/scope.paths changed between the base 414c638d7e6a and 6920b1553a9c: +# The only files this change may touch. | +src/export.sh | +tests/
+review of the whole change sdd:001-csv-export from 19936d6dc927: it covers 41e63d55f43e, which did not pass; it judges `git diff --no-renames 19936d6dc927 56ccf93500fe` over the change's paths
+area: src/export.sh is inside the area, but holds (or took over, in a move) a part an earlier review of this change rejected, so its hunks below need a decision again
+area: tests/export_test.sh is inside the area, but holds (or took over, in a move) a part an earlier review of this change rejected, so its hunks below need a decision again
+area: warning: specs/001-csv-export/scope.paths changed between the base 19936d6dc927 and fb65ef086aba: +# The only files this change may touch. | +src/export.sh | +tests/
 obligation CI-001-csv-export-184wxu O-FR-001: System MUST export a report as CSV.
 obligation CI-001-csv-export-184wxu O-FR-002: System MUST start every export with a header row.
-outside area src/export.sh lines 1-4 (last touched by 6f061a723ccb, 0584fcf78861)
+outside area src/export.sh lines 1-4 (last touched by 56ccf93500fe, 41e63d55f43e)
+outside area tests/export_test.sh lines 1-5 (last touched by 56ccf93500fe, 41e63d55f43e)
 decide each in out_of_area: "accept" with a reason, or "reject"
 tests caught undoing src/export.sh lines 1-4
 tests caught undoing the whole change
 provenance src/export.sh: 4 by Claude Code session 2b9e04d6, 4 by Claude Code session 5c1d7e2a, 1 by Claude Code session 7f3c2a91, 0 with no recorded agent edit, 0 common
 provenance tests/export_test.sh: 5 by Claude Code session 2b9e04d6, 5 by Claude Code session 5c1d7e2a, 1 by Claude Code session 7f3c2a91, 0 with no recorded agent edit, 0 common
 provenance: docs, Markdown and records are not traced; lines moved by a shell or rewritten by a formatter show as no recorded agent edit
-draft /home/you/projects/proofbound-agent-demo/shop/.proofbound/drafts/6f061a723ccb71fbeac78c6b0410c00914dd89bb/draft.json
+draft /home/you/projects/proofbound-agent-demo/shop/.proofbound/drafts/56ccf93500fee6f9e0c8d1fafa8ca0b483a2b943/draft.json
 ```
 
 **What just happened.**
 - `review of the whole change … it covers <attempt-1>`: the draft judges `demo-base..fix-1`.
 - The price is back to 10%, so `src/pricing.sh` is no longer listed.
 - `src/export.sh` is inside the area, but the first review rejected parts of it that no test caught,
-  so its lines need a decision again; this time the tests catch them.
+  so its lines need a decision again; this time the tests catch them. `tests/export_test.sh` is
+  listed too: the fix replaced lines in a file that held a rejected part, and every file such a commit
+  changes is decided again (the safe direction).
 - The warning says the area itself changed since `demo-base` (the spec was written after it, in
   Step 3). A widened area never clears a line an earlier version left out: each version is checked.
 
@@ -763,26 +767,26 @@ proofbound warranty bundle demo-base -o "$W/release-3"
 ```
 
 ```text
-wrote docs/verification/verdicts/RR-6f061a723ccb-1.md
-wrote docs/verification/verdicts/RR-6f061a723ccb-1.md.sig
-wrote docs/verification/verdicts/OV-6f061a723ccb-1.md
-wrote docs/verification/verdicts/OV-6f061a723ccb-1.md.sig
-wrote docs/verification/verdicts/AREA-6f061a723ccb.json
-wrote docs/verification/verdicts/TESTS-6f061a723ccb.json
-wrote docs/verification/verdicts/PROV-6f061a723ccb.json
-wrote docs/verification/verdicts/FIXFWD-6f061a723ccb.json
-wrote gates/ready-6f061a723ccb.yaml
-review of the whole change from 414c638d7e6a: once committed, `proofbound check` counts 0584fcf78861 FIXED FORWARD if this review passes
-signed as demo-reviewer (key dc3bc88d2029e075, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
+wrote docs/verification/verdicts/RR-56ccf93500fe-1.md
+wrote docs/verification/verdicts/RR-56ccf93500fe-1.md.sig
+wrote docs/verification/verdicts/OV-56ccf93500fe-1.md
+wrote docs/verification/verdicts/OV-56ccf93500fe-1.md.sig
+wrote docs/verification/verdicts/AREA-56ccf93500fe.json
+wrote docs/verification/verdicts/TESTS-56ccf93500fe.json
+wrote docs/verification/verdicts/PROV-56ccf93500fe.json
+wrote docs/verification/verdicts/FIXFWD-56ccf93500fe.json
+wrote gates/ready-56ccf93500fe.yaml
+review of the whole change from 19936d6dc927: once committed, `proofbound check` counts 41e63d55f43e FIXED FORWARD if this review passes
+signed as demo-reviewer (key 99bfab8baa7fab2c, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
 Proofbound: WARRANTED (2 of 2 claiming commits verified, 1 fixed forward)
-  0584fcf78861 sdd:001-csv-export FIXED FORWARD  fixed forward by 6f061a723ccb (review of the whole change)
-  6f061a723ccb sdd:001-csv-export PASS  2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE
+  41e63d55f43e sdd:001-csv-export FIXED FORWARD  fixed forward by 56ccf93500fe (review of the whole change)
+  56ccf93500fe sdd:001-csv-export PASS  2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE
 Drift:
-  drift change=CI-001-csv-export-184wxu state=CURRENT verified_commit=6f061a723ccb verdict=OV-6f061a723ccb-1 current_revision=994aee65
+  drift change=CI-001-csv-export-184wxu state=CURRENT verified_commit=56ccf93500fe verdict=OV-56ccf93500fe-1 current_revision=994aee65
   summary warranted=1 current=1 stale=0 other=0
-fixed forward 0584fcf78861 claims=sdd:001-csv-export by warranty-6f061a723ccb.json
-warranty /home/you/projects/proofbound-agent-demo/release-3/warranty-6f061a723ccb.json commit=6f061a723ccb71fbeac78c6b0410c00914dd89bb claims=sdd:001-csv-export VALID reviewers=demo-reviewer:dc3bc88d2029e075
-bundle /home/you/projects/proofbound-agent-demo/release-3 (414c638d7e6a..0e3a365869c6): 2 of 2 claims verified (1 VALID, 0 UNREVIEWED, 1 FIXED FORWARD); VERIFY.md, index.json, badge.svg
+fixed forward 41e63d55f43e claims=sdd:001-csv-export by warranty-56ccf93500fe.json
+warranty /home/you/projects/proofbound-agent-demo/release-3/warranty-56ccf93500fe.json commit=56ccf93500fee6f9e0c8d1fafa8ca0b483a2b943 claims=sdd:001-csv-export VALID reviewers=demo-reviewer:99bfab8baa7fab2c
+bundle /home/you/projects/proofbound-agent-demo/release-3 (19936d6dc927..efec60fa0aee): 2 of 2 claims verified (1 VALID, 0 UNREVIEWED, 1 FIXED FORWARD); VERIFY.md, index.json, badge.svg
 ```
 
 **Why it matters.** The pull request turns green with the fix, and the first attempt is **FIXED

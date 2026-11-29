@@ -56,7 +56,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
 	"proofbound init {openspec|speckit} [--owner <name>]",
-	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with the upstream, then origin/HEAD",
+	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with origin/HEAD",
 	"proofbound review agent <commit> --agent-review [--yes]",
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
