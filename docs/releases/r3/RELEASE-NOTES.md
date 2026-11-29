@@ -255,6 +255,21 @@ and never uses `sudo`. Quickstart:
 
 ## Changes in behaviour
 
+- **A NEEDS_WORK change is fixed forward** (v0.3.2, [`VD-needs-work-fix-forward-kkb4sf`](../../decisions/VD-needs-work-fix-forward-kkb4sf.md),
+  [spec](../../plans/fix-forward-spec.md), CLI-INV-95..97, W-INV-14). The author fixes a rejected commit
+  in a new commit that claims the same spec. When an earlier commit of that change did not pass, `review
+  draft <fix> [--base <ref>]` (and the Review bench) makes the review one of the **whole change**: it
+  judges `git diff --no-renames <base> <fix>` over every path the change touched, so a rejected line
+  still in the code is flagged again however it got there; promises dropped since the earlier commit are
+  listed for the reviewer to accept. Seal also writes a signed `FIXFWD-<commit>.json`. When that review
+  passes, `check` counts the earlier commits **FIXED FORWARD** (`WARRANTED (2 of 2 claiming commits
+  verified, 1 fixed forward)`), the Audit room closes their exceptions as fixed forward, and the bundle
+  lists them by the fix's warranty. Their rejected records stay committed, unchanged. The base defaults
+  to the merge base with the upstream, then origin/HEAD; with neither, `review draft` asks for `--base`.
+  Warranties that cite a review's `AREA-`, `TESTS-`, `PROV-` or `FIXFWD-` records are
+  `proofbound.warranty.v2` (v1 warranties verify as before; v0.3.1 and earlier read v2 as unknown), and
+  `warranty verify --repo` checks every cited record against the clone. A change with one commit is
+  reviewed exactly as before.
 - **`proofbound check` counts only signed, independent reviews by keys declared at the base**
   (v0.3.2, [`VD-warranted-needs-signed-reviews-m2oz8o`](../../decisions/VD-warranted-needs-signed-reviews-m2oz8o.md),
   CLI-INV-98). After the gate passes, each review it counted must be committed at HEAD byte for byte,

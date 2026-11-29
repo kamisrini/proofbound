@@ -36,6 +36,7 @@
       <td>{{range $i, $c := .Commits}}{{if $i}}, {{end}}<code>{{short $c}}</code>{{else}}<span class="muted">no commit yet</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
+  {{if .FixedForward}}<p class="muted">Fixed forward: {{range $i, $c := .FixedForward}}{{if $i}}, {{end}}<code>{{short $c}}</code>{{end}}. A later review of the whole change covered {{if eq (len .FixedForward) 1}}this commit{{else}}these commits{{end}}; their own reviews stay in the record.</p>{{end}}
 </section>
 {{end}}
 <p class="note-small page-note">States: proven (an independent review found the code keeps it), changed after proof (its words changed after that review), not kept, inconclusive, claimed but not reviewed, not claimed. "Unclear" is the reviewer's finding about the words themselves: fix the words, then ask for a re-review.</p>

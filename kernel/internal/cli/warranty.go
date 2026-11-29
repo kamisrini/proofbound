@@ -295,6 +295,11 @@ func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, s
 	if body.ChangeName, err = claimedChange(ctx, root, sha); err != nil {
 		return nil, none, nil, nil, err
 	}
+	// v2 (W-INV-14): the review's AREA and TESTS records and, for a review of the whole change, its
+	// PROV and FIXFWD records and what it covers; a body with none stays v1, byte for byte.
+	if err := warrantyV2Fields(ctx, root, sha, &body); err != nil {
+		return nil, none, nil, nil, err
+	}
 	body.IssuedAt = time.Now().UTC().Format(time.RFC3339)
 	body.Issuer = strings.TrimSpace(gitOutput(ctx, root, "config", "user.name"))
 	body.RepositoryHint = strings.TrimSpace(gitOutput(ctx, root, "remote", "get-url", "origin"))
@@ -314,7 +319,7 @@ func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, s
 	if err != nil {
 		return nil, none, nil, nil, err
 	}
-	proven, err := pbwarranty.VerifyReport(ctx, parsed, root, "")
+	proven, err := verifyWarranty(ctx, parsed, root, "")
 	if errors.Is(err, pbwarranty.ErrUnreviewed) {
 		return data, body, proven, err, nil
 	}
@@ -349,7 +354,7 @@ func warrantyVerify(ctx context.Context, file, repo, trustKey string, output io.
 	if pub, err := f.PublicKey(); err == nil {
 		fpr = pbwarranty.Fingerprint(pub)
 	}
-	switch proven, err := pbwarranty.VerifyReport(ctx, f, repo, trustKey); {
+	switch proven, err := verifyWarranty(ctx, f, repo, trustKey); {
 	case err == nil:
 		names := make([]string, 0, len(proven))
 		for _, p := range proven {
@@ -381,7 +386,7 @@ func warrantyCosign(ctx context.Context, root, file, out string, output io.Write
 	if err != nil {
 		return fmt.Errorf("cosign: %w", err)
 	}
-	if err := pbwarranty.Verify(ctx, f, root, ""); err != nil && !errors.Is(err, pbwarranty.ErrUnreviewed) {
+	if _, err := verifyWarranty(ctx, f, root, ""); err != nil && !errors.Is(err, pbwarranty.ErrUnreviewed) {
 		return fmt.Errorf("cosign: the warranty does not verify against this repository: %v", err)
 	}
 	keyPath, err := pbwarranty.KeyPath()
@@ -412,7 +417,7 @@ func warrantyCosign(ctx context.Context, root, file, out string, output io.Write
 		return err
 	}
 	result := "VALID"
-	if err := pbwarranty.Verify(ctx, again, root, ""); errors.Is(err, pbwarranty.ErrUnreviewed) {
+	if _, err := verifyWarranty(ctx, again, root, ""); errors.Is(err, pbwarranty.ErrUnreviewed) {
 		result = "UNREVIEWED (another reviewer has not signed)"
 	} else if err != nil {
 		return fmt.Errorf("cosign: the cosigned warranty would not verify: %v", err)

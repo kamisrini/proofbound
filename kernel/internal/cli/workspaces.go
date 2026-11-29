@@ -45,6 +45,8 @@ type promiseChange struct {
 	IntentID string        `json:"intent_id"`
 	Owners   []string      `json:"owners"`
 	Promises []promiseView `json:"promises"`
+	// FixedForward are the change's commits the period's check counts FIXED FORWARD (spec §3).
+	FixedForward []string `json:"fixed_forward,omitempty"`
 }
 
 // promiseEvent is the slice of a ledger event the promise rule needs.
@@ -347,7 +349,9 @@ type agentAnswer struct {
 	Commits   []checkView    `json:"commits"`
 	Uncovered []string       `json:"uncovered"`
 	Blocking  []agentBlock   `json:"blocking"`
-	Next      []agentStep    `json:"next"`
+	// FixedForward are the change's commits a review of the whole change covered (CLI-INV-48).
+	FixedForward []string    `json:"fixed_forward,omitempty"`
+	Next         []agentStep `json:"next"`
 }
 
 type checkView struct {
@@ -375,6 +379,9 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 				reason = ""
 			}
 			if ans.Change == nil || containsString(changeCommits(*ans.Change), e.Commit) {
+				if state == checkFixedForward {
+					ans.FixedForward = append(ans.FixedForward, e.Commit)
+				}
 				ans.Commits = append(ans.Commits, checkView{Commit: e.Commit, State: state, Reason: reason})
 			}
 		}
@@ -404,7 +411,11 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 		case checkBlocked:
 			// GATE-INV-17: a reviewed commit can be BLOCKED with every promise proven, when the reviewer
 			// recorded NEEDS_WORK (a rejected line outside the area or a part no test caught). Never "done".
-			ans.Next = append(ans.Next, agentStep{Do: "fix_code", Why: short(cv.Commit, 12) + " is BLOCKED: " + cv.Reason, Command: "commit a fix with the task active"})
+			// It is fixed forward (CLI-INV-48 amended): a fix commit, then a review of the whole change.
+			ans.Next = append(ans.Next, agentStep{Do: "fix_code", Why: short(cv.Commit, 12) + " is BLOCKED: " + cv.Reason, Command: "commit a fix with the task active"},
+				agentStep{Do: "hand_off_for_re_review", For: "a reviewer agent or person in another session", Why: "a review of the fix covers the whole change, including " + short(cv.Commit, 12) + ", and fixes it forward when it passes",
+					Command: "proofbound review draft <fix commit> --base <base>"})
+			// A FIXED FORWARD commit adds no step: a passing review of the whole change covered it.
 		}
 	}
 	for _, p := range ans.Change.Promises {

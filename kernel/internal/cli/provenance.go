@@ -296,19 +296,14 @@ type addedLine struct {
 	text string
 }
 
-// commitAddedLines are the lines sha adds to each traced path (not housekeeping), by new line number.
-// A `+++ ` line is a file header only outside a hunk, whose length the `@@` header gives (review F3);
-// paths are read with core.quotePath off, a trailing tab removed, and C-quoting undone (review F2).
-func commitAddedLines(ctx context.Context, root, sha string) (map[string][]addedLine, []string, error) {
-	if strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^{commit}")) == "" {
-		// Not in this repository (as commitArea, which then has no claims): nothing to match.
-		return map[string][]addedLine{}, nil, nil
-	}
-	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
-	if parent == "" {
-		parent = emptyTree
-	}
-	out, err := gitBytes(ctx, root, "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=0", parent, sha, "--")
+// unitAddedLines are the lines a review unit adds to each traced path (not housekeeping), by new line
+// number: a commit's own diff, or, for a review of the whole change, the diff from its base
+// (fix-forward-spec §1). A `+++ ` line is a file header only outside a hunk, whose length the `@@`
+// header gives (review F3); paths are read with core.quotePath off, a trailing tab removed, and
+// C-quoting undone (review F2).
+func unitAddedLines(ctx context.Context, root string, u reviewUnit) (map[string][]addedLine, []string, error) {
+	sha := u.Commit
+	out, err := gitBytes(ctx, root, append([]string{"-c", "core.quotePath=false"}, u.diff("diff", "--no-color", "--no-ext-diff", "--no-renames", "--unified=0")...)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("provenance: cannot read the change of %s: %v", sha[:12], err)
 	}
@@ -444,8 +439,23 @@ func readSessionLogs(ctx context.Context, root string) (logIndex, error) {
 
 // commitProvenance matches every line sha adds against the session logs on this machine.
 func commitProvenance(ctx context.Context, root, sha string) (provResult, error) {
+	if strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^{commit}")) == "" {
+		return unitProvenance(ctx, root, reviewUnit{Commit: sha, From: emptyTree}, true)
+	}
+	return unitProvenance(ctx, root, oneCommitUnit(ctx, root, sha), false)
+}
+
+// unitProvenance is commitProvenance over a review unit; absent is a commit not in this repository.
+func unitProvenance(ctx context.Context, root string, u reviewUnit, absent bool) (provResult, error) {
+	sha := u.Commit
 	res := provResult{Files: []provFile{}, Warnings: []string{}, Logs: []provLog{}}
-	files, order, err := commitAddedLines(ctx, root, sha)
+	files, order := map[string][]addedLine{}, []string(nil)
+	var err error
+	// Not in this repository (as commitArea, which then has no claims): nothing to match.
+	absent = absent || strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^{commit}")) == ""
+	if !absent {
+		files, order, err = unitAddedLines(ctx, root, u)
+	}
 	if err != nil {
 		return res, err
 	}
@@ -582,6 +592,13 @@ func provRecordPath(sha string) string { return provRecordPrefix + sha[:12] + ".
 
 // provRecordBytes builds the PROV- record, signed like the area and tests records.
 func provRecordBytes(sha, by string, res provResult, key ed25519.PrivateKey, at string) ([]byte, error) {
+	return unitProvRecordBytes(reviewUnit{Commit: sha}, by, res, key, at)
+}
+
+// unitProvRecordBytes is provRecordBytes for a review unit: a review of the whole change writes
+// proofbound.provenance.v2, which adds `from` and `covers` (fix-forward-spec §11 N6).
+func unitProvRecordBytes(u reviewUnit, by string, res provResult, key ed25519.PrivateKey, at string) ([]byte, error) {
+	sha := u.Commit
 	files, err := canonicalJSON(res.Files)
 	if err != nil {
 		return nil, err
@@ -595,6 +612,13 @@ func provRecordBytes(sha, by string, res provResult, key ed25519.PrivateKey, at 
 		return nil, err
 	}
 	fields := map[string]any{"schema": provSchema, "commit": sha, "by": by, "at": at, "files": string(files), "warnings": string(warnings), "logs": string(logs), "key": ""}
+	if u.covering() {
+		from, covers, err := unitFields(u)
+		if err != nil {
+			return nil, err
+		}
+		fields["schema"], fields["from"], fields["covers"] = provSchemaV2, from, covers
+	}
 	if key == nil {
 		out, err := canonicalJSON(fields)
 		return append(out, '\n'), err
@@ -612,7 +636,11 @@ func readProvRecord(ctx context.Context, root, sha string) (map[string]string, p
 	if err != nil {
 		return nil, res, errNoProvRecord
 	}
-	fields, err := verifyRecord(raw, provSchema, declaredKeys(ctx, root, "HEAD"))
+	schema := provSchema
+	if recordSchema(raw) == provSchemaV2 {
+		schema = provSchemaV2
+	}
+	fields, err := verifyRecord(raw, schema, declaredKeys(ctx, root, "HEAD"))
 	if err != nil {
 		return nil, res, fmt.Errorf("%s does not verify: %v", provRecordPath(sha), err)
 	}
@@ -663,11 +691,16 @@ func provControl(ctx context.Context, root string, rep *auditReport, except func
 			fail("the provenance record is not independent: " + note)
 			continue
 		}
+		unit := rep.unitFor(ctx, root, cm.Commit)
+		if why := unitRecordProblem(unit, fields, "provenance"); why != "" {
+			fail(why)
+			continue
+		}
 		good++
 		// What this control trusted, for the review outcomes by agent (CLI-INV-73).
 		tc := rep.trackFor(cm.Commit)
 		tc.Traced = true
-		added, _, err := commitAddedLines(ctx, root, cm.Commit)
+		added, _, err := unitAddedLines(ctx, root, unit)
 		if err != nil {
 			return c, err
 		}

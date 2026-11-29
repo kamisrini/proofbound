@@ -48,6 +48,11 @@ var recordFields = map[string][]string{
 	provSchema:        {"schema", "commit", "by", "key", "at", "files", "warnings", "logs"},
 	agentRecordSchema: {"schema", "commit", "by", "key", "at", "command", "model", "seen", "prompt_sha256", "answer_sha256", "answer", "differences"},
 	waiverSchema:      {"schema", "id", "paths", "reason", "expires", "by", "key", "at"},
+	// A review of the whole change (fix-forward-spec §11 N6): the unit records add from and covers.
+	areaSchemaV2:  {"schema", "commit", "by", "key", "at", "hunks", "from", "covers"},
+	testsSchemaV2: {"schema", "commit", "by", "key", "at", "run", "baseline", "whole", "hunks", "from", "covers"},
+	provSchemaV2:  {"schema", "commit", "by", "key", "at", "files", "warnings", "logs", "from", "covers"},
+	fixfwdSchema:  {"schema", "commit", "change", "base", "covers", "dropped", "records", "by", "key", "at"},
 }
 
 type outcomeView struct {
@@ -283,6 +288,9 @@ func attachOutcomes(ctx context.Context, root string, rep *auditReport) {
 	records := headRecords(ctx, root, outcomesDir)
 	for i := range rep.Exceptions {
 		e := &rep.Exceptions[i]
+		if e.Outcome != nil && e.Outcome.Outcome == outcomeFixedForward {
+			continue // closed by check's own FIXED FORWARD rule, never by a person's record (spec §3)
+		}
 		keys := keysBefore(ctx, root, e.Commit)
 		p := outcomesDir + "/" + e.ID + ".json"
 		data, ok := records[p]

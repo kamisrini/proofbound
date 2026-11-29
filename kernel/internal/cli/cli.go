@@ -56,7 +56,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
 	"proofbound init {openspec|speckit} [--owner <name>]",
-	"proofbound review {draft <commit>|seal <draft-dir>}",
+	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with the upstream, then origin/HEAD",
 	"proofbound review agent <commit> --agent-review [--yes]",
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
@@ -197,7 +197,7 @@ func parseCommand(args []string) command {
 		return commandTwinReplay
 	case (len(args) == 2 || (len(args) == 4 && args[2] == "--owner" && args[3] != "")) && args[0] == "init" && (args[1] == "openspec" || args[1] == "speckit"):
 		return commandInitOpenSpec
-	case len(args) == 3 && args[0] == "review" && args[1] == "draft" && args[2] != "":
+	case (len(args) == 3 || len(args) == 5 && args[3] == "--base" && args[4] != "" && !strings.HasPrefix(args[4], "-")) && args[0] == "review" && args[1] == "draft" && args[2] != "" && !strings.HasPrefix(args[2], "-"):
 		return commandReviewDraft
 	case (len(args) == 4 || len(args) == 5 && args[4] == "--yes") && args[0] == "review" && args[1] == "agent" && args[2] != "" && !strings.HasPrefix(args[2], "-") && args[3] == "--agent-review":
 		return commandReviewAgent
@@ -949,11 +949,22 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		// The tests run before the record is opened (ui-reviewer-spec §1.1, review F2).
 		var ran *sealTestsRun
 		if _, edited, err := readSealDraft(args[2]); err == nil && sha40RE.MatchString(edited.Commit) {
-			res, err := draftTests(ctx, root, edited.Commit, output)
+			// A review of the whole change runs them over the draft's unit; seal re-derives it and
+			// runs them again if it differs (CLI-INV-95).
+			unit := oneCommitUnit(ctx, root, edited.Commit)
+			if sha40RE.MatchString(edited.Base) && len(edited.Covers) > 0 {
+				if u, err := coveringUnit(ctx, root, edited.Base, edited.Commit, edited.Covers); err == nil {
+					unit = u
+				}
+			}
+			res, err := draftTestsUnit(ctx, root, unit, output)
 			if err != nil {
 				return err
 			}
 			ran = &sealTestsRun{Commit: edited.Commit, Result: res}
+			if unit.covering() {
+				ran.Unit = unit.key()
+			}
 		}
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {
@@ -961,7 +972,10 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
 		fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, ledger, sha) }
-		return reviewSealWith(ctx, root, args[2], ran, fresh, output)
+		cover := func(ctx context.Context, base string) ([]checkLine, error) {
+			return classifiedRange(ctx, root, ledger, base)
+		}
+		return reviewSealCover(ctx, root, args[2], ran, fresh, cover, output)
 	case commandKeysInit:
 		return keysInit(ctx, root, flagValue(args[2:], "--name"), output)
 	case commandUI:
@@ -1048,7 +1062,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			return err
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
-		return reviewDraft(ctx, root, ledger, args[2], output)
+		return reviewDraftBase(ctx, root, ledger, args[2], flagValue(args[3:], "--base"), output)
 	case commandSyncChecks:
 		return syncChecks(ctx, root, databaseURL, output)
 	case commandSyncSessions:

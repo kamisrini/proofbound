@@ -22,6 +22,25 @@ import (
 // Schema names the file format; it is also the domain tag of the signed bytes.
 const Schema = "proofbound.warranty.v1"
 
+// SchemaV2 is the format of a warranty that cites the signed AREA-, TESTS-, PROV- and FIXFWD- records
+// of its commit's review, and, for a review of the whole change, the commits it fixed forward
+// (W-INV-14, docs/plans/fix-forward-spec.md §4, §12). A v1 body never carries those fields.
+const SchemaV2 = "proofbound.warranty.v2"
+
+// RecordRef cites one committed record by path and the sha256 of its bytes.
+type RecordRef struct {
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+}
+
+// Dropped is one promise of a covered commit's change-intent revision that the warranted commit's
+// revision no longer holds (fix-forward-spec §1).
+type Dropped struct {
+	Commit      string `json:"commit"`
+	Requirement string `json:"requirement"`
+	Obligation  string `json:"obligation"`
+}
+
 // Body is everything the signature covers. Issuer, IssuedAt and RepositoryHint are signed but
 // informational: nothing in a repository can confirm them.
 type Body struct {
@@ -35,6 +54,12 @@ type Body struct {
 	Requirements   []connectorintent.Requirement `json:"requirements"`
 	Reviews        []reviews.RequirementReview   `json:"reviews"`
 	Verdicts       []reviews.ObligationVerdict   `json:"verdicts"`
+	// v2 only (W-INV-14): the commits a review of the whole change fixed forward, the promises it
+	// dropped, its FIXFWD record, and every signed record of the review the body cites.
+	Covers       []string    `json:"covers,omitempty"`
+	Dropped      []Dropped   `json:"dropped,omitempty"`
+	FixFwdRecord *RecordRef  `json:"fixfwd_record,omitempty"`
+	Records      []RecordRef `json:"records,omitempty"`
 }
 
 // Signature is the ed25519 public key and signature, both hex.
@@ -94,8 +119,59 @@ func validCosignatures(cosigs []Signature, present bool) error {
 
 var commitRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-func signedBytes(canonical []byte) []byte {
-	return append([]byte(Schema+"\n"), canonical...)
+// signedBytes are the bytes the exporter signs: the body's schema as the domain tag, then the
+// canonical body (for v1 exactly `Schema + "\n" + canonical`, as before).
+func signedBytes(schema string, canonical []byte) []byte {
+	return append([]byte(schema+"\n"), canonical...)
+}
+
+var hex64RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// checkV2Fields enforces W-INV-14's shape: a v1 body carries no v2 field; in a v2 body, covers are
+// sorted unique 40-hex shas and need a FIXFWD record, dropped names covered commits, and records are
+// sorted unique paths with 64-hex digests.
+func checkV2Fields(b Body) error {
+	if b.Schema == Schema {
+		if b.Covers != nil || b.Dropped != nil || b.FixFwdRecord != nil || b.Records != nil {
+			return errors.New("a v1 body carries a v2 field")
+		}
+		return nil
+	}
+	if b.Schema != SchemaV2 {
+		return fmt.Errorf("schema %q", b.Schema)
+	}
+	for i, c := range b.Covers {
+		if !commitRE.MatchString(c) || (i > 0 && b.Covers[i-1] >= c) {
+			return errors.New("covers is not a sorted list of unique 40-hex commits")
+		}
+	}
+	if (len(b.Covers) > 0) != (b.FixFwdRecord != nil) || (b.Covers == nil && b.Dropped != nil) {
+		return errors.New("covers, dropped and fixfwd_record go together")
+	}
+	covered := map[string]bool{}
+	for _, c := range b.Covers {
+		covered[c] = true
+	}
+	for _, d := range b.Dropped {
+		if !covered[d.Commit] || d.Requirement == "" || d.Obligation == "" {
+			return errors.New("a dropped promise names no covered commit")
+		}
+	}
+	refs := append([]RecordRef{}, b.Records...)
+	if b.FixFwdRecord != nil {
+		refs = append(refs, *b.FixFwdRecord)
+	}
+	for _, r := range refs {
+		if r.Path == "" || !hex64RE.MatchString(r.SHA256) {
+			return errors.New("a cited record has no path or no sha256")
+		}
+	}
+	for i := 1; i < len(b.Records); i++ {
+		if b.Records[i-1].Path >= b.Records[i].Path {
+			return errors.New("records are not sorted and unique by path")
+		}
+	}
+	return nil
 }
 
 func canonicalBody(body Body) ([]byte, error) {
@@ -114,6 +190,9 @@ func Fingerprint(pub ed25519.PublicKey) string {
 
 // Sign returns the warranty file bytes for body, signed by key.
 func Sign(body Body, key ed25519.PrivateKey) ([]byte, error) {
+	if err := checkV2Fields(body); err != nil {
+		return nil, fmt.Errorf("warranty: %w", err)
+	}
 	canonical, err := canonicalBody(body)
 	if err != nil {
 		return nil, err
@@ -122,7 +201,7 @@ func Sign(body Body, key ed25519.PrivateKey) ([]byte, error) {
 	if !ok {
 		return nil, errors.New("warranty: key is not ed25519")
 	}
-	return marshalFile(canonical, Signature{Key: hex.EncodeToString(pub), Sig: hex.EncodeToString(ed25519.Sign(key, signedBytes(canonical)))}, nil)
+	return marshalFile(canonical, Signature{Key: hex.EncodeToString(pub), Sig: hex.EncodeToString(ed25519.Sign(key, signedBytes(body.Schema, canonical)))}, nil)
 }
 
 func strictDecode(raw []byte, v any) error {
@@ -167,8 +246,8 @@ func Parse(data []byte) (File, error) {
 	if err != nil || !bytes.Equal(again, canonical) {
 		return File{}, errors.New("malformed: body is not in canonical warranty form")
 	}
-	if f.Body.Schema != Schema {
-		return File{}, fmt.Errorf("malformed: schema %q", f.Body.Schema)
+	if err := checkV2Fields(f.Body); err != nil {
+		return File{}, fmt.Errorf("malformed: %w", err)
 	}
 	f.Signature, f.Cosignatures, f.canonical = outer.Signature, outer.Cosignatures, canonical
 	return f, nil
@@ -190,7 +269,7 @@ func (f File) CheckSignature() error {
 		return err
 	}
 	sig, err := hex.DecodeString(f.Signature.Sig)
-	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, signedBytes(f.canonical), sig) {
+	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, signedBytes(f.Body.Schema, f.canonical), sig) {
 		return errors.New("signature")
 	}
 	return nil

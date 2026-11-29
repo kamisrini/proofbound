@@ -11,7 +11,8 @@ This page shows what Proofbound does with it:
 - it undoes each part of the change and shows that the agent's test notices none of them;
 - an independent reviewer decides on each finding, and signs it;
 - the pull-request check and the release bundle refuse to warrant the change;
-- the redo earns a warranty that anyone can verify from a clone.
+- the redo earns a warranty that anyone can verify from a clone, and so does a fix of the first
+  attempt, which fixes it forward.
 
 You type every command. It takes about 15 minutes. To watch a real agent instead of pasting its
 edits, see the [live agent demo](DEMO-AGENT-LIVE.md).
@@ -417,7 +418,10 @@ Drift:
 proofbound: check: not warranted
 ```
 
-**Why it matters.** The pull request stays red, with the reason, until the work is fixed.
+**Why it matters.** The pull request stays red, with the reason. The rejected commit keeps blocking
+every range that holds it until the change is redone (Act 3) or fixed forward: a fix commit whose
+review covers the whole change since the base, and passes (Step 18). The rejected review is never
+erased.
 
 ## Step 12 — The Audit room: what an auditor sees
 
@@ -689,6 +693,104 @@ The redo starts from `main`, so this branch holds only the redo. Session `7f3c2a
 attempt, still shows: the redo repeats lines the first attempt's session wrote (`#!/bin/sh`), and
 identical lines match, which is why a line can count for more than one session.
 
+## Step 18 — Or: fix the first attempt forward
+
+**What you're doing.**
+- Act 3 redid the work on a new branch. The other way is to fix the first branch with a new commit.
+- On `agent/csv-export`, the agent puts the discount back, adds the header row, and replaces the test
+  that could not fail with the one from Step 14.
+- Because `attempt-1` did not pass, the reviewer's draft of the fix is a **review of the whole
+  change**: everything since `demo-base` over the files the change touched, not only the fix's own
+  diff. A rejected line still in the code would be flagged again here.
+
+```bash
+git checkout -q agent/csv-export
+proofbound task start 001-csv-export
+git show main:src/pricing.sh > src/pricing.sh
+git show attempt-2:src/export.sh > src/export.sh
+git show attempt-2:tests/export_test.sh > tests/export_test.sh
+sh tests/export_test.sh
+for f in src/export.sh tests/export_test.sh; do jq -nc --arg cwd "$PWD" --arg f "$PWD/$f" --rawfile c "$f" '{session_id:"5c1d7e2a-agent-session", cwd:$cwd, tool_name:"Write", tool_input:{file_path:$f, content:$c}, tool_response:{type:"create"}}' | proofbound hook post-tool-use; done
+git add src tests
+git commit -qm "fix CSV export: header row, the discount back, a test that can fail" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
+git tag fix-1
+proofbound task stop
+proofbound sync all > /dev/null
+proofbound review draft fix-1 --base demo-base
+```
+
+```text
+task sdd:001-csv-export: commits that change code now end with `Intent: sdd:001-csv-export`; `proofbound task stop` when done
+PASS: export starts with the header row
+no task
+tests: running `sh tests/export_test.sh` with each hunk of code undone (this runs the commit's own code)
+review of the whole change sdd:001-csv-export from 414c638d7e6a: it covers 0584fcf78861, which did not pass; it judges `git diff --no-renames 414c638d7e6a 6f061a723ccb` over the change's paths
+area: src/export.sh is inside the area, but an earlier review of this change rejected a part of it, so its hunks below need a decision again
+area: warning: specs/001-csv-export/scope.paths changed between the base 414c638d7e6a and 6920b1553a9c: +# The only files this change may touch. | +src/export.sh | +tests/
+obligation CI-001-csv-export-184wxu O-FR-001: System MUST export a report as CSV.
+obligation CI-001-csv-export-184wxu O-FR-002: System MUST start every export with a header row.
+outside area src/export.sh lines 1-4 (last touched by 6f061a723ccb, 0584fcf78861)
+decide each in out_of_area: "accept" with a reason, or "reject"
+tests caught undoing src/export.sh lines 1-4
+tests caught undoing the whole change
+provenance src/export.sh: 4 by Claude Code session 2b9e04d6, 4 by Claude Code session 5c1d7e2a, 1 by Claude Code session 7f3c2a91, 0 with no recorded agent edit, 0 common
+provenance tests/export_test.sh: 5 by Claude Code session 2b9e04d6, 5 by Claude Code session 5c1d7e2a, 1 by Claude Code session 7f3c2a91, 0 with no recorded agent edit, 0 common
+provenance: docs, Markdown and records are not traced; lines moved by a shell or rewritten by a formatter show as no recorded agent edit
+draft /home/you/projects/proofbound-agent-demo/shop/.proofbound/drafts/6f061a723ccb71fbeac78c6b0410c00914dd89bb/draft.json
+```
+
+**What just happened.**
+- `review of the whole change … it covers <attempt-1>`: the draft judges `demo-base..fix-1`.
+- The price is back to 10%, so `src/pricing.sh` is no longer listed.
+- `src/export.sh` is inside the area, but the first review rejected parts of it that no test caught,
+  so its lines need a decision again; this time the tests catch them.
+- The warning says the area itself changed since `demo-base` (the spec was written after it, in
+  Step 3). A widened area never clears a line an earlier version left out: each version is checked.
+
+The reviewer records every promise SATISFIED, accepts the export lines, signs, commits, and runs the
+check.
+
+```bash
+draft=.proofbound/drafts/$(git rev-parse fix-1)/draft.json
+jq '.declared_reviewer = "demo-reviewer" | .reviews[].obligations[].outcome = "VERIFIABLE" | .verdicts[].obligations[].outcome = "SATISFIED"
+  | .out_of_area |= map(.decision = "accept" | .reason = "the export the spec asks for; the tests now catch it")' "$draft" > "$draft.tmp" && mv "$draft.tmp" "$draft"
+PROOFBOUND_KEY="$W/reviewer.key" proofbound review seal "$draft" | grep -v '^tests'
+git add docs/verification/verdicts gates
+git commit -qm "review fix-1"
+proofbound sync all > /dev/null
+proofbound check demo-base
+proofbound warranty bundle demo-base -o "$W/release-3"
+```
+
+```text
+wrote docs/verification/verdicts/RR-6f061a723ccb-1.md
+wrote docs/verification/verdicts/RR-6f061a723ccb-1.md.sig
+wrote docs/verification/verdicts/OV-6f061a723ccb-1.md
+wrote docs/verification/verdicts/OV-6f061a723ccb-1.md.sig
+wrote docs/verification/verdicts/AREA-6f061a723ccb.json
+wrote docs/verification/verdicts/TESTS-6f061a723ccb.json
+wrote docs/verification/verdicts/PROV-6f061a723ccb.json
+wrote docs/verification/verdicts/FIXFWD-6f061a723ccb.json
+wrote gates/ready-6f061a723ccb.yaml
+review of the whole change from 414c638d7e6a: once committed, `proofbound check` counts 0584fcf78861 FIXED FORWARD if this review passes
+signed as demo-reviewer (key dc3bc88d2029e075, declared at HEAD in .proofbound/keys/demo-reviewer.pub)
+Proofbound: WARRANTED (2 of 2 claiming commits verified, 1 fixed forward)
+  0584fcf78861 sdd:001-csv-export FIXED FORWARD  fixed forward by 6f061a723ccb (review of the whole change)
+  6f061a723ccb sdd:001-csv-export PASS  2 of 2 obligations verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE
+Drift:
+  drift change=CI-001-csv-export-184wxu state=CURRENT verified_commit=6f061a723ccb verdict=OV-6f061a723ccb-1 current_revision=994aee65
+  summary warranted=1 current=1 stale=0 other=0
+fixed forward 0584fcf78861 claims=sdd:001-csv-export by warranty-6f061a723ccb.json
+warranty /home/you/projects/proofbound-agent-demo/release-3/warranty-6f061a723ccb.json commit=6f061a723ccb71fbeac78c6b0410c00914dd89bb claims=sdd:001-csv-export VALID reviewers=demo-reviewer:dc3bc88d2029e075
+bundle /home/you/projects/proofbound-agent-demo/release-3 (414c638d7e6a..0e3a365869c6): 2 of 2 claims verified (1 VALID, 0 UNREVIEWED, 1 FIXED FORWARD); VERIFY.md, index.json, badge.svg
+```
+
+**Why it matters.** The pull request turns green with the fix, and the first attempt is **FIXED
+FORWARD** by the fix's review, not hidden: its NEEDS_WORK review, its `AREA-` and `TESTS-` records
+stay committed, unchanged, and the Audit room shows its exceptions closed as "Fixed forward". The
+fix's warranty lists the commit it fixed forward, and the bundle has no file for `attempt-1`: it
+points at the fix's warranty.
+
 ---
 
 ## What you just saw
@@ -700,6 +802,7 @@ identical lines match, which is why a line can count for more than one session.
 | changed a file through the shell, around the hooks | named the line as having no recorded agent edit, next to the lines each Claude Code session wrote | the reviewer, signed (a disclosure) |
 | said "tests pass" | did not count it: NOT WARRANTED until reviewed | — |
 | redid the work | WARRANTED, and a bundle any customer can verify against a clone | the reviewer, signed |
+| fixed the first attempt in a new commit | reviewed the whole change since the base, and counted the first attempt FIXED FORWARD; its rejected review stays | the reviewer, signed |
 
 **What Proofbound does not do.**
 - **It undoes parts of a change, not every possible bug.** A test can notice a removed part and still
@@ -713,7 +816,8 @@ identical lines match, which is why a line can count for more than one session.
   and these match none".
 
 **Where the first attempt went.** The branch `agent/csv-export` still holds the commit and its signed
-NEEDS_WORK review: the record of what the agent tried, and why it was rejected.
+NEEDS_WORK review: the record of what the agent tried, and why it was rejected. After Step 18 it also
+holds the fix and the review that fixed it forward.
 
 ## Clean up
 

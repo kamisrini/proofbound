@@ -41,6 +41,38 @@ type bundleEntry struct {
 	ReviewersProven  []string `json:"reviewers_proven,omitempty"`
 	ReviewersMissing []string `json:"reviewers_missing,omitempty"`
 	Reason           string   `json:"reason,omitempty"`
+	// Covers are the commits a VALID warranty of a review of the whole change fixes forward; FixedBy
+	// are the warranty files that fix a FIXED FORWARD entry, which has no file of its own (spec §4).
+	Covers  []string `json:"covers,omitempty"`
+	FixedBy []string `json:"fixed_by,omitempty"`
+}
+
+// bundleVerified counts the entries that are verified: VALID, or FIXED FORWARD by VALID entries
+// whose warranties list them (CLI-INV-28 amended, fix-forward-spec §4).
+func bundleVerified(ix bundleIndex) int {
+	valid := map[string]bundleEntry{}
+	for _, e := range ix.Entries {
+		if e.State == bundleValid && e.File != "" {
+			valid[e.File] = e
+		}
+	}
+	n := 0
+	for _, e := range ix.Entries {
+		switch {
+		case e.State == bundleValid:
+			n++
+		case e.State == checkFixedForward && len(e.FixedBy) > 0:
+			ok := true
+			for _, f := range e.FixedBy {
+				w, found := valid[f]
+				ok = ok && found && containsString(w.Covers, e.Commit)
+			}
+			if ok {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 type bundleIndex struct {
@@ -98,7 +130,7 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 		return err
 	}
 
-	valid, unreviewedCount := 0, 0
+	valid, unreviewedCount, fixed := 0, 0, 0
 	for _, e := range index.Entries {
 		var line string
 		switch e.State {
@@ -115,6 +147,9 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 			if len(e.ReviewersMissing) > 0 {
 				line += " missing=" + printableUnit(strings.Join(e.ReviewersMissing, ","))
 			}
+		case checkFixedForward:
+			fixed++
+			line = fmt.Sprintf("fixed forward %s claims=%s %s", e.Commit[:12], printableUnit(e.Claims), printableUnit(e.Reason))
 		default:
 			line = fmt.Sprintf("not warranted %s %s %s  %s", e.Commit[:12], printableUnit(e.Claims), e.State, printableUnit(e.Reason))
 		}
@@ -122,11 +157,15 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 			return err
 		}
 	}
-	if _, err := fmt.Fprintf(output, "bundle %s (%s..%s): %d of %d claims verified (%d VALID, %d UNREVIEWED); VERIFY.md, index.json, badge.svg\n",
-		dir, baseSHA[:12], headSHA[:12], valid, len(index.Entries), valid, unreviewedCount); err != nil {
+	verified, counts := bundleVerified(index), fmt.Sprintf("%d VALID, %d UNREVIEWED", valid, unreviewedCount)
+	if fixed > 0 {
+		counts += fmt.Sprintf(", %d FIXED FORWARD", fixed)
+	}
+	if _, err := fmt.Fprintf(output, "bundle %s (%s..%s): %d of %d claims verified (%s); VERIFY.md, index.json, badge.svg\n",
+		dir, baseSHA[:12], headSHA[:12], verified, len(index.Entries), counts); err != nil {
 		return err
 	}
-	if valid != len(index.Entries) {
+	if verified != len(index.Entries) {
 		return errBundleIncomplete
 	}
 	return nil
@@ -151,7 +190,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 	if err != nil {
 		return bundleIndex{}, nil, err
 	}
-	lines, err := classifiedRange(ctx, root, ledger, base)
+	lines, ff, err := classifiedRangeFF(ctx, root, ledger, base)
 	if err != nil {
 		return bundleIndex{}, nil, err
 	}
@@ -185,7 +224,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 				sum := sha256.Sum256(data)
 				e.FileSHA256 = hex.EncodeToString(sum[:])
 				files[e.File] = data
-				e.State, e.Reason = bundleValid, ""
+				e.State, e.Reason, e.Covers = bundleValid, "", body.Covers
 				if unreviewed != nil {
 					e.State, e.Reason = bundleUnreviewed, unreviewed.Error()
 				}
@@ -201,6 +240,16 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 				}
 				sort.Strings(e.ReviewersMissing)
 			}
+		}
+		if l.state == checkFixedForward {
+			// No file of its own: the warranty of the review that covers it lists it (spec §4).
+			for _, r := range ff.by[l.commit] {
+				if f := "warranty-" + r.commit[:12] + ".json"; !containsString(e.FixedBy, f) {
+					e.FixedBy = append(e.FixedBy, f)
+				}
+			}
+			sort.Strings(e.FixedBy)
+			e.Reason = "by " + strings.Join(e.FixedBy, ", ")
 		}
 		index.Entries = append(index.Entries, e)
 	}
@@ -272,6 +321,13 @@ func verifyPage(ix bundleIndex) string {
 		if e.Reason != "" && e.State != bundleValid {
 			state += ": " + e.Reason
 		}
+		if len(e.Covers) > 0 {
+			var covered []string
+			for _, c := range e.Covers {
+				covered = append(covered, short(c, 12))
+			}
+			state += "; fixes forward " + strings.Join(covered, ", ")
+		}
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s |\n", e.Commit[:12], mdCell(e.Claims), mdCell(state), file, dash(e.ReviewersProven), dash(e.ReviewersMissing))
 	}
 	if len(ix.Entries) == 0 {
@@ -314,12 +370,10 @@ this page.
 
 // bundleBadge is a deterministic flat SVG badge over the index states (CLI-INV-29).
 func bundleBadge(ix bundleIndex) string {
-	valid, onlyValidOrUnreviewed := 0, true
+	valid, onlyValidOrUnreviewed := bundleVerified(ix), true
 	for _, e := range ix.Entries {
 		switch e.State {
-		case bundleValid:
-			valid++
-		case bundleUnreviewed:
+		case bundleValid, bundleUnreviewed, checkFixedForward:
 		default:
 			onlyValidOrUnreviewed = false
 		}

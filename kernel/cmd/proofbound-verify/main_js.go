@@ -17,7 +17,15 @@ func main() {
 		data := make([]byte, args[0].Get("length").Int())
 		js.CopyBytesToGo(data, args[0])
 		r := pbwarranty.PageCheck(data, args[1].String())
-		return map[string]any{"state": r.State, "reason": r.Reason, "commit": r.Commit, "change": r.Change, "issuer": r.Issuer, "key": r.Key, "obligations": r.Claims}
+		list := func(xs []string) []any {
+			out := make([]any, 0, len(xs))
+			for _, x := range xs {
+				out = append(out, x)
+			}
+			return out
+		}
+		return map[string]any{"state": r.State, "reason": r.Reason, "commit": r.Commit, "change": r.Change, "issuer": r.Issuer, "key": r.Key, "obligations": r.Claims,
+			"covers": list(r.Covers), "dropped": list(r.Dropped), "records": list(r.Records)}
 	}))
 	js.Global().Call("proofboundReady")
 	select {}

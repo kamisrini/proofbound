@@ -42,6 +42,44 @@ const (
 	bundleNoWarranty    = "NO WARRANTY"
 )
 
+// fixedForwardRows re-checks every FIXED FORWARD entry (fix-forward-spec §4): it is FIXED FORWARD
+// only when each warranty it names is in the folder, checked out, and lists it in its signed covers;
+// otherwise the index is ALTERED.
+func fixedForwardRows(v *bundleView, entries []bundleEntry) {
+	byFile := map[string]bundleWarranty{}
+	for _, w := range v.Warranties {
+		if w.File != "" {
+			byFile[w.File] = w
+		}
+	}
+	for i := range v.Warranties {
+		row := &v.Warranties[i]
+		if row.IndexState != checkFixedForward || row.File != "" {
+			continue
+		}
+		var fixers []string
+		for _, e := range entries {
+			if e.Commit == row.Commit && e.State == checkFixedForward {
+				fixers = e.FixedBy
+			}
+		}
+		row.Result, row.Problem = bundleFixedForward, "by "+strings.Join(fixers, ", ")
+		if len(fixers) == 0 {
+			row.Result, row.Problem = bundleAltered, "the index says FIXED FORWARD but names no warranty that fixes it"
+		}
+		for _, f := range fixers {
+			w, ok := byFile[f]
+			if !ok || !w.shown() || !containsString(w.Covers, row.Commit) {
+				row.Result, row.Problem = bundleAltered, "the index says "+f+" fixes it forward, but that warranty does not list it in its signed covers"
+				break
+			}
+		}
+	}
+}
+
+// bundleFixedForward is a commit a checked warranty of a review of the whole change fixes forward.
+const bundleFixedForward = "FIXED FORWARD"
+
 var warrantyFileRE = regexp.MustCompile(`^warranty-[0-9a-f]{12}\.json$`)
 
 // bundleView is everything the page shows, computed once when the server starts.
@@ -83,7 +121,11 @@ type bundleWarranty struct {
 	Reviewers []string        `json:"reviewers,omitempty"`
 	Proven    []string        `json:"reviewers_proven,omitempty"`
 	Cosigners []string        `json:"cosigners,omitempty"`
-	Proof     *browserProof   `json:"-"`
+	// Covers, Dropped and Records are a v2 body's (W-INV-14), shown as lists.
+	Covers  []string      `json:"covers,omitempty"`
+	Dropped []string      `json:"dropped,omitempty"`
+	Records []string      `json:"records,omitempty"`
+	Proof   *browserProof `json:"-"`
 	// Signed is true when the commit and everything below it come from a signed body that checked out.
 	Signed bool `json:"signed_body_shown"`
 }
@@ -157,6 +199,10 @@ func loadBundle(ctx context.Context, dir, trustKey, repo string, now time.Time) 
 			continue
 		}
 		seenCommit[e.Commit] = true
+		if e.File == "" && e.State == checkFixedForward {
+			v.Warranties = append(v.Warranties, row) // judged once every file is checked
+			continue
+		}
 		if e.File == "" {
 			row.Result, row.Problem = bundleNoWarranty, e.Reason
 			v.Warranties = append(v.Warranties, row)
@@ -218,11 +264,12 @@ func loadBundle(ctx context.Context, dir, trustKey, repo string, now time.Time) 
 		}
 		v.Warranties = append(v.Warranties, row)
 	}
+	fixedForwardRows(&v, ix.Entries)
 	counts := map[string]int{}
 	for _, w := range v.Warranties {
 		counts[w.Result]++
 	}
-	for _, r := range []string{bundleValid, bundleUnreviewed, bundleSignatureOnly, bundleInvalid, bundleAltered, bundleMissing, bundleNoWarranty} {
+	for _, r := range []string{bundleValid, bundleFixedForward, bundleUnreviewed, bundleSignatureOnly, bundleInvalid, bundleAltered, bundleMissing, bundleNoWarranty} {
 		if counts[r] > 0 {
 			v.Counts = append(v.Counts, bundleCount{Result: r, N: counts[r]})
 		}
@@ -242,7 +289,7 @@ func checkWarranty(ctx context.Context, row *bundleWarranty, data []byte, trustK
 	if pub, err := f.PublicKey(); err == nil {
 		row.Key = pbwarranty.Fingerprint(pub)
 	}
-	proven, err := pbwarranty.VerifyReport(ctx, f, repo, trustKey)
+	proven, err := verifyWarranty(ctx, f, repo, trustKey)
 	switch {
 	case err == nil:
 		row.Result = bundleValid
@@ -275,6 +322,13 @@ func checkWarranty(ctx context.Context, row *bundleWarranty, data []byte, trustK
 		}
 	}
 	row.Promises, row.Reviews = bundlePromises(b)
+	row.Covers = b.Covers
+	for _, d := range b.Dropped {
+		row.Dropped = append(row.Dropped, short(d.Commit, 12)+" "+d.Requirement+" "+d.Obligation)
+	}
+	for _, r := range b.Records {
+		row.Records = append(row.Records, r.Path+" sha256:"+r.SHA256)
+	}
 }
 
 // shown reports whether a row's signed body checked out and is displayed.

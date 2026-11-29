@@ -56,7 +56,9 @@ func TestWarrantyBundleEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.write("docs/verification/verdicts/RR-"+y[:12]+"-9.md", string(handWritten(t, data, "RR-"+y[:12]+"-1", "RR-"+y[:12]+"-9", `"declared_reviewer":"proofbound-reviewer"`, `"declared_reviewer":"carol"`)))
-	m.mustRun("review", "draft", x)
+	// x is reviewed alone (its base is z, so z is not in its range): z stays NO REVIEW, never fixed
+	// forward (CLI-INV-95; a review of the whole change is fix_forward_e2e_test.go's).
+	m.mustRun("review", "draft", x, "--base", z)
 	m.review(x, "SATISFIED") // signed (A)
 	m.commit("reviews")
 	m.mustRun("sync", "all")

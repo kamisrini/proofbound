@@ -144,6 +144,37 @@ func sameJSON(a, b any) bool {
 	return errA == nil && errB == nil && bytes.Equal(x, y)
 }
 
+// SpecOwners are the declared owners of the requirements a commit's change targets, mapped from git
+// at the commit through sdd.StateRecords, as rederive maps them (fix-forward-spec §4: a recipient
+// re-checks a covered commit's independence with no database).
+func SpecOwners(ctx context.Context, repo, commit, change string) ([]string, error) {
+	r, err := gitcmd.New(repo)
+	if err != nil {
+		return nil, err
+	}
+	reader, err := sdd.NewGitReader(r)
+	if err != nil {
+		return nil, err
+	}
+	p, err := sdd.New(reader, time.Unix(1, 0).UTC())
+	if err != nil {
+		return nil, err
+	}
+	_, reqs, err := p.StateRecords(ctx, commit, change)
+	if err != nil {
+		return nil, fmt.Errorf("spec at %s: %v", commit, err)
+	}
+	var owners []string
+	for _, rev := range reqs {
+		var req connectorintent.Requirement
+		if err := json.Unmarshal(rev.Payload, &req); err != nil {
+			return nil, err
+		}
+		owners = append(owners, req.DeclaredOwner)
+	}
+	return owners, nil
+}
+
 // rederive maps the commit's own state from git and requires the body's change intent and
 // requirements to be exactly those records (W-INV-5, SDD-INV-72).
 func rederive(ctx context.Context, r *gitcmd.Repo, b Body) error {

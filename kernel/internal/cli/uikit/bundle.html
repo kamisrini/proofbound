@@ -22,25 +22,29 @@
     <li><span class="tag tag-disclosed">Unsigned</span> The bundle's <code>index.json</code> (and its <code>VERIFY.md</code> and badge) are the exporter's unsigned local result. Everything this page shows about a warranty comes from its signed file. From the index it takes only the range, the list of expected files and their digests (to notice files that are missing, altered or misnamed), the claims that have no warranty, and the waived commits, and it labels each of those as unsigned.</li>
     {{if not .Repo}}<li><span class="tag tag-none">Signatures only</span> Without a clone, a warranty can show only that its file is intact and signed. Whether its claims match the source is checked with <code>--repo &lt;clone&gt;</code>.</li>{{end}}
   </ul>
-  <p class="counts">{{range .Counts}}<span class="tag {{if or (eq .Result "VALID") (eq .Result "SIGNATURE ONLY")}}tag-passed{{else if eq .Result "UNREVIEWED"}}tag-disclosed{{else if eq .Result "NO WARRANTY"}}tag-none{{else}}tag-exception{{end}}">{{.Result}} · {{.N}}</span> {{end}}</p>
+  <p class="counts">{{range .Counts}}<span class="tag {{if or (eq .Result "VALID") (eq .Result "SIGNATURE ONLY") (eq .Result "FIXED FORWARD")}}tag-passed{{else if eq .Result "UNREVIEWED"}}tag-disclosed{{else if eq .Result "NO WARRANTY"}}tag-none{{else}}tag-exception{{end}}">{{.Result}} · {{.N}}</span> {{end}}</p>
 </section>
 
 {{range .Warranties}}
 <section class="card warranty" aria-label="{{if .File}}{{.File}}{{else}}{{short .Commit}}{{end}}">
   <div class="card-head">
     <h2>{{if .Signed}}<code>{{short .Commit}}</code>{{if .Change}} · change <code>{{.Change}}</code>{{end}}{{else}}<code>{{short .Commit}}</code> <span class="tag tag-disclosed">commit from the unsigned index</span>{{end}}</h2>
-    <span class="tag {{if or (eq .Result "VALID") (eq .Result "SIGNATURE ONLY")}}tag-passed{{else if eq .Result "UNREVIEWED"}}tag-disclosed{{else if eq .Result "NO WARRANTY"}}tag-none{{else}}tag-exception{{end}}">{{.Result}}</span>
+    <span class="tag {{if or (eq .Result "VALID") (eq .Result "SIGNATURE ONLY") (eq .Result "FIXED FORWARD")}}tag-passed{{else if eq .Result "UNREVIEWED"}}tag-disclosed{{else if eq .Result "NO WARRANTY"}}tag-none{{else}}tag-exception{{end}}">{{.Result}}</span>
     {{if .Proof}}{{template "proof" .Proof}}{{end}}
   </div>
   {{if .Problem}}<p class="muted">{{.Problem}}</p>{{end}}
   {{if not .InIndex}}<p><span class="tag tag-exception">Not in the index</span> This warranty file is in the folder but the index does not name it.</p>{{end}}
   {{if eq .Result "NO WARRANTY"}}<p class="muted">The unsigned index says this claiming commit has no warranty: {{.IndexState}}.</p>{{end}}
+  {{if eq .Result "FIXED FORWARD"}}<p class="muted">No file of its own: a checked warranty of a review of the whole change lists it, {{.Problem}}.</p>{{end}}
   {{if .File}}
   <dl class="meta">
     <div><dt>File</dt><dd><code>{{.File}}</code>{{if .Key}} · signed by key <code>{{.Key}}</code>{{end}}</dd></div>
     {{if .Issuer}}<div><dt>Issued</dt><dd>{{.IssuedAt}} by {{.Issuer}}{{if .RepoHint}} · repository hint <code>{{.RepoHint}}</code>{{end}}</dd></div>{{end}}
     {{if .Reviewers}}<div><dt>Reviewers</dt><dd>{{join .Reviewers}}{{if .Proven}} · proven against the clone: {{join .Proven}}{{end}}</dd></div>{{end}}
     {{if .Cosigners}}<div><dt>Cosigned by keys</dt><dd>{{join .Cosigners}}</dd></div>{{end}}
+    {{if .Covers}}<div><dt>Fixes forward</dt><dd><ul>{{range .Covers}}<li><code>{{.}}</code></li>{{end}}</ul></dd></div>{{end}}
+    {{if .Dropped}}<div><dt>Promises dropped</dt><dd><ul>{{range .Dropped}}<li>{{.}}</li>{{end}}</ul></dd></div>{{end}}
+    {{if .Records}}<div><dt>Signed review records cited</dt><dd><ul>{{range .Records}}<li><code>{{.}}</code></li>{{end}}</ul></dd></div>{{end}}
   </dl>
   {{range .Promises}}
   <h3>Requirement <code>{{.Requirement}}</code></h3>

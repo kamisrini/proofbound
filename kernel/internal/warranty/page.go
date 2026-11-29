@@ -17,6 +17,12 @@ type PageResult struct {
 	Issuer string `json:"issuer,omitempty"`
 	Key    string `json:"key,omitempty"`
 	Claims int    `json:"obligations,omitempty"`
+	// From a v2 body (W-INV-14): the commits it fixed forward, the promises it dropped (commit,
+	// requirement, obligation), and the records it cites (path and sha256). Shown as lists; the
+	// check is unchanged.
+	Covers  []string `json:"covers,omitempty"`
+	Dropped []string `json:"dropped,omitempty"`
+	Records []string `json:"records,omitempty"`
 }
 
 var trustKeyRE = regexp.MustCompile(`^[0-9a-f]{16}$`)
@@ -41,6 +47,17 @@ func PageCheck(data []byte, trustKey string) PageResult {
 	for _, v := range f.Body.Verdicts {
 		res.Claims += len(v.Obligations)
 	}
+	res.Covers = append(res.Covers, f.Body.Covers...)
+	for _, d := range f.Body.Dropped {
+		res.Dropped = append(res.Dropped, d.Commit+" "+d.Requirement+" "+d.Obligation)
+	}
+	refs := append([]RecordRef{}, f.Body.Records...)
+	if ff := f.Body.FixFwdRecord; ff != nil && !containsRef(refs, *ff) {
+		refs = append(refs, *ff)
+	}
+	for _, r := range refs {
+		res.Records = append(res.Records, r.Path+" sha256:"+r.SHA256)
+	}
 	err = Verify(context.Background(), f, "", trustKey)
 	if !errors.Is(err, ErrUnverified) {
 		res.State, res.Reason = "INVALID", err.Error()
@@ -48,4 +65,13 @@ func PageCheck(data []byte, trustKey string) PageResult {
 	}
 	res.State = "SIGNATURE ONLY"
 	return res
+}
+
+func containsRef(refs []RecordRef, r RecordRef) bool {
+	for _, x := range refs {
+		if x == r {
+			return true
+		}
+	}
+	return false
 }

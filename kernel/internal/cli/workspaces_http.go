@@ -75,7 +75,23 @@ func (s *uiServer) servePromises(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, status, err)
 		return
 	}
-	p := promisesPage{V: v, Head: v.Report.Head, Changes: v.Promises, Counts: map[string]int{}}
+	p := promisesPage{V: v, Head: v.Report.Head, Changes: append([]promiseChange{}, v.Promises...), Counts: map[string]int{}}
+	// The map shows the covering commit's state, and lists what it fixed forward (spec §3).
+	for _, c := range v.Report.Controls {
+		if c.ID != "C1" {
+			continue
+		}
+		for _, e := range c.Evidence {
+			if !strings.HasPrefix(e.Text, checkFixedForward+":") {
+				continue
+			}
+			for i := range p.Changes {
+				if containsString(changeCommits(p.Changes[i]), e.Commit) {
+					p.Changes[i].FixedForward = append(p.Changes[i].FixedForward, e.Commit)
+				}
+			}
+		}
+	}
 	for _, c := range v.Promises {
 		for _, pr := range c.Promises {
 			p.Counts[pr.State]++
@@ -115,6 +131,8 @@ type reviewPage struct {
 	Refusal string       `json:"refusal,omitempty"`
 	// Area says whether the commit's spec declares an area (change-area-spec.md §3).
 	Area string `json:"area,omitempty"`
+	// Covers says when the review is one of the whole change, and what it covers (CLI-INV-95).
+	Covers string `json:"covers,omitempty"`
 	// ui-reviewer-spec R1: who signs, the tests, the spec, the flagged change, the needs-work list,
 	// the result of a seal, and a job still running for this commit.
 	Signer        string      `json:"signer,omitempty"`
@@ -236,12 +254,21 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			s.renderError(w, r, http.StatusNotFound, fmt.Errorf("commit %s is not waiting for review in this period", printableUnit(short(sha, 12))))
 			return
 		}
-		d, area, err := withArea(r.Context(), s.root, d)
+		unit, coverDrafts, err := s.benchCoverage(r.Context(), v, &d)
+		if err != nil {
+			s.renderError(w, r, http.StatusUnprocessableEntity, err)
+			return
+		}
+		d, area, err := withUnitArea(r.Context(), s.root, d, unit)
 		if err != nil {
 			s.renderError(w, r, http.StatusInternalServerError, err)
 			return
 		}
+		if unit.covering() {
+			d.Touched = touchedBy(r.Context(), s.root, unit, area.Hunks)
+		}
 		p.Area = areaNote(area)
+		p.Covers = coverNote(unit, area)
 		if saved, has := localDraft(s.root, sha); has {
 			if merged, err := mergeDecisions(d, saved); err == nil {
 				d, p.Saved = merged, true
@@ -249,7 +276,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		p.TestsDeclared = testsDeclared(r.Context(), s.root, sha)
 		p.TestsInvalid = testsConfigProblem(r.Context(), s.root, sha)
-		if prov, err := commitProvenance(r.Context(), s.root, sha); err == nil {
+		if prov, err := unitProvenance(r.Context(), s.root, unit, false); err == nil {
 			d.Provenance = &prov
 		} else {
 			p.ProvError = printableUnit(err.Error())
@@ -257,9 +284,11 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		p.Commit, p.Draft = found, &d
 		if err := reviewerFor(v.Actor, *found, d); err != nil {
 			p.Refusal = err.Error()
+		} else if err := coverReviewerFor(v, unit, coverDrafts); err != nil {
+			p.Refusal = err.Error()
 		}
 		p.Spec = benchSpec(r.Context(), s.root, sha, area)
-		p.Lines, p.FlaggedPast = benchDiff(r.Context(), s.root, sha, benchFlags(d))
+		p.Lines, p.FlaggedPast = benchDiffUnit(r.Context(), s.root, unit, benchFlags(d))
 		if job, ok := s.jobs.snapshot(sha); ok {
 			p.Job = &job
 		}
@@ -357,6 +386,18 @@ func applyDecisions(d draftFile, reviewer string, decisions []reviewDecision) (d
 				return d, err
 			}
 			a.Decision, a.Reason = dec.Outcome, dec.Finding
+		case "dropped":
+			if dec.Index < 0 || dec.Index >= len(d.Dropped) {
+				return d, errors.New("a decision names no dropped promise of this change")
+			}
+			dp := &d.Dropped[dec.Index]
+			if dp.Requirement+" "+dp.Obligation != dec.Path+" "+dec.Lines {
+				return d, errors.New("the change's dropped promises changed; reload the page")
+			}
+			if err := checkReasonOrEmpty(dec.Finding); err != nil {
+				return d, err
+			}
+			dp.Decision, dp.Reason = dec.Outcome, dec.Finding
 		case "tests":
 			if d.Tests == nil || dec.Index < 0 || dec.Index >= len(d.Tests.Hunks) {
 				return d, errors.New("a decision names no tested part of this commit; run the tests first")
@@ -482,11 +523,21 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "the record holds no review draft for that commit"})
 		return
 	}
-	if truth, _, err = withArea(r.Context(), s.root, truth); err != nil {
+	unit, coverDrafts, err := s.benchCoverage(r.Context(), v, &truth)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		return
+	}
+	if truth, _, err = withUnitArea(r.Context(), s.root, truth, unit); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
 	if err := reviewerFor(v.Actor, *commit, truth); err != nil {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
+	// A review of the whole change must be independent of every commit it covers (CLI-INV-95).
+	if err := coverReviewerFor(v, unit, coverDrafts); err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
 	}
@@ -530,6 +581,9 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 			files = append(files, testsRecordPath(req.Commit)+" (signed)")
 		}
 		files = append(files, provRecordPath(req.Commit)+" (signed)")
+		if unit.covering() {
+			files = append(files, fixfwdRecordPath(req.Commit)+" (signed: the commits this review of the whole change covers)")
+		}
 		warnings := sealWarnings(edited)
 		switch err := checkDraftAgent(edited.Agent, edited); {
 		case edited.Agent == nil:
@@ -616,7 +670,7 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		}
 		sha := req.Commit
 		err := s.jobs.start(s.life, "tests", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
-			res, err := s.runTests(ctx, sha, say)
+			res, err := s.runTests(ctx, unit, say)
 			if err != nil {
 				return nil, err
 			}
@@ -678,11 +732,15 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		err = s.jobs.start(s.life, "seal", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
 			defer os.RemoveAll(snapshot)
 			say("tests: running them again before sealing (a seal never trusts an earlier run)")
-			res, err := s.runTests(ctx, sha, say)
+			res, err := s.runTests(ctx, unit, say)
 			if err != nil {
 				return nil, err
 			}
-			return s.sealAndCommit(ctx, sha, snapshot, &sealTestsRun{Commit: sha, Result: res})
+			ran := &sealTestsRun{Commit: sha, Result: res}
+			if unit.covering() {
+				ran.Unit = unit.key()
+			}
+			return s.sealAndCommit(ctx, sha, snapshot, ran)
 		})
 		if err != nil {
 			_ = os.RemoveAll(snapshot)
@@ -738,6 +796,11 @@ func (s *uiServer) sealAndCommit(ctx context.Context, sha, dir string, ran *seal
 // sealWarnings says, before sealing, what will make the review NEEDS_WORK whatever the promises say.
 func sealWarnings(d draftFile) []string {
 	var out []string
+	for _, dp := range d.Dropped {
+		if dp.Decision != "accept" || checkReason(dp.Reason) != nil {
+			out = append(out, "you have not accepted dropping "+printableUnit(dp.Requirement)+" "+printableUnit(dp.Obligation)+" (promised by "+short(dp.Commit, 12)+"): the review will be NEEDS_WORK")
+		}
+	}
 	for _, a := range d.OutOfArea {
 		if a.Decision == "reject" {
 			out = append(out, "you reject "+printableUnit(a.Path)+" "+a.Lines+" (outside the area): the review will be NEEDS_WORK")
@@ -809,4 +872,73 @@ func (s *uiServer) serveAgentNext(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, agentNext(v.Report, v.Promises, task))
+}
+
+// benchCoverage makes the bench's review of sha one of the whole change when its covered set, from
+// the period's base and the period's check states, is not empty (CLI-INV-95), exactly as `review
+// draft --base <period base>` would; it sets the draft's base, covers and dropped promises and
+// returns the unit with the covered commits' ledger drafts.
+func (s *uiServer) benchCoverage(ctx context.Context, v uiView, d *draftFile) (reviewUnit, map[string]draftFile, error) {
+	var lines []checkLine
+	for _, c := range v.Report.Controls {
+		if c.ID != "C1" {
+			continue
+		}
+		for _, e := range c.Evidence {
+			state, reason, _ := strings.Cut(e.Text, ": ")
+			lines = append(lines, checkLine{commit: e.Commit, state: state, reason: reason})
+		}
+	}
+	change := coveringChange(ctx, s.root, d.Commit)
+	covers := coveredSet(ctx, s.root, d.Commit, change, lines)
+	if len(covers) == 0 {
+		return oneCommitUnit(ctx, s.root, d.Commit), nil, nil
+	}
+	drafts, err := s.drafts(ctx, covers)
+	if err != nil {
+		return reviewUnit{}, nil, err
+	}
+	fresh := func(_ context.Context, sha string) (draftFile, error) {
+		if dd, ok := drafts[sha]; ok {
+			return dd, nil
+		}
+		return draftFile{}, errors.New("not bound")
+	}
+	u, _, dropped, err := reviewCoverage(ctx, s.root, d.Commit, v.Report.Base, lines, *d, fresh)
+	if err != nil {
+		return reviewUnit{}, nil, err
+	}
+	d.Base, d.Covers, d.Dropped = u.Base, u.Covers, dropped
+	return u, drafts, nil
+}
+
+// coverNote is the bench's one line about a review of the whole change.
+func coverNote(u reviewUnit, area areaResult) string {
+	if !u.covering() {
+		return ""
+	}
+	note := fmt.Sprintf("This is a review of the whole change from %s: earlier commits %s did not pass, so you judge everything the change did since the base, not only this commit. If you pass it, they count as fixed forward.", short(u.Base, 12), shortJoin(u.Covers))
+	for _, p := range area.Reconsidered {
+		note += " " + printableUnit(p) + " is inside the area, but an earlier review of this change rejected a part of it: decide its hunks again."
+	}
+	for _, w := range area.Warnings {
+		note += " Warning: " + printableUnit(w) + "."
+	}
+	return note
+}
+
+// coverReviewerFor checks that the local actor may review every commit a review of the whole change
+// covers, by C8's rule with each covered commit's owners (CLI-INV-95).
+func coverReviewerFor(v uiView, u reviewUnit, drafts map[string]draftFile) error {
+	for _, c := range u.Covers {
+		for _, cm := range v.Report.Commits {
+			if cm.Commit != c {
+				continue
+			}
+			if ok, why := eligible(v.Actor.Name, cm, draftOwners(drafts[c])); !ok {
+				return fmt.Errorf("you may not review this change as a whole: for %s, %s", short(c, 12), why)
+			}
+		}
+	}
+	return nil
 }

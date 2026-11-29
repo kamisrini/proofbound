@@ -84,11 +84,22 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 			uncovered = append(uncovered, l)
 		}
 	}
-	passed := 0
+	passed, fixed := 0, 0
 	for _, l := range lines {
-		if l.state == checkPass {
+		switch l.state {
+		case checkPass:
 			passed++
+		case checkFixedForward:
+			// A commit fixed forward counts as verified, and the headline says so (CLI-INV-26 amended).
+			passed++
+			fixed++
 		}
+	}
+	verified := func(n int) string {
+		if fixed == 0 {
+			return fmt.Sprintf("%d of %d claiming commits verified", passed, n)
+		}
+		return fmt.Sprintf("%d of %d claiming commits verified, %d fixed forward", passed, n, fixed)
 	}
 	var headline string
 	warranted := false
@@ -96,15 +107,15 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 	case len(uncovered) > 0 && len(lines) == 0:
 		headline = fmt.Sprintf("Proofbound: NOT WARRANTED (no commit claims a spec; %s)", uncoveredPhrase(len(uncovered)))
 	case len(uncovered) > 0:
-		headline = fmt.Sprintf("Proofbound: NOT WARRANTED (%d of %d claiming commits verified; %s)", passed, len(lines), uncoveredPhrase(len(uncovered)))
+		headline = fmt.Sprintf("Proofbound: NOT WARRANTED (%s; %s)", verified(len(lines)), uncoveredPhrase(len(uncovered)))
 	case len(lines) == 0:
 		headline = fmt.Sprintf("Proofbound: NO CLAIMS (no commit in %s..HEAD claims a spec)", base)
 		warranted = !requireClaims
 	case passed == len(lines):
-		headline = fmt.Sprintf("Proofbound: WARRANTED (%d of %d claiming commits verified)", passed, len(lines))
+		headline = fmt.Sprintf("Proofbound: WARRANTED (%s)", verified(len(lines)))
 		warranted = true
 	default:
-		headline = fmt.Sprintf("Proofbound: NOT WARRANTED (%d of %d claiming commits verified)", passed, len(lines))
+		headline = fmt.Sprintf("Proofbound: NOT WARRANTED (%s)", verified(len(lines)))
 	}
 	if waived > 0 {
 		// Every waived commit is named in the headline, whatever else it says (CLI-INV-58).
@@ -135,12 +146,19 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 // classifiedRange is every claiming commit in base..HEAD with its CLI-INV-26 state, oldest first: a
 // gate PASS stays PASS only when its reviews are signed and independent (CLI-INV-98).
 func classifiedRange(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, error) {
+	lines, _, err := classifiedRangeFF(ctx, root, ledger, base)
+	return lines, err
+}
+
+// classifiedRangeFF is classifiedRange with the FIXFWD records it judged (CLI-INV-97).
+func classifiedRangeFF(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, fixedForward, error) {
+	var ff fixedForward
 	if sha, err := resolveCommit(ctx, root, base); err == nil {
 		base = sha
 	}
 	shas, err := commitsInRange(ctx, root, base)
 	if err != nil {
-		return nil, err
+		return nil, ff, err
 	}
 	var lines []checkLine
 	for _, sha := range shas {
@@ -151,10 +169,10 @@ func classifiedRange(ctx context.Context, root string, ledger *store.Store, base
 	}
 	if len(lines) > 0 {
 		if err := classifyClaims(ctx, root, ledger, lines); err != nil {
-			return nil, err
+			return nil, ff, err
 		}
 		if err := applySignedReviews(ctx, root, ledger, base, lines); err != nil {
-			return nil, err
+			return nil, ff, err
 		}
 	}
 	// A claim that does not have the exact form never counts: the commit is UNBOUND, so a typo fails
@@ -165,7 +183,13 @@ func classifiedRange(ctx context.Context, root string, ledger *store.Store, base
 			lines[i].reason = fmt.Sprintf("malformed claim %s; write exactly `Intent: sdd:<name>` as the message's last line", lines[i].malformed)
 		}
 	}
-	return lines, nil
+	// A commit a valid review of the whole change covers is FIXED FORWARD (CLI-INV-97).
+	if len(lines) > 0 {
+		if ff, err = applyFixedForward(ctx, root, ledger, base, lines); err != nil {
+			return nil, ff, err
+		}
+	}
+	return lines, ff, nil
 }
 
 var claimLikeRE = regexp.MustCompile(`(?i)^\s*intent\s*:\s*sdd\s*:`)

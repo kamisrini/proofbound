@@ -116,6 +116,8 @@ type auditReport struct {
 	// track is what C10, C11 and C12 accepted from each commit's records, for the review outcomes by
 	// agent (CLI-INV-73): never in the transcript, so attestations are unchanged.
 	track map[string]*commitTrack
+	// units are the covering units C10..C12 recompute over (fix-forward-spec §11 N4).
+	units map[string]reviewUnit
 }
 
 // commitTrack is one claimed commit's counts from records its control trusted (verified, judging this
@@ -165,10 +167,11 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if err != nil {
 		return rep, err
 	}
-	claims, err := classifiedRange(ctx, root, ledger, rep.Base)
+	claims, ff, err := classifiedRangeFF(ctx, root, ledger, rep.Base)
 	if err != nil {
 		return rep, err
 	}
+	rep.units = auditUnits(ctx, root, rep.Head)
 	listed, err := uncoveredCommits(ctx, root, rep.Base, claims)
 	if err != nil {
 		return rep, err
@@ -223,12 +226,15 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	// C1: readiness gates.
 	c1 := auditControl{ID: "C1", Question: controlQuestions["C1"], Command: "proofbound check " + rangeArg,
 		Basis: "The readiness gate passes only when every promise the commit claims has a sealed review in the record."}
-	passed := 0
+	passed, fixed := 0, 0
 	for _, l := range claims {
 		if l.state == checkPass {
 			passed++
 			c1.Evidence = append(c1.Evidence, auditEvidence{Commit: l.commit, Text: "PASS: " + printableUnit(l.claims)})
 			continue
+		}
+		if l.state == checkFixedForward {
+			fixed++ // its exception is listed and closed below, through check's own records (spec §3)
 		}
 		text := l.state + ": " + printableUnit(l.reason)
 		c1.Evidence = append(c1.Evidence, auditEvidence{Commit: l.commit, Text: text})
@@ -239,6 +245,8 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 		c1.State, c1.Count = auditNone, "no commit in the range claims a spec"
 	case passed == len(claims):
 		c1.State, c1.Count = auditHeld, fmt.Sprintf("%d of %d", passed, len(claims))
+	case fixed > 0:
+		c1.State, c1.Count = auditExcepted, fmt.Sprintf("%d of %d passed; %d fixed forward", passed, len(claims), fixed)
 	default:
 		c1.State, c1.Count = auditExcepted, fmt.Sprintf("%d of %d passed", passed, len(claims))
 	}
@@ -462,6 +470,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 		}
 	}
 	rep.Headline = auditHeadline(rep)
+	closeFixedForward(&rep, claims, ff)
 	return rep, nil
 }
 

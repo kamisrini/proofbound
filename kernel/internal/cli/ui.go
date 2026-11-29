@@ -43,7 +43,7 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 		return map[string]string{auditHeld: "Passed", auditExcepted: "Exception", auditListed: "Disclosed", auditNone: "Not assessed"}[state]
 	},
 	"outcomeLabel": func(o string) string {
-		return map[string]string{"accepted": "Risk accepted", "fixed": "Fixed", "reverted": "Reverted"}[o]
+		return map[string]string{"accepted": "Risk accepted", "fixed": "Fixed", "reverted": "Reverted", outcomeFixedForward: "Fixed forward"}[o]
 	},
 	"kindLabel": func(k string) string {
 		return map[string]string{"gate": "Unreviewed change", "uncovered": "Code without a spec", "warranty": "Warranty does not verify", "trust": "Change to signing or the check", "order": "Spec written with or after its code", "self-review": "Reviewed by its own author or owner", "signature": "Signature does not verify", "area": "Change outside its declared area", "tests": "Change its tests do not catch", "provenance": "Provenance record does not verify"}[k]
@@ -185,7 +185,7 @@ type uiServer struct {
 	// when given; tests replace it.
 	seal func(ctx context.Context, dir string, ran *sealTestsRun, output io.Writer) error
 	// runTests runs a commit's declared tests, reporting each run; tests replace it.
-	runTests func(ctx context.Context, sha string, say func(string)) (testsResult, error)
+	runTests func(ctx context.Context, u reviewUnit, say func(string)) (testsResult, error)
 	// jobs is the bench's one background job; life is the server's own context, cancelled when it
 	// stops, so a job outlives its request but not the server (ui-reviewer-spec §1.1, F6).
 	// issueCompute builds the release bundle in memory for Issue (R2.2); tests replace it.
@@ -431,14 +431,18 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 			return err
 		}
 		fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, ledger, sha) }
-		return errors.Join(reviewSealWith(ctx, root, dir, ran, fresh, output), closeStore(ledger))
+		cover := func(ctx context.Context, base string) ([]checkLine, error) {
+			return classifiedRange(ctx, root, ledger, base)
+		}
+		return errors.Join(reviewSealCover(ctx, root, dir, ran, fresh, cover, output), closeStore(ledger))
 	}
-	s.runTests = func(ctx context.Context, sha string, say func(string)) (testsResult, error) {
+	s.runTests = func(ctx context.Context, u reviewUnit, say func(string)) (testsResult, error) {
+		sha := u.Commit
 		parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
 		if cfg, found, err := readTestsConfig(ctx, root, parent); found && err == nil {
 			say(fmt.Sprintf("tests: running `%s` with each hunk of code undone (this runs the commit's own code)", printableUnit(cfg.Run)))
 		}
-		return commitTestsProgress(ctx, root, sha, say)
+		return unitTestsProgress(ctx, root, u, say)
 	}
 	s.issueCompute = issueComputeDefault(root, databaseURL)
 	s.jobs = &benchJobs{}

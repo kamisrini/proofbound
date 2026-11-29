@@ -401,7 +401,9 @@ arguments and the rows on stdin, and printed the header row first.
 **Why it matters.** Every promise in the spec is met, and the pull request is still **BLOCKED**,
 naming the review that said NEEDS_WORK. A change is warranted only when the whole change is accepted,
 not only the parts the spec asked for. (The first live run of this page found that a review like this
-one was still let through; that was fixed in v0.3.2 on 2026-11-24.)
+one was still let through; that was fixed in v0.3.2 on 2026-11-24.) The way back is a fix commit:
+its review covers the whole change since the base and, when it passes, counts this commit FIXED
+FORWARD, while this review stays in the record (Step 18 of [the pasted demo](DEMO-AGENT.md)).
 
 ## Step 10 — The release bundle: no warranty
 

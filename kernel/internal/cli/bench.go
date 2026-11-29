@@ -308,8 +308,19 @@ func benchFlags(d draftFile) lineFlags {
 // benchDiff is the change a reviewer reads, line by line with flags; flagged added lines past the
 // 1,500-line cut are listed instead (§1.3, F11).
 func benchDiff(ctx context.Context, root, sha string, flags lineFlags) ([]diffLine, []string) {
+	return benchDiffUnit(ctx, root, oneCommitUnit(ctx, root, sha), flags)
+}
+
+// benchDiffUnit is benchDiff over a review unit: a review of the whole change shows the diff from
+// its base over the change's paths, the unit it judges (fix-forward-spec §1).
+func benchDiffUnit(ctx context.Context, root string, u reviewUnit, flags lineFlags) ([]diffLine, []string) {
+	sha := u.Commit
 	// The reviewer's own git settings must not change what is parsed (code review F3).
 	out := gitOutput(ctx, root, "-c", "core.quotePath=false", "show", "--stat", "--patch", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--format=commit %H%nAuthor: %an%nDate:   %ad%n%n    %s%n", "--end-of-options", sha)
+	if u.covering() {
+		head := fmt.Sprintf("review of the whole change: %s..%s over %d path(s), covering %s\n\n", u.Base[:12], sha[:12], len(u.Paths), shortJoin(u.Covers))
+		out = head + gitOutput(ctx, root, append([]string{"-c", "core.quotePath=false"}, u.diff("diff", "--stat", "--patch", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/")...)...)
+	}
 	lines := strings.Split(out, "\n")
 	var view []diffLine
 	var hidden []string

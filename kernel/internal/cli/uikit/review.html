@@ -98,6 +98,15 @@
       </fieldset>
       {{end}}
     {{end}}
+    {{if .Covers}}<p class="muted area-note">{{.Covers}}</p>{{end}}
+    {{range $di, $d := .Draft.Dropped}}
+    <fieldset class="promise dropped" data-part="dropped" data-group="0" data-index="{{$di}}" data-obligation="" data-path="{{$d.Requirement}}" data-lines="{{$d.Obligation}}">
+      <legend><strong>Promise dropped</strong> <code>{{$d.Requirement}}</code> {{$d.Obligation}}, promised by <code>{{short $d.Commit}}</code></legend>
+      <p class="hint">An earlier commit of this change promised this, and the spec this commit claims no longer does. Accept only if it was dropped on purpose, and say why; otherwise the review needs work.</p>
+      <label class="choice"><input type="radio" name="d-{{$di}}" value="accept"{{if eq $d.Decision "accept"}} checked{{end}}> Dropped on purpose</label>
+      <label class="field">Reason (required) <input name="f-d-{{$di}}" value="{{$d.Reason}}" maxlength="500" autocomplete="off"></label>
+    </fieldset>
+    {{end}}
     {{if .Area}}<p class="muted area-note">{{.Area}}</p>{{end}}
     {{range $ai, $a := .Draft.OutOfArea}}
     <fieldset class="promise area" data-part="area" data-group="0" data-index="{{$ai}}" data-obligation="" data-path="{{$a.Path}}" data-lines="{{$a.Lines}}">

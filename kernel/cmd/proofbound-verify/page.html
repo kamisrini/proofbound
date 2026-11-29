@@ -70,6 +70,13 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: any
     p.textContent = label + ": "; var c = document.createElement("code"); c.textContent = String(value); p.appendChild(c);
     parent.appendChild(p);
   }
+  function list(parent, label, values) {
+    if (!values || !values.length) { return; }
+    var p = document.createElement("div"); p.className = "muted"; p.textContent = label + ":";
+    var ul = document.createElement("ul");
+    values.forEach(function (v) { var li = document.createElement("li"); var c = document.createElement("code"); c.textContent = String(v); li.appendChild(c); ul.appendChild(li); });
+    p.appendChild(ul); parent.appendChild(p);
+  }
   go.addEventListener("click", function () {
     var key = document.getElementById("key").value, files = document.getElementById("files").files;
     out.hidden = false; out.textContent = "";
@@ -88,6 +95,9 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: any
         line(row, "Commit", r.commit);
         line(row, "Promises reviewed and met", r.obligations);
         line(row, "Signed by key", r.key);
+        list(row, "Earlier commits this review of the whole change fixed forward", r.covers);
+        list(row, "Promises dropped since an earlier commit", r.dropped);
+        list(row, "Signed review records cited", r.records);
         out.appendChild(row);
       });
     });

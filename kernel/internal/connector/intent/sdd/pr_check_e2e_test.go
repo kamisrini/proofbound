@@ -10,7 +10,7 @@ import (
 )
 
 // MVP step 2 end to end (CLI-INV-26, CLI-INV-33, CHK-1..3): `proofbound check <base>` gives every
-// claiming commit in base..HEAD one state — NO REVIEW, PASS, BLOCKED, UNBOUND — and lists every
+// claiming commit in base..HEAD one state — NO REVIEW, PASS, BLOCKED, UNBOUND, FIXED FORWARD — and lists every
 // commit that claims no spec but changes code as UNCOVERED; the headline and exit code follow from
 // them; it appends no ledger event and writes no file.
 func TestPRCheckEndToEnd(t *testing.T) {
@@ -55,7 +55,9 @@ func TestPRCheckEndToEnd(t *testing.T) {
 
 	m.mustRun("review", "draft", z)
 	m.review(z, "INCONCLUSIVE")
-	m.mustRun("review", "draft", x)
+	// x is reviewed alone, as before z could be fixed forward: its base is z, so z is not in its
+	// range and the review is a one-commit review (CLI-INV-95), which keeps today's expectations.
+	m.mustRun("review", "draft", x, "--base", z)
 	m.review(x, "SATISFIED")
 	m.commit("reviews")
 	m.mustRun("sync", "all")
@@ -84,12 +86,25 @@ func TestPRCheckEndToEnd(t *testing.T) {
 	m.commit("notes")
 	mustContain(t, check(0, "HEAD~1"), "Proofbound: NO CLAIMS")
 
+	// A fix w reviewed as the whole change from the base covers z (BLOCKED), and z is FIXED
+	// FORWARD: the pull request is WARRANTED once x's change is fixed (CLI-INV-95..97).
+	m.write("src/z", "z, fixed\n")
+	w := m.commit("fix the first attempt", "Intent: sdd:001-export")
+	m.mustRun("sync", "all")
+	mustContain(t, m.mustRun("review", "draft", w, "--base", base), "it covers "+z[:12]+",")
+	m.review(w, "SATISFIED")
+	m.commit("review w")
+	m.mustRun("sync", "all")
+	mustContain(t, check(0, base), "Proofbound: WARRANTED (3 of 3 claiming commits verified, 1 fixed forward)",
+		line(z, "FIXED FORWARD")+"fixed forward by "+w[:12]+" (review of the whole change)", line(x, "PASS"), line(w, "PASS"))
+	mustContain(t, check(0, base, "--markdown"), "### Proofbound: WARRANTED (3 of 3 claiming commits verified, 1 fixed forward)", "| `"+z[:12]+"` | `sdd:001-export` | **FIXED FORWARD** |")
+
 	// The mixed pull request: a reviewed claim plus an unclaimed commit that changes code is NOT
 	// WARRANTED, and the unclaimed commit is named with the path it changed (CLI-INV-33).
 	m.write("src/plain", "p\n")
 	plain := m.commit("unrelated")
 	out = check(1, z)
-	mustContain(t, out, "Proofbound: NOT WARRANTED (1 of 1 claiming commits verified; 1 commit changes code without claiming a spec)",
+	mustContain(t, out, "Proofbound: NOT WARRANTED (2 of 2 claiming commits verified; 1 commit changes code without claiming a spec)",
 		line(x, "PASS"), "  "+plain[:12]+" - UNCOVERED  claims no spec but changes src/plain")
 	mustContain(t, check(1, z, "--markdown"), "| `"+plain[:12]+"` | `-` | **UNCOVERED** |")
 	mustContain(t, check(1, "HEAD~1"), "Proofbound: NOT WARRANTED (no commit claims a spec; 1 commit changes code without claiming a spec)")

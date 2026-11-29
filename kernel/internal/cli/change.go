@@ -80,7 +80,8 @@ func releaseBlockers(rep auditReport) []string {
 		}
 		for _, e := range c.Evidence {
 			claims++
-			if !strings.HasPrefix(e.Text, checkPass+":") {
+			// A commit fixed forward counts as verified, as in `check` (CLI-INV-77, 78 amended).
+			if !strings.HasPrefix(e.Text, checkPass+":") && !strings.HasPrefix(e.Text, checkFixedForward+":") {
 				out = append(out, short(e.Commit, 12)+" "+printableUnit(e.Text))
 			}
 		}
@@ -152,11 +153,23 @@ func (s *uiServer) buildChanges(ctx context.Context, v uiView) []changeView {
 // changes, and a period whose check is WARRANTED); otherwise none. The note says where it stands.
 func (s *uiServer) changeAction(v uiView, cv *changeView, blockers []string) {
 	last := cv.Commits[len(cv.Commits)-1]
+	var fixed []string
+	for _, c := range cv.Commits {
+		if c.State == checkFixedForward {
+			fixed = append(fixed, short(c.Commit.Commit, 12))
+		}
+	}
+	defer func() {
+		// The change shows the covering commit's state and lists what it fixed forward (spec §3).
+		if len(fixed) > 0 {
+			cv.Note += " Fixed forward: " + strings.Join(fixed, ", ") + "."
+		}
+	}()
 	switch last.State {
 	case checkNoReview:
 		cv.Note = "Waiting for a reviewer who did not write it."
 	case checkBlocked:
-		cv.Note = "Blocked: " + strings.TrimSpace(strings.TrimPrefix(last.Gate, checkBlocked+":")) + ". The author fixes it in a new commit."
+		cv.Note = "Blocked: " + strings.TrimSpace(strings.TrimPrefix(last.Gate, checkBlocked+":")) + ". The author fixes it in a new commit, whose review covers the whole change and fixes this one forward."
 	case checkPass:
 		cv.Note = "Warranted by the check; no warranty issued yet."
 		if last.Issued != "" {
@@ -304,9 +317,11 @@ func (s *uiServer) serveIssue(w http.ResponseWriter, r *http.Request) {
 	}
 	// The browser issues only a whole release: any commit not VALID, and nothing is written (§2.2).
 	var not []string
-	for _, e := range index.Entries {
-		if e.State != bundleValid {
-			not = append(not, fmt.Sprintf("%s %s %s %s", e.Commit[:12], printableUnit(e.Claims), e.State, printableUnit(e.Reason)))
+	if bundleVerified(index) != len(index.Entries) {
+		for _, e := range index.Entries {
+			if e.State != bundleValid {
+				not = append(not, fmt.Sprintf("%s %s %s %s", e.Commit[:12], printableUnit(e.Claims), e.State, printableUnit(e.Reason)))
+			}
 		}
 	}
 	if len(index.Entries) == 0 {

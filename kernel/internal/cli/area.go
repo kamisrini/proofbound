@@ -52,6 +52,12 @@ type areaResult struct {
 	Files    []string   // the scope.paths files read (first parent)
 	Invalid  string     // why a scope.paths is invalid; then nothing else is computed
 	Hunks    []areaHunk // outside the area, in path order
+	// Warnings (a review of the whole change only) say when scope.paths changed between the base
+	// and the commit's first parent (fix-forward-spec §1, review F5).
+	Warnings []string
+	// Reconsidered are the in-area files listed only because a covered commit's review rejected a
+	// hunk in them (fix-forward-spec §11 N3).
+	Reconsidered []string
 }
 
 func (h areaHunk) key() string { return h.Path + "\x00" + h.Lines }
@@ -203,44 +209,83 @@ func commitClaims(ctx context.Context, root, sha string) []string {
 // commitArea computes a claiming commit's area from its first parent and lists what it changed
 // outside it (spec §1, §2). It reads only git.
 func commitArea(ctx context.Context, root, sha string) (areaResult, error) {
-	res := areaResult{Names: commitClaims(ctx, root, sha), Hunks: []areaHunk{}}
-	if len(res.Names) == 0 {
-		return res, nil
-	}
-	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
-	var patterns []string
-	for _, name := range res.Names {
+	return unitArea(ctx, root, oneCommitUnit(ctx, root, sha))
+}
+
+// areaPatternsAt reads the claimed changes' scope.paths at rev: the patterns, the files read, the
+// changes without one, and why one is invalid.
+func areaPatternsAt(ctx context.Context, root, rev string, names []string) (patterns, files, missing []string, invalid string) {
+	for _, name := range names {
 		found := false
-		if len(parent) == 40 {
-			for _, dir := range specDirsAt(ctx, root, parent, name) {
+		if len(rev) == 40 {
+			for _, dir := range specDirsAt(ctx, root, rev, name) {
 				file := dir + "/" + areaFileName
-				raw, err := gitBytes(ctx, root, "show", parent+":"+file)
+				raw, err := gitBytes(ctx, root, "show", rev+":"+file)
 				if err != nil {
 					continue
 				}
 				found = true
-				res.Files = append(res.Files, file)
+				files = append(files, file)
 				ps, err := parseArea(raw)
 				if err != nil {
-					res.Invalid = fmt.Sprintf("%s is invalid: %v", file, err)
-					return res, nil
+					return nil, files, missing, fmt.Sprintf("%s is invalid: %v", file, err)
 				}
 				patterns = append(patterns, ps...)
 			}
 		}
 		if !found {
-			res.Missing = append(res.Missing, name)
+			missing = append(missing, name)
 		}
+	}
+	return patterns, files, missing, ""
+}
+
+// unitArea is the area of a review unit (spec §1, §2). For a one-commit review it is today's: the
+// patterns from the commit's first parent, the hunks of its own change. For a review of the whole
+// change (§11 N3) a hunk of the unit is out of area when the area at the base, at any covered commit's
+// first parent or at the commit's first parent excludes it, and any hunk in a file holding a hunk a
+// covered commit's AREA or TESTS record rejected always needs a decision; no hunk is collapsed into
+// "and N more", and over areaMaxTotal the review is refused (§11 N7).
+func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error) {
+	sha := u.Commit
+	res := areaResult{Names: commitClaims(ctx, root, sha), Hunks: []areaHunk{}}
+	if len(res.Names) == 0 {
+		return res, nil
+	}
+	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
+	patterns, files, missing, invalid := areaPatternsAt(ctx, root, parent, res.Names)
+	res.Files, res.Missing = files, missing
+	if invalid != "" {
+		res.Invalid = invalid
+		return res, nil
 	}
 	if len(res.Missing) > 0 {
 		return res, nil
 	}
 	res.Declared = true
-	from := parent
-	if len(from) != 40 {
-		from = emptyTree
+	var others [][]string
+	forced := map[string]bool{}
+	if u.covering() {
+		revs := []string{u.Base}
+		for _, c := range u.Covers {
+			if p := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", c+"^1")); len(p) == 40 {
+				revs = append(revs, p)
+			}
+		}
+		for _, rev := range revs {
+			ps, _, gone, bad := areaPatternsAt(ctx, root, rev, res.Names)
+			if bad != "" {
+				res.Invalid = bad
+				return res, nil
+			}
+			if len(gone) == 0 {
+				others = append(others, ps)
+			}
+		}
+		forced = rejectedPaths(ctx, root, u.Covers)
+		res.Warnings = areaWarnings(ctx, root, u.Base, parent, res.Names)
 	}
-	raw, err := gitBytes(ctx, root, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z", from, sha, "--")
+	raw, err := gitBytes(ctx, root, u.diff("diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z")...)
 	if err != nil {
 		return res, fmt.Errorf("area: cannot list the paths of %s", sha)
 	}
@@ -250,21 +295,89 @@ func commitArea(ctx context.Context, root, sha string) (areaResult, error) {
 		if status == "" {
 			break
 		}
-		if housekeepingPath(p) || inArea(patterns, p) {
+		if housekeepingPath(p) {
 			continue
 		}
-		hunks, err := pathHunks(ctx, root, from, sha, p, status)
+		out := !inArea(patterns, p)
+		for _, ps := range others {
+			out = out || !inArea(ps, p)
+		}
+		if !out && !forced[p] {
+			continue
+		}
+		if !out {
+			res.Reconsidered = append(res.Reconsidered, p)
+		}
+		hunks, err := pathHunks(ctx, root, u.From, sha, p, status, !u.covering())
 		if err != nil {
 			return res, err
 		}
 		res.Hunks = append(res.Hunks, hunks...)
 	}
 	if len(res.Hunks) > areaMaxTotal {
+		if u.covering() {
+			return res, fmt.Errorf("area: the review of the whole change lists %d line ranges outside the area, over the cap of %d; a review of the whole change never collapses them, so split the change or narrow --base", len(res.Hunks), areaMaxTotal)
+		}
 		// One last entry stands for the rest and is decided like any other (review F4).
 		more := len(res.Hunks) - (areaMaxTotal - 1)
 		res.Hunks = append(res.Hunks[:areaMaxTotal-1], areaHunk{Path: "", Lines: fmt.Sprintf("and %d more hunks in other files", more)})
 	}
 	return res, nil
+}
+
+// rejectedPaths are the files holding a hunk a covered commit's AREA or TESTS record at HEAD
+// rejected (§11 N3): any hunk of the unit in one of them needs a decision, whatever the area says.
+// The records are read unverified: that can only add hunks to decide, never remove one.
+func rejectedPaths(ctx context.Context, root string, covers []string) map[string]bool {
+	out := map[string]bool{}
+	for _, c := range covers {
+		for _, rel := range []string{areaRecordPath(c), testsRecordPath(c)} {
+			raw, err := gitBytes(ctx, root, "show", "HEAD:"+rel)
+			if err != nil {
+				continue
+			}
+			var fields map[string]string
+			if json.Unmarshal(raw, &fields) != nil {
+				continue
+			}
+			var hunks []struct {
+				Path     string `json:"path"`
+				Decision string `json:"decision"`
+			}
+			if json.Unmarshal([]byte(fields["hunks"]), &hunks) != nil {
+				continue
+			}
+			for _, h := range hunks {
+				if h.Decision == "reject" && h.Path != "" {
+					out[h.Path] = true
+				}
+			}
+		}
+	}
+	return out
+}
+
+// areaWarnings says when a claimed change's scope.paths differs between the base and the commit's
+// first parent (spec §1, review F5): both versions and their diff are shown, nothing is prevented.
+func areaWarnings(ctx context.Context, root, base, parent string, names []string) []string {
+	if len(parent) != 40 {
+		return nil
+	}
+	var out []string
+	for _, f := range areaCandidates(ctx, root, parent, names) {
+		diff := strings.TrimSpace(gitOutput(ctx, root, "--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "-U0", base, parent, "--", f))
+		if diff == "" {
+			continue
+		}
+		var changed []string
+		for _, l := range strings.Split(diff, "\n") {
+			if (strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")) && !strings.HasPrefix(l, "+++") && !strings.HasPrefix(l, "---") {
+				changed = append(changed, l)
+			}
+		}
+		out = append(out, fmt.Sprintf("%s changed between the base %s and %s: %s", f, short(base, 12), short(parent, 12), strings.Join(changed, " | ")))
+	}
+	return out
 }
 
 // emptyTree is git's empty tree, the "parent" of a root commit.
@@ -279,8 +392,9 @@ func inArea(patterns []string, p string) bool {
 	return false
 }
 
-// pathHunks lists one path's changed line ranges (spec §2), at most areaMaxPerFile of them.
-func pathHunks(ctx context.Context, root, from, sha, p, status string) ([]areaHunk, error) {
+// pathHunks lists one path's changed line ranges (spec §2), at most areaMaxPerFile of them when
+// capped (a review of the whole change lists them all, §11 N7).
+func pathHunks(ctx context.Context, root, from, sha, p, status string, capped bool) ([]areaHunk, error) {
 	if status == "D" {
 		return []areaHunk{{Path: p, Lines: "file deleted"}}, nil
 	}
@@ -302,7 +416,7 @@ func pathHunks(ctx context.Context, root, from, sha, p, status string) ([]areaHu
 		if !ok {
 			return nil, fmt.Errorf("area: unreadable hunk header in %s: %q", p, s)
 		}
-		if len(out) == areaMaxPerFile {
+		if capped && len(out) == areaMaxPerFile {
 			more++
 			continue
 		}
@@ -466,11 +580,25 @@ func areaRecordPath(sha string) string { return areaRecordPrefix + sha[:12] + ".
 // declared key, unsigned otherwise (then the audit does not count it). `hunks` is the canonical JSON
 // of the decisions, so every field stays a string and verifyRecord applies unchanged.
 func areaRecordBytes(sha, by string, decisions []areaDecision, key ed25519.PrivateKey, at string) ([]byte, error) {
+	return unitAreaRecordBytes(reviewUnit{Commit: sha}, by, decisions, key, at)
+}
+
+// unitAreaRecordBytes is areaRecordBytes for a review unit: a review of the whole change writes
+// proofbound.area-review.v2, which adds `from` and `covers` (fix-forward-spec §11 N6).
+func unitAreaRecordBytes(u reviewUnit, by string, decisions []areaDecision, key ed25519.PrivateKey, at string) ([]byte, error) {
+	sha := u.Commit
 	hunks, err := canonicalJSON(decisions)
 	if err != nil {
 		return nil, err
 	}
 	fields := map[string]any{"schema": areaSchema, "commit": sha, "by": by, "at": at, "hunks": string(hunks), "key": ""}
+	if u.covering() {
+		from, covers, err := unitFields(u)
+		if err != nil {
+			return nil, err
+		}
+		fields["schema"], fields["from"], fields["covers"] = areaSchemaV2, from, covers
+	}
 	if key == nil {
 		out, err := canonicalJSON(fields)
 		return append(out, '\n'), err
@@ -482,24 +610,34 @@ func areaRecordBytes(sha, by string, decisions []areaDecision, key ed25519.Priva
 // readAreaRecord verifies HEAD's AREA- record for sha against HEAD's declared keys and returns its
 // signer's key name and decisions.
 func readAreaRecord(ctx context.Context, root, sha string) (string, []areaDecision, error) {
+	fields, decisions, err := readAreaRecordFields(ctx, root, sha)
+	return fields["by"], decisions, err
+}
+
+// readAreaRecordFields is readAreaRecord with every field of the record (v1 or v2).
+func readAreaRecordFields(ctx context.Context, root, sha string) (map[string]string, []areaDecision, error) {
 	raw, err := gitBytes(ctx, root, "show", "HEAD:"+areaRecordPath(sha))
 	if err != nil {
-		return "", nil, errNoAreaRecord
+		return map[string]string{}, nil, errNoAreaRecord
 	}
-	fields, err := verifyRecord(raw, areaSchema, declaredKeys(ctx, root, "HEAD"))
+	schema := areaSchema
+	if recordSchema(raw) == areaSchemaV2 {
+		schema = areaSchemaV2
+	}
+	fields, err := verifyRecord(raw, schema, declaredKeys(ctx, root, "HEAD"))
 	if err != nil {
-		return "", nil, fmt.Errorf("%s does not verify: %v", areaRecordPath(sha), err)
+		return map[string]string{}, nil, fmt.Errorf("%s does not verify: %v", areaRecordPath(sha), err)
 	}
 	if fields["commit"] != sha {
-		return "", nil, fmt.Errorf("%s judges another commit", areaRecordPath(sha))
+		return map[string]string{}, nil, fmt.Errorf("%s judges another commit", areaRecordPath(sha))
 	}
 	var decisions []areaDecision
 	dec := json.NewDecoder(strings.NewReader(fields["hunks"]))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&decisions); err != nil {
-		return "", nil, fmt.Errorf("%s: unreadable hunks", areaRecordPath(sha))
+		return map[string]string{}, nil, fmt.Errorf("%s: unreadable hunks", areaRecordPath(sha))
 	}
-	return fields["by"], decisions, nil
+	return fields, decisions, nil
 }
 
 var errNoAreaRecord = errors.New("no area record")
@@ -521,7 +659,9 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 		if cm.Class != classClaimed {
 			continue
 		}
-		res, err := commitArea(ctx, root, cm.Commit)
+		// A review of the whole change is recomputed over its unit (fix-forward-spec §11 N4).
+		unit := rep.unitFor(ctx, root, cm.Commit)
+		res, err := unitArea(ctx, root, unit)
 		if err != nil {
 			return c, err
 		}
@@ -558,7 +698,8 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			continue
 		}
 		problem := ""
-		by, decisions, err := readAreaRecord(ctx, root, cm.Commit)
+		fields, decisions, err := readAreaRecordFields(ctx, root, cm.Commit)
+		by := fields["by"]
 		accepted := map[string]areaDecision{}
 		rejected := map[string]bool{}
 		switch {
@@ -569,6 +710,9 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 		default:
 			if ok, note := independence(cm, []string{by}, owners[cm.Commit]); !ok {
 				problem = "the decision is not independent: " + note
+			}
+			if why := unitRecordProblem(unit, fields, "area"); why != "" {
+				problem = why
 			}
 			for _, d := range decisions {
 				if d.Decision == "accept" && checkReason(d.Reason) == nil {

@@ -216,6 +216,14 @@ type draftFile struct {
 	// Agent is the agent reviewer's checked answer (agent-reviewer-spec.md); advice only: it never
 	// decides a question, and the seal records it with the person's differences (AGENT- record).
 	Agent *agentReview `json:"agent,omitempty"`
+	// A review of the whole change (fix-forward-spec §1, CLI-INV-95): the base it judges from, the
+	// earlier commits of the change it covers (sorted), the promises dropped since them, each to be
+	// accepted with a reason (or the review is NEEDS_WORK), and, for display only, the commits that
+	// last touched each hunk outside the area. Absent for a one-commit review, byte for byte.
+	Base    string              `json:"base,omitempty"`
+	Covers  []string            `json:"covers,omitempty"`
+	Dropped []droppedPromise    `json:"dropped,omitempty"`
+	Touched map[string][]string `json:"touched,omitempty"`
 }
 
 type draftReview struct {
@@ -260,6 +268,13 @@ func resolveCommit(ctx context.Context, root, arg string) (string, error) {
 // reviewDraft writes .proofbound/drafts/<sha>/draft.json for every sdd change the commit's latest
 // ledgered git event binds, with every obligation statement, and prints them.
 func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg string, output io.Writer) error {
+	return reviewDraftBase(ctx, root, ledger, arg, "", output)
+}
+
+// reviewDraftBase is reviewDraft with `--base <ref>` (CLI-INV-95): when the commit's covered set is
+// not empty the draft is a review of the whole change from that base (by default the merge base
+// with the upstream, then with origin/HEAD); otherwise it is today's one-commit review.
+func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg, baseFlag string, output io.Writer) error {
 	sha, err := resolveCommit(ctx, root, arg)
 	if err != nil {
 		return err
@@ -268,18 +283,30 @@ func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg stri
 	if err != nil {
 		return err
 	}
-	draft, area, err := withArea(ctx, root, draft)
+	fresh := func(ctx context.Context, c string) (draftFile, error) { return ledgerDraft(ctx, ledger, c) }
+	cover := func(ctx context.Context, base string) ([]checkLine, error) {
+		return classifiedRange(ctx, root, ledger, base)
+	}
+	unit, change, dropped, err := draftCoverage(ctx, root, ledger, sha, baseFlag, draft, cover, fresh)
 	if err != nil {
 		return err
 	}
-	tests, err := draftTests(ctx, root, sha, output)
+	draft, area, err := withUnitArea(ctx, root, draft, unit)
+	if err != nil {
+		return err
+	}
+	if unit.covering() {
+		draft.Base, draft.Covers, draft.Dropped = unit.Base, unit.Covers, dropped
+		draft.Touched = touchedBy(ctx, root, unit, area.Hunks)
+	}
+	tests, err := draftTestsUnit(ctx, root, unit, output)
 	if err != nil {
 		return err
 	}
 	if tests.Declared {
 		draft.Tests = &tests
 	}
-	prov, err := commitProvenance(ctx, root, sha)
+	prov, err := unitProvenance(ctx, root, unit, false)
 	if err != nil {
 		return err
 	}
@@ -299,6 +326,11 @@ func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg stri
 	if err := os.WriteFile(path, append(body, '\n'), 0o644); err != nil {
 		return err
 	}
+	if unit.covering() {
+		if err := writeCoverLines(output, unit, change, dropped, area); err != nil {
+			return err
+		}
+	}
 	for _, v := range draft.Verdicts {
 		for _, o := range v.Obligations {
 			if _, err := fmt.Fprintf(output, "obligation %s %s: %s\n", v.ChangeIntent.RecordID, o.ObligationID, printableUnit(o.Statement)); err != nil {
@@ -306,7 +338,7 @@ func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg stri
 			}
 		}
 	}
-	if err := writeAreaLines(output, area); err != nil {
+	if err := writeAreaLinesMarked(output, area, draft.Touched); err != nil {
 		return err
 	}
 	if err := writeTestsLines(output, tests); err != nil {
@@ -410,11 +442,17 @@ func reviewSeal(ctx context.Context, root, dir string, fresh func(context.Contex
 }
 
 // sealTestsRun is a test run made by the caller before the record was opened (ui-reviewer-spec §1.1,
-// review F2): the tests may take long, and nothing should hold the record meanwhile.
+// review F2): the tests may take long, and nothing should hold the record meanwhile. Unit is the
+// reviewUnit key it ran over ("" for the one-commit unit).
 type sealTestsRun struct {
 	Commit string
 	Result testsResult
+	Unit   string
 }
+
+// coverSource is the range's claiming commits with their `check` states, from a base: what seal
+// re-derives a covered set from (CLI-INV-95).
+type coverSource func(ctx context.Context, base string) ([]checkLine, error)
 
 // readSealDraft resolves a seal argument (the draft folder or its draft.json) and reads the draft.
 func readSealDraft(dir string) (string, draftFile, error) {
@@ -445,6 +483,12 @@ func readSealDraft(dir string) (string, draftFile, error) {
 // reviewSealWith seals; ran, when given, is the caller's fresh test run of the draft's commit, made
 // just before this call, and replaces the run seal would make itself.
 func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fresh func(context.Context, string) (draftFile, error), output io.Writer) error {
+	return reviewSealCover(ctx, root, dir, ran, fresh, nil, output)
+}
+
+// reviewSealCover is reviewSealWith that can seal a review of the whole change: cover, when given,
+// re-derives the covered set from the draft's base (CLI-INV-95).
+func reviewSealCover(ctx context.Context, root, dir string, ran *sealTestsRun, fresh func(context.Context, string) (draftFile, error), cover coverSource, output io.Writer) error {
 	_, edited, err := readSealDraft(dir)
 	if err != nil {
 		return err
@@ -467,7 +511,11 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	if err != nil {
 		return err
 	}
-	area, err := commitArea(ctx, root, draft.Commit)
+	unit, change, dropped, droppedNeedWork, err := sealCoverage(ctx, root, reviewer, edited, truth, cover, fresh)
+	if err != nil {
+		return err
+	}
+	area, err := unitArea(ctx, root, unit)
 	if err != nil {
 		return err
 	}
@@ -477,8 +525,9 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	}
 	var run testsResult
 	switch {
-	case ran == nil:
-		if run, err = draftTests(ctx, root, draft.Commit, output); err != nil {
+	case ran == nil, ran.Commit == draft.Commit && ran.Unit != "" && ran.Unit != unit.key(), ran.Commit == draft.Commit && ran.Unit == "" && unit.covering():
+		// No run, or one over another unit: the tests run here, over this review's unit.
+		if run, err = draftTestsUnit(ctx, root, unit, output); err != nil {
 			return err
 		}
 	case ran.Commit != draft.Commit:
@@ -491,7 +540,7 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 		return err
 	}
 	// Provenance is matched again here, never read from the draft (spec §1.3).
-	prov, err := commitProvenance(ctx, root, draft.Commit)
+	prov, err := unitProvenance(ctx, root, unit, false)
 	if err != nil {
 		return err
 	}
@@ -512,6 +561,9 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	signer, err := reviewSigner(root, reviewer)
 	if err != nil {
 		return err
+	}
+	if unit.covering() && signer == nil {
+		return fmt.Errorf("seal: a review of the whole change must be signed: HEAD declares no %s/%s.pub for %s; nothing written", pbwarranty.KeysDir, pbwarranty.KeyName(reviewer), reviewer)
 	}
 	short := draft.Commit[:12]
 	files := map[string][]byte{}
@@ -567,8 +619,9 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	for i, verdict := range draft.Verdicts {
 		obligations := []connectorreviews.ObligationOutcome{}
 		status := "ACCEPTABLE"
-		if areaRejected || testsNeedWork {
-			// A rejected out-of-area change fails the review of the whole commit (§3).
+		if areaRejected || testsNeedWork || droppedNeedWork {
+			// A rejected out-of-area change fails the review of the whole commit (§3); so does a
+			// dropped promise not accepted as intended (fix-forward-spec §1).
 			status = "NEEDS_WORK"
 		}
 		for _, o := range verdict.Obligations {
@@ -609,7 +662,7 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 		}
 	}
 	if len(areaDecisions) > 0 {
-		data, err := areaRecordBytes(draft.Commit, pbwarranty.KeyName(reviewer), areaDecisions, signer, time.Now().UTC().Format(time.RFC3339))
+		data, err := unitAreaRecordBytes(unit, pbwarranty.KeyName(reviewer), areaDecisions, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
 		}
@@ -618,7 +671,7 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 		}
 	}
 	if tests.Declared {
-		data, err := testsRecordBytes(draft.Commit, pbwarranty.KeyName(reviewer), tests, signer, time.Now().UTC().Format(time.RFC3339))
+		data, err := unitTestsRecordBytes(unit, pbwarranty.KeyName(reviewer), tests, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
 		}
@@ -629,7 +682,7 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	// PROV is written only when the reviewer signs: an unsigned record never verifies, and C12 would
 	// turn every keyless seal into an exception (review F1).
 	if signer != nil {
-		data, err := provRecordBytes(draft.Commit, pbwarranty.KeyName(reviewer), prov, signer, time.Now().UTC().Format(time.RFC3339))
+		data, err := unitProvRecordBytes(unit, pbwarranty.KeyName(reviewer), prov, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
 		}
@@ -646,6 +699,24 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 			return err
 		}
 		if err := add(agentRecordPath(draft.Commit), data); err != nil {
+			return err
+		}
+	}
+	// A review of the whole change also writes its signed FIXFWD record, binding C's records by
+	// digest (CLI-INV-96). Covered commits' records are never touched.
+	if unit.covering() {
+		digests := map[string]string{}
+		for _, rel := range order {
+			base := strings.TrimPrefix(rel, verdictsDir)
+			if strings.HasPrefix(base, "OV-") && strings.HasSuffix(base, ".md") || rel == areaRecordPath(draft.Commit) || rel == testsRecordPath(draft.Commit) || rel == provRecordPath(draft.Commit) {
+				digests[rel] = sha256Hex(files[rel])
+			}
+		}
+		data, err := fixfwdRecordBytes(unit, change, pbwarranty.KeyName(reviewer), dropped, digests, signer, time.Now().UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		if err := add(fixfwdRecordPath(draft.Commit), data); err != nil {
 			return err
 		}
 	}
@@ -685,6 +756,15 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 	}
 	if agentNote != "" {
 		if _, err := io.WriteString(output, agentNote); err != nil {
+			return err
+		}
+	}
+	if unit.covering() {
+		var covered []string
+		for _, c := range unit.Covers {
+			covered = append(covered, c[:12])
+		}
+		if _, err := fmt.Fprintf(output, "review of the whole change from %s: once committed, `proofbound check` counts %s FIXED FORWARD if this review passes\n", unit.Base[:12], strings.Join(covered, ", ")); err != nil {
 			return err
 		}
 	}

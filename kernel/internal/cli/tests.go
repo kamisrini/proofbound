@@ -113,12 +113,14 @@ func readTestsConfig(ctx context.Context, root, rev string) (testsConfig, bool, 
 // testsUnits lists the code hunks a claiming commit changed (not housekeeping, not test paths), each
 // with the patch that undoes it, plus the patch that undoes all of them. It runs nothing.
 func testsUnits(ctx context.Context, root, sha string, cfg testsConfig) ([]testsUnit, []byte, error) {
-	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
-	from := parent
-	if len(from) != 40 {
-		from = emptyTree
-	}
-	raw, err := gitBytes(ctx, root, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z", from, sha, "--")
+	return unitTestsUnits(ctx, root, oneCommitUnit(ctx, root, sha), cfg)
+}
+
+// unitTestsUnits is testsUnits for a review unit: a review of the whole change undoes the hunks of
+// the diff from its base (fix-forward-spec §1); the config is still read from the commit's parent.
+func unitTestsUnits(ctx context.Context, root string, u reviewUnit, cfg testsConfig) ([]testsUnit, []byte, error) {
+	sha, from := u.Commit, u.From
+	raw, err := gitBytes(ctx, root, u.diff("diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z")...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("tests: cannot list the paths of %s", sha)
 	}
@@ -239,6 +241,12 @@ func commitTests(ctx context.Context, root, sha string) (testsResult, error) {
 // commitTestsProgress is commitTests reporting each run as it ends, in the words review draft prints
 // (ui-reviewer-spec §1.1): the Review bench shows them while the tests run.
 func commitTestsProgress(ctx context.Context, root, sha string, progress func(string)) (testsResult, error) {
+	return unitTestsProgress(ctx, root, oneCommitUnit(ctx, root, sha), progress)
+}
+
+// unitTestsProgress is commitTestsProgress over a review unit.
+func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress func(string)) (testsResult, error) {
+	sha := u.Commit
 	tell := func(format string, a ...any) {
 		if progress != nil {
 			progress(fmt.Sprintf(format, a...))
@@ -259,7 +267,7 @@ func commitTestsProgress(ctx context.Context, root, sha string, progress func(st
 		return res, nil
 	}
 	res.Run = cfg.Run
-	units, whole, err := testsUnits(ctx, root, sha, cfg)
+	units, whole, err := unitTestsUnits(ctx, root, u, cfg)
 	if err != nil {
 		return res, err
 	}
@@ -435,15 +443,17 @@ func caughtWord(run string) string {
 	return testsCaught
 }
 
-// draftTests runs commitTests for draft and seal, first saying that it runs the commit's code.
-func draftTests(ctx context.Context, root, sha string, w io.Writer) (testsResult, error) {
+// draftTestsUnit runs the declared tests over a review unit for draft and seal, first saying that
+// it runs the commit's own code.
+func draftTestsUnit(ctx context.Context, root string, u reviewUnit, w io.Writer) (testsResult, error) {
+	sha := u.Commit
 	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
 	if cfg, found, err := readTestsConfig(ctx, root, parent); found && err == nil && len(commitClaims(ctx, root, sha)) > 0 {
 		if _, err := fmt.Fprintf(w, "tests: running `%s` with each hunk of code undone (this runs the commit's own code)\n", printableUnit(cfg.Run)); err != nil {
 			return testsResult{}, err
 		}
 	}
-	return commitTests(ctx, root, sha)
+	return unitTestsProgress(ctx, root, u, nil)
 }
 
 // testsHunkLine is the line review draft prints for one hunk.
@@ -539,11 +549,25 @@ func testsRecordPath(sha string) string { return testsRecordPrefix + sha[:12] + 
 
 // testsRecordBytes builds the TESTS- record, signed like the area record.
 func testsRecordBytes(sha, by string, res testsResult, key ed25519.PrivateKey, at string) ([]byte, error) {
+	return unitTestsRecordBytes(reviewUnit{Commit: sha}, by, res, key, at)
+}
+
+// unitTestsRecordBytes is testsRecordBytes for a review unit: a review of the whole change writes
+// proofbound.tests-review.v2, which adds `from` and `covers` (fix-forward-spec §11 N6).
+func unitTestsRecordBytes(u reviewUnit, by string, res testsResult, key ed25519.PrivateKey, at string) ([]byte, error) {
+	sha := u.Commit
 	hunks, err := canonicalJSON(res.Hunks)
 	if err != nil {
 		return nil, err
 	}
 	fields := map[string]any{"schema": testsSchema, "commit": sha, "by": by, "at": at, "run": res.Run, "baseline": res.Baseline, "whole": res.Whole, "hunks": string(hunks), "key": ""}
+	if u.covering() {
+		from, covers, err := unitFields(u)
+		if err != nil {
+			return nil, err
+		}
+		fields["schema"], fields["from"], fields["covers"] = testsSchemaV2, from, covers
+	}
 	if key == nil {
 		out, err := canonicalJSON(fields)
 		return append(out, '\n'), err
@@ -560,7 +584,11 @@ func readTestsRecord(ctx context.Context, root, sha string) (map[string]string, 
 	if err != nil {
 		return nil, nil, errNoTestsRecord
 	}
-	fields, err := verifyRecord(raw, testsSchema, declaredKeys(ctx, root, "HEAD"))
+	schema := testsSchema
+	if recordSchema(raw) == testsSchemaV2 {
+		schema = testsSchemaV2
+	}
+	fields, err := verifyRecord(raw, schema, declaredKeys(ctx, root, "HEAD"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s does not verify: %v", testsRecordPath(sha), err)
 	}
@@ -615,7 +643,8 @@ func testsControl(ctx context.Context, root, base string, rep *auditReport, exce
 			fail(printableUnit(err.Error()))
 			continue
 		}
-		units, _, err := testsUnits(ctx, root, cm.Commit, cfg)
+		unit := rep.unitFor(ctx, root, cm.Commit)
+		units, _, err := unitTestsUnits(ctx, root, unit, cfg)
 		if err != nil {
 			return c, err
 		}
@@ -630,6 +659,10 @@ func testsControl(ctx context.Context, root, base string, rep *auditReport, exce
 		}
 		if ok, note := independence(cm, []string{fields["by"]}, owners[cm.Commit]); !ok {
 			fail("the tests record is not independent: " + note)
+			continue
+		}
+		if why := unitRecordProblem(unit, fields, "tests"); why != "" {
+			fail(why)
 			continue
 		}
 		if fields["run"] != cfg.Run {
