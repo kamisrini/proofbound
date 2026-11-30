@@ -2,29 +2,29 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-11-29
+As of: 2026-11-30
 
-## Resume — 2026-11-29
+## Resume — 2026-11-30
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** item 7 ("Your first warranty" rewritten as a typed walkthrough with real output)
-and the v0.3.2 release-notes entries for the UI pass and agent-native intent are being written (an agent,
-uncommitted as of writing). Then item 13, the final gate, in this order: `make check` green; rebuild v0.3.2
-signed (`scripts/release-build.sh v0.3.2` with `~/.config/proofbound/release-key`); delete and recreate the
-v0.3.2 GitHub release at HEAD with the archives, `SHA256SUMS` AND `SHA256SUMS.sig`, BEFORE pushing `main`
-(the new `install.sh` refuses an unsigned release); push `main`; verify `curl … install.sh | sh` from a clean
-HOME installs and verifies; re-run the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`); then the
-owner posts the launch drafts (`~/projects/proofbound-commercial/gtm/launch-post.md`) on 2026-12-06.
-ALL CODE ITEMS DONE (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
-`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9`; first-start crash `0c9c6dd`, `b592a16`;
-report week `a09ff61`; agent-native intent `394c68e`, `ba3e8b0` (green at `ba3e8b0`); release signing
-`e9ffe8b`; setup fixes `c6383ee`. Local `main` is far ahead of origin; nothing pushed since 2026-11-27.
-Deferrals added: `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-PERIMETER-REQ-REVISION-001`. Watch for orphaned
-test postgres processes (`pgrep -fa "postgres -D"`) after interrupted test runs: they starve later suites.
-Owner, 2026-11-29: release key backed up offline; contact email as is; lawyer review deferred until the owner
-raises it.
+**Exact next action:** nothing in flight. v0.3.2 is republished at `d98c479` (2026-11-30), signed
+(`SHA256SUMS.sig`), `main` pushed; the one-line install from a clean HOME verified the signature and
+installed the new build; the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof` PR #1) re-ran
+green on it (WARRANTED 1 of 1). Launch is Sunday 2026-12-06: the owner posts the drafts in
+`~/projects/proofbound-commercial/gtm/launch-post.md` (post only what the v0.3.2 notes say). Keep folding
+any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first if install.sh changes; a
+CDN may serve the previous assets for about a minute after a swap).
+After launch (open deferrals, dormant until the owner names them): `DEF-PERIMETER-REQ-REVISION-001`,
+`DEF-SPECKIT-TASKS-UNBOUND-MSG-001`, `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-AGENT-NATIVE-INTENT-001`
+(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`; plus the roadmap features
+(more agents, own PostgreSQL build, team features, #2b, Governor, Twin, Trust Engine).
+DONE 2026-11-29/30 (each with non-author review, `make check` green at `d98c479`): signed reviews; fix-forward
+(+ warranty cites AREA/TESTS); UI pass; first-start crash (+ INV-33, INV-27 lock path); report week; agent
+told which task to start; release signing; setup fixes; "Your first warranty" walkthrough; release notes.
+Owner, 2026-11-29: release key backed up offline; contact email as is; lawyer review deferred until the
+owner raises it. Watch for orphaned test postgres processes after interrupted test runs.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
@@ -44,7 +44,7 @@ raises it.
   then green WARRANTED after a signed review; re-run it after the republish); 9. DONE `ba3e8b0` (CLI-INV-99/100) `DEF-AGENT-NATIVE-INTENT-001`.
 - **Reliability:** 10. DONE `b592a16` `DEF-FIRST-START-CRASH-001`; 11. DONE `a09ff61` `DEF-REPORT-WEEK-V2-001` (fix, not hide).
 - **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
-  first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. final gate.
+  first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. DONE `d98c479` final gate.
 - **After launch, on merit:** more agents (Cursor, Copilot, Codex); own PostgreSQL build (pre-launch
   if a buyer's security review would stop at the signature caveat); team features from pilots; #2b,
   Governor, Twin, Trust Engine.
