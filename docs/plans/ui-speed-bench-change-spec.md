@@ -1,6 +1,6 @@
 # Spec: a fast UI, and a Review bench that reviews a change, not a task commit
 
-**Status:** draft 2, 2026-11-30 (round 1 non-author review NEEDS_WORK: F1-F12 addressed, §7).
+**Status:** draft 3, accepted for build 2026-11-30 (two non-author rounds, §7).
 **Owner:** project-owner. **Ships in:** v0.3.2 (fold-in until 2026-12-05).
 **Resolves:** `DEF-UI-SLOW-PAGE-LOAD-001`, `DEF-BENCH-PROMISES-PER-TASK-001`. **Invariants:** CLI-INV-101..103.
 **Found by:** the owner on ScentBid (an independent Spec Kit project), 2026-11-30; its `FINDINGS.md`
@@ -105,9 +105,15 @@ Otherwise W is listed alone, as today. L's entry then says **"Reviews the whole 
   Display only: never part of what is judged or sealed. The card says "names", not "implements".
 - **Lock files (review F6).** A file whose base name is `package-lock.json`, `yarn.lock`,
   `pnpm-lock.yaml`, `go.sum`, `Cargo.lock`, `poetry.lock`, `Gemfile.lock` or `composer.lock` is
-  rendered as its `+++` header and one line, **"<n> changed lines of a lock file, not shown (git diff
-  <base> <commit> -- <path>)"**, unless one of its lines is flagged, in which case it is shown in full.
-  A summarised file's lines don't count toward the 1,500-line view.
+  **always** rendered as its `diff --git` line (which keeps its Path, so every "Show in the code" jump
+  and `#lineID` anchor into it lands on its header) and one summary line carrying the same Path:
+  **"<n> changed lines of a lock file, not shown (git diff <base> <commit> -- <path>)"**, plus its
+  flag counts when any ("<k> outside the area, <m> not tested"). Its area or tests decisions stay on
+  their cards as today (round 2 F1, F2). A summarised file's lines don't count toward the 1,500-line
+  view.
+- The local key's path is `pbwarranty.KeyPath()` (honours `PROOFBOUND_KEY`, `XDG_CONFIG_HOME`, then
+  `~/.config`). A change with two tips that are not ancestors of each other keeps the other tip
+  listed. A promise shown in both a draft's reviews and its verdicts gets the same link on each card.
 
 ### 1d. The decision record says it shipped
 
@@ -142,8 +148,10 @@ several commits, review its latest commit. (In the working tree, review F11.)
   (fails without rules 3-4); opening W shows the note and link.
 - **103:** an added test line `it("FR-003 …")` gets the link; the same key only in
   `specs/x/spec.md` gives "No line"; `FR-0031`, `FR-003-a`, `fr-003` don't match; an OpenSpec promise
-  shows neither. A `package-lock.json` in the unit renders as one summary line and does not use the
-  view's budget; one with a flagged line renders in full.
+  shows neither; a non-Markdown file under the spec folder (`specs/x/contracts/api.yaml`) naming the key
+  gives "No line" too. A `package-lock.json` in the unit renders as its header and one summary line and
+  does not use the view's budget, also when its lines are outside the area (with the counts); a jump
+  to it lands on its header.
 - Existing UI, bench and fix-forward tests stay green.
 
 ## 4. Risks
@@ -167,3 +175,8 @@ several commits, review its latest commit. (In the working tree, review F11.)
   (no default open) → sentence dropped. F9 LOW (read-order argument) → restated. F10 LOW (sessions'
   10-minute skip; use `ProjectDir`) → done. F11 LOW (1d already in the tree) → noted. F12 LOW
   (calibration) → tests for F1, F2 and a real-repository acceptance run added.
+- **Round 2 (non-author, final per Law 11): NEEDS_WORK** on 1c only (1a, 1b acceptable). F1 MED (a
+  flagged lock file rendered in full anyway) → always summarised, with flag counts. F2 MED (jumps into
+  a summarised file had no target) → the `diff --git` line and the summary line keep the Path. LOWs
+  (key path, spec-folder test, two tips, duplicate cards) → §1c last bullet and §3. Accepted for build
+  by the author without a third round (Law 11); the code review checks these.
