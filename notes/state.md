@@ -9,19 +9,19 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** build, one at a time (tests share port 55432; the full suite takes ~25 min),
-each against its accepted spec with one non-author code review: item 10
-`docs/plans/first-start-crash-spec.md` (store INV-53/54, INV-33 implemented); item 11
-`docs/plans/report-week-spec.md` (P-INV-36); item 9 `docs/plans/agent-native-intent-spec.md`
-(CLI-INV-99/100). Then item 7 (the "Your first warranty" walkthrough), item 12 launch material, item 13
-the final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig` BEFORE pushing `install.sh`, push, re-run
-the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`), clean-machine install.
-DONE 2026-11-29 (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
-`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9` (CLI-INV-86..94); release signing
-`e9ffe8b` (not pushed). Restage + regenerate route-matrix/task2 pins before `make check`; commit within 90
-minutes of the tree going dirty (commit-cadence); `make check` overlapping an agent's edits fails at the
-pins, so commit first. Owner, 2026-11-29: release key backed up offline; contact email as is; lawyer
-review deferred until the owner raises it.
+**Exact next action:** build item 9 (`docs/plans/agent-native-intent-spec.md`, accepted; CLI-INV-99/100)
+with one non-author code review and `make check`. Then item 7 (the "Your first warranty" walkthrough, real
+output), item 12 launch material, item 13 the final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig`
+BEFORE pushing `install.sh`, push, re-run the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`),
+clean-machine install.
+DONE (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
+`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9`; first-start crash `0c9c6dd`,
+`b592a16` (INV-53/54, INV-33 implemented, INV-27 lock-path refusal added); report week `a09ff61`
+(P-INV-36; green at `a09ff61`); release signing `e9ffe8b` (not pushed). New deferral
+`DEF-PROJ-INTEGRATION-TRUNCATE-001` (integration-tagged projections suites broken since 2026-08-25).
+Restage + regenerate route-matrix/task2 pins before `make check`; commit within 90 minutes of the tree going
+dirty; agents must not edit kernel/ while `make check` runs. Owner, 2026-11-29: release key backed up
+offline; contact email as is; lawyer review deferred until the owner raises it.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
@@ -39,7 +39,7 @@ review deferred until the owner raises it.
   7. "Your first warranty" as a typed walkthrough, incl. fix-forward; 8. PR check proven on a brand-new
   GitHub repo (DONE 2026-11-29: private `kamisrini/proofbound-pr-check-proof` PR #1, v0.3.2 Action red NO REVIEW
   then green WARRANTED after a signed review; re-run it after the republish); 9. `DEF-AGENT-NATIVE-INTENT-001`.
-- **Reliability:** 10. `DEF-FIRST-START-CRASH-001`; 11. `DEF-REPORT-WEEK-V2-001` (fix, not hide).
+- **Reliability:** 10. DONE `b592a16` `DEF-FIRST-START-CRASH-001`; 11. DONE `a09ff61` `DEF-REPORT-WEEK-V2-001` (fix, not hide).
 - **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
   first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. final gate.
 - **After launch, on merit:** more agents (Cursor, Copilot, Codex); own PostgreSQL build (pre-launch

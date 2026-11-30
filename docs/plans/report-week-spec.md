@@ -194,3 +194,20 @@ third round.**
 |---|---|---|---|
 | N1 | MED | the database-free checks would be copied (Law 2), and some were missing | one shared `checkV2Envelope` called by the reducer and `verdictMarker`; the source prefix, outcome values and the ACCEPTABLE rule added; a test per check through both callers |
 | N2 | LOW | Y's claim unstated | Y claims `sdd:001-a` (§4 step 3) |
+
+## Code review (non-author, 2026-11-30): ACCEPT, LOWs recorded (Law 11)
+
+Commit a09ff61. The refactor changes no rejected-event set; verdictMarker and the e2e test are correct
+and can fail. LOWs recorded, not fixed:
+- **F1:** with several defects in one event, the first error reported can now differ (an envelope
+  error wins over "reviewed commit is dangling"). Per check, the error texts are unchanged.
+- **F2:** the v1 golden's comment says "captured from the v1-only reader". It is really derived
+  from the unchanged chain rule.
+- **F3:** `reduceEnvelope`'s `recover()` in report_test.go could mask a nil dereference. Re-panic
+  unless the error is ErrClosed.
+- **F4:** the signed-reviews fixture's `portTaken` retry is outside this intent's scope (test-only,
+  disclosed in the commit), and retries a real start failure up to 5 times.
+- **F5:** D3 says "after the fix-forward step", but the tour has no such chapter. It runs at the end
+  of chapter 12.
+
+The pre-existing broken integration suites are `DEF-PROJ-INTEGRATION-TRUNCATE-001`.
