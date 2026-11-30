@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 )
 
@@ -38,8 +41,9 @@ type toolCall struct {
 }
 
 // perimeterDecision says whether the call may proceed; when it may not, why, in words for the agent.
-// Everything it cannot judge (no repository, no task, no area declared, a path outside the
-// repository, a tool that writes no file) is allowed: C10 judges the commit later.
+// Everything it cannot judge (no repository, no area declared, a path outside the repository, a tool
+// that writes no file, no task in a repository `init` has not set up) is allowed: C10 judges the
+// commit later. With no task in a set-up repository, a code edit is refused (CLI-INV-99).
 func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 	var call toolCall
 	if err := json.Unmarshal(raw, &call); err != nil {
@@ -75,8 +79,17 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 		return true, ""
 	}
 	claim, err := currentTask(root)
+	if errors.Is(err, errNoTask) {
+		// CLI-INV-99: no task, no code edit, in a repository `init` set up, unless the commit hook would
+		// let the file through without a claim too (agent-native-intent-spec §1.1).
+		if !initializedRepo(ctx, root) || ignoredPath(ctx, root, rel) || waivedPath(ctx, root, rel) {
+			return true, ""
+		}
+		return false, "proofbound: no task is active. " + taskHint(root, "edit again")
+	}
 	if err != nil {
-		return true, ""
+		// CLI-INV-34: a task file that is not one well-formed claim is an error, never no task.
+		return false, "proofbound: " + err.Error()
 	}
 	name := strings.TrimPrefix(claim, "sdd:")
 	var files, patterns []string
@@ -109,7 +122,8 @@ func trustConfigPath(rel string) bool {
 }
 
 // guardFiles hold the guard on an agent's own work: the hooks (and disableAllHooks) and the active
-// task. While a task file exists, an agent's file tool may not change them (docs/plans/hook-guard-spec.md).
+// task. While a task file exists, or in a repository `init` set up, an agent's file tool may not change
+// them (docs/plans/hook-guard-spec.md, CLI-INV-99).
 var guardFiles = []string{".claude/settings.json", ".claude/settings.local.json", taskFile}
 
 // guardRefusal is the reason to refuse an edit of a guard file while a task file exists, whatever it
@@ -221,7 +235,81 @@ func guardRefusal(ctx context.Context, cwd, target string) (string, bool) {
 		}
 		return fmt.Sprintf("proofbound: %s holds the guard on this agent's work (the hooks, or the active task %s). An agent may not change it while a task is active. Ask the person running the task to change it.", hit, claim), true
 	}
+	// CLI-INV-99: in a repository `init` set up, the guard holds with no task too (agent-native-intent
+	// spec §1.2); a base that is not set up keeps the rule above.
+	for _, repo := range repos {
+		if !initializedRepo(ctx, repo) {
+			continue
+		}
+		if hit == taskFile {
+			return "proofbound: " + taskFile + " holds the active task, and an agent's file tool may not write it. Run `proofbound task start <change>` (it checks the spec folder).", true
+		}
+		return "proofbound: " + hit + " holds this agent's hooks. Edit this file yourself in an editor; an agent's file tool may not.", true
+	}
 	return "", false
+}
+
+// initializedRepo reports whether `init` set root up: its profile is committed at HEAD (CLI-INV-99).
+func initializedRepo(ctx context.Context, root string) bool {
+	return strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD:"+profilePath)) != ""
+}
+
+// ignoredPath reports whether git ignores rel (never a tracked file), counted only while the working
+// tree's .gitignore is HEAD's, so an agent's own uncommitted ignore rule opens nothing (CLI-INV-99).
+func ignoredPath(ctx context.Context, root, rel string) bool {
+	work, werr := os.ReadFile(filepath.Join(root, ".gitignore"))
+	head, herr := gitBytes(ctx, root, "show", "HEAD:.gitignore")
+	if (werr == nil) != (herr == nil) || !bytes.Equal(work, head) {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--", rel)
+	cmd.Env = repositoryGitEnv()
+	return cmd.Run() == nil
+}
+
+// waivedPath reports whether waivers at HEAD cover rel today for the configured author, as the
+// commit-msg hook matches them (stagedWaived). The message's co-authors, unknown here, could only
+// narrow that; the commit is judged again by the hook and by `check` (CLI-INV-99).
+func waivedPath(ctx context.Context, root, rel string) bool {
+	uses, _ := stagedWaived(ctx, root, "", []string{rel})
+	return len(uses) > 0
+}
+
+// taskHint says which task to start (CLI-INV-100): the changes `task start` accepts, minus the
+// archive, read from the working tree, named only when the name is one `task start` takes. again is
+// what to do after starting it ("edit again", "commit again").
+func taskHint(root, again string) string {
+	seen := map[string]bool{}
+	var names []string
+	for _, dir := range []string{"openspec/changes", "specs"} {
+		entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			n := e.Name()
+			if (dir == "openspec/changes" && n == "archive") || !taskNameRE.MatchString(n) || seen[n] {
+				continue
+			}
+			if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), n)); err == nil && info.IsDir() {
+				seen[n] = true
+				names = append(names, n)
+			}
+		}
+	}
+	sort.Strings(names)
+	switch {
+	case len(names) == 1:
+		return fmt.Sprintf("Run `proofbound task start %s`, then %s; commits that change code then claim it for you.", names[0], again)
+	case len(names) > 1:
+		shown := names
+		more := ""
+		if len(shown) > 5 {
+			shown, more = shown[:5], fmt.Sprintf(" (+%d more)", len(names)-5)
+		}
+		return fmt.Sprintf("Changes with a spec: %s%s. Ask the person which change this work is for, then run `proofbound task start <name>`.", strings.Join(shown, ", "), more)
+	}
+	return "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`."
 }
 
 // windowsName drops what Win32 ignores at the end of a name: an alternate data stream (`:$DATA`) and

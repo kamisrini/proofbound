@@ -9,6 +9,7 @@ or [Spec Kit](https://github.com/github/spec-kit)) and uses Proofbound to warran
   (for example `001-export`). Write the spec first; `task start` refuses a change that has no folder.
   While the task is active, every commit that changes code gets `Intent: sdd:<name>` added for you.
   Run `proofbound task stop` when the change is done, and `proofbound task` to see the active one.
+  With Claude Code, an edit before `task start` is refused and says which task to start.
 - **A commit that changes code without claiming a change is refused** here, and fails the pull-request
   check. Commits that only touch specs, docs, `gates/`, review records or Markdown need no claim.
 - **Stay inside the spec's area.** When a change's folder has a `scope.paths`, edit only the files it

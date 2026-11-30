@@ -256,7 +256,7 @@ func runHook(ctx context.Context, root, hook, file, source string, output io.Wri
 	if len(shown) > 3 {
 		shown = shown[:3]
 	}
-	fmt.Fprintf(output, "proofbound: this commit changes code (%s) but claims no spec.\n  Run `proofbound task start <change>` and commit again: the claim is added for you.\n  Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.\n", strings.Join(shown, ", "))
+	fmt.Fprintf(output, "proofbound: this commit changes code (%s) but claims no spec.\n  %s\n  Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.\n", strings.Join(shown, ", "), taskHint(root, "commit again"))
 	for _, n := range notes {
 		fmt.Fprintf(output, "  %s\n", n)
 	}

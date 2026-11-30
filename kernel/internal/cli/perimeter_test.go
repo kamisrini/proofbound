@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func perimeterRepo(t *testing.T) string {
@@ -380,5 +381,166 @@ func TestPerimeterRefusesTrustConfig(t *testing.T) {
 		if ok, why := perimeterDecision(ctx, call(root, "Write", filepath.Join(root, "docs/n.md"))); !ok {
 			t.Errorf("docs stay housekeeping: %s", why)
 		}
+	})
+}
+
+// initRepo is a repository `init` has set up (its profile committed at HEAD) with one change, 001-a,
+// and no task.
+func initRepo(t *testing.T) string {
+	t.Helper()
+	root := taskRepo(t)
+	uiWrite(t, root, profilePath, "{}\n")
+	uiWrite(t, root, ".gitignore", "build/\n")
+	uiWrite(t, root, "specs/001-a/spec.md", "# a\n")
+	uiCommit(t, root, "owner", "setup")
+	return root
+}
+
+// CLI-INV-99: with no task, in a repository `init` set up, a code edit is refused with a hint naming
+// the task to start, unless the commit hook would let it through too; the guard files are refused
+// with or without a task (agent-native-intent-spec §1.1, §1.2, §4).
+func TestPerimeterNoTaskRefusesCode(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	ctx := context.Background()
+	noTask := func(t *testing.T, in []byte, want string) {
+		t.Helper()
+		ok, why := perimeterDecision(ctx, in)
+		if ok || !strings.HasPrefix(why, "proofbound: no task is active. ") || !strings.Contains(why, want) {
+			t.Errorf("not refused for no task: ok=%v %q", ok, why)
+		}
+	}
+	allowed := func(t *testing.T, in []byte) {
+		t.Helper()
+		if ok, why := perimeterDecision(ctx, in); !ok {
+			t.Errorf("refused: %s", why)
+		}
+	}
+	one := "Run `proofbound task start 001-a`, then edit again; commits that change code then claim it for you."
+	root := initRepo(t)
+	t.Run("a code edit is refused and names the one change", func(t *testing.T) {
+		noTask(t, call(root, "Write", filepath.Join(root, "src/a.sh")), one)
+		noTask(t, call(root, "Write", "src/a.sh"), one)
+		noTask(t, call(filepath.Join(root, "src"), "Edit", "a.sh"), one)
+		noTask(t, call(root, "MultiEdit", filepath.Join(root, "src/a.sh")), one)
+		noTask(t, call(root, "NotebookEdit", filepath.Join(root, "nb/x.ipynb")), one)
+		// Agent instruction files are code (CLI-INV-83).
+		noTask(t, call(root, "Write", filepath.Join(root, "CLAUDE.md")), one)
+		noTask(t, call(root, "Write", filepath.Join(root, ".claude/agents/x.md")), one)
+	})
+	t.Run("several changes, or none", func(t *testing.T) {
+		many := initRepo(t)
+		for _, n := range []string{"002-b", "003-c", "004-d", "005-e", "006-f", "007-g"} {
+			uiWrite(t, many, "specs/"+n+"/spec.md", "# x\n")
+		}
+		noTask(t, call(many, "Write", filepath.Join(many, "src/a.sh")), "Changes with a spec: 001-a, 002-b, 003-c, 004-d, 005-e (+2 more). Ask the person which change this work is for, then run `proofbound task start <name>`.")
+		if _, why := perimeterDecision(ctx, call(many, "Write", filepath.Join(many, "src/a.sh"))); strings.Contains(why, "006-f") {
+			t.Errorf("more than 5 named: %q", why)
+		}
+		none := taskRepo(t)
+		uiWrite(t, none, profilePath, "{}\n")
+		uiCommit(t, none, "owner", "setup")
+		noTask(t, call(none, "Write", filepath.Join(none, "src/a.sh")), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`.")
+	})
+	t.Run("housekeeping, a review draft, unparseable input", func(t *testing.T) {
+		for _, f := range []string{"specs/001-a/spec.md", "docs/x.md", ".proofbound/drafts/abc/draft.json"} {
+			allowed(t, call(root, "Write", filepath.Join(root, f)))
+		}
+		allowed(t, []byte("{"))
+		allowed(t, call(root, "Bash", filepath.Join(root, "src/a.sh")))
+	})
+	t.Run("a repository init has not set up", func(t *testing.T) {
+		plain := taskRepo(t)
+		uiWrite(t, plain, "specs/001-a/spec.md", "# a\n")
+		uiCommit(t, plain, "owner", "start")
+		allowed(t, call(plain, "Write", filepath.Join(plain, "src/a.sh")))
+		allowed(t, call(plain, "Edit", filepath.Join(plain, ".claude/settings.json")))
+		allowed(t, call(plain, "Write", filepath.Join(plain, ".claude/settings.local.json")))
+		// The profile in the working tree but no commit yet: nothing is at HEAD.
+		fresh := taskRepo(t)
+		uiWrite(t, fresh, profilePath, "{}\n")
+		uiWrite(t, fresh, "specs/001-a/spec.md", "# a\n")
+		allowed(t, call(fresh, "Write", filepath.Join(fresh, "src/a.sh")))
+		// A nested repository is judged by its own HEAD.
+		nested := filepath.Join(root, "vendor", "inner")
+		if err := os.MkdirAll(nested, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("git", "-C", nested, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		allowed(t, call(root, "Write", filepath.Join(nested, "x.go")))
+	})
+	t.Run("the task file and the hook settings, with no task", func(t *testing.T) {
+		for _, tool := range []string{"Edit", "Write"} {
+			ok, why := perimeterDecision(ctx, call(root, tool, filepath.Join(root, ".proofbound/task")))
+			if ok || !strings.Contains(why, "proofbound: .proofbound/task holds the active task") || !strings.Contains(why, "Run `proofbound task start <change>` (it checks the spec folder)") {
+				t.Errorf("%s task file: ok=%v %q", tool, ok, why)
+			}
+		}
+		for in, f := range map[string]string{"Edit": ".claude/settings.json", "Write": ".claude/settings.local.json"} {
+			ok, why := perimeterDecision(ctx, call(root, in, filepath.Join(root, f)))
+			if ok || why != "proofbound: "+f+" holds this agent's hooks. Edit this file yourself in an editor; an agent's file tool may not." {
+				t.Errorf("%s %s: ok=%v %q", in, f, ok, why)
+			}
+		}
+		if err := runTask(root, "start", "001-a", &bytes.Buffer{}); err != nil {
+			t.Fatalf("task start after the refusal: %v", err)
+		}
+		defer os.Remove(filepath.Join(root, taskFile))
+		if claim, err := currentTask(root); err != nil || claim != "sdd:001-a" {
+			t.Fatalf("task = %q, %v", claim, err)
+		}
+	})
+	t.Run("an ignored file is allowed; a tracked one under an ignored folder is not", func(t *testing.T) {
+		allowed(t, call(root, "Write", filepath.Join(root, "build/out.js")))
+		ign := initRepo(t)
+		uiWrite(t, ign, "build/tracked.js", "x\n")
+		uiCommit(t, ign, "owner", "track a file under build/") // uiCommit adds with -f
+		noTask(t, call(ign, "Edit", filepath.Join(ign, "build/tracked.js")), "001-a")
+	})
+	t.Run("an uncommitted ignore rule opens nothing", func(t *testing.T) {
+		gi := initRepo(t)
+		uiWrite(t, gi, ".gitignore", "build/\nsrc/*.sh\n")
+		noTask(t, call(gi, "Write", filepath.Join(gi, "src/a.sh")), "001-a")
+		uiCommit(t, gi, "owner", "ignore generated scripts")
+		allowed(t, call(gi, "Write", filepath.Join(gi, "src/gen.sh")))
+		// A .gitignore created when HEAD has none counts as changed too.
+		bare := taskRepo(t)
+		uiWrite(t, bare, profilePath, "{}\n")
+		uiWrite(t, bare, "specs/001-a/spec.md", "# a\n")
+		uiCommit(t, bare, "owner", "setup")
+		uiWrite(t, bare, ".gitignore", "src/\n")
+		noTask(t, call(bare, "Write", filepath.Join(bare, "src/a.sh")), "001-a")
+	})
+	t.Run("a path a waiver at HEAD covers is allowed; an expired waiver does not count", func(t *testing.T) {
+		w, _, key := waiverRepo(t)
+		uiWrite(t, w, profilePath, "{}\n")
+		uiWrite(t, w, "specs/001-a/spec.md", "# a\n")
+		signWaiver(t, w, "vendor-lib", []string{"vendor/"}, day(30))
+		at := time.Now().UTC().AddDate(0, 0, -40).Format(time.RFC3339)
+		handWaiver(t, w, key, "old-lib", "approver", "old/", at, day(-10))
+		handWaiver(t, w, key, "new-lib", "approver", "new/", at, day(10)) // the same record, still valid
+		uiCommit(t, w, "approver", "set up, waive vendor/")
+		allowed(t, call(w, "Write", filepath.Join(w, "vendor/a.c")))
+		allowed(t, call(w, "Write", filepath.Join(w, "new/a.c")))
+		noTask(t, call(w, "Write", filepath.Join(w, "old/a.c")), "001-a")
+		noTask(t, call(w, "Write", filepath.Join(w, "src/a.c")), "001-a")
+		// The waiver's signer configured as the author: not independent, so not covered.
+		uiGit(t, w, "config", "user.name", "approver")
+		noTask(t, call(w, "Write", filepath.Join(w, "vendor/a.c")), "001-a")
+	})
+	t.Run("a malformed task file is CLI-INV-34's error, never no task", func(t *testing.T) {
+		uiWrite(t, root, taskFile, "garbage\n")
+		defer os.Remove(filepath.Join(root, taskFile))
+		ok, why := perimeterDecision(ctx, call(root, "Write", filepath.Join(root, "src/a.sh")))
+		if ok || !strings.Contains(why, `holds "garbage", not sdd:<change>`) || strings.Contains(why, "no task is active") {
+			t.Errorf("ok=%v %q", ok, why)
+		}
+	})
+	t.Run("neutral: a task whose spec declares no area allows any code edit", func(t *testing.T) {
+		uiWrite(t, root, taskFile, "sdd:001-a\n")
+		defer os.Remove(filepath.Join(root, taskFile))
+		allowed(t, call(root, "Write", filepath.Join(root, "src/anything.go")))
+		allowed(t, call(root, "Write", filepath.Join(root, "CLAUDE.md")))
 	})
 }

@@ -312,7 +312,7 @@ to scrutiny.
 ```
 $ git commit -m "add a greeting"      # code, no claim, no task
 proofbound: this commit changes code (src/hello.sh) but claims no spec.
-  Run `proofbound task start <change>` and commit again: the claim is added for you.
+  Changes with a spec: 001-csv-export, 002-totals-row. Ask the person which change this work is for, then run `proofbound task start <name>`.
   Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.
 $ proofbound task start 002-totals-row
 task sdd:002-totals-row: commits that change code now end with `Intent: sdd:002-totals-row`; `proofbound task stop` when done

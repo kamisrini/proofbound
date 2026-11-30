@@ -163,11 +163,13 @@ echo test > scratch.sh && git add scratch.sh && git commit -m "quick fix"
 
 ```text
 proofbound: this commit changes code (scratch.sh) but claims no spec.
-  Run `proofbound task start <change>` and commit again: the claim is added for you.
+  No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`.
   Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.
 ```
 
-Clean up with `git reset -q scratch.sh && rm scratch.sh`. Then run the same check the pull request
+The second line depends on your specs: it lists your change folders, or, when there is exactly one,
+gives the `proofbound task start` command for it. Clean up with
+`git reset -q scratch.sh && rm scratch.sh`. Then run the same check the pull request
 runs, against the commit before your setup:
 
 ```bash

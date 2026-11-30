@@ -224,3 +224,13 @@ third round.**
 | N4 | LOW | hint vs `changeExists` | `changeExists` minus the archive, names filtered by `taskNameRE`; tests |
 | N5 | LOW | CLI-INV-84 contradicts rule 2 | CLI-INV-84 amended ("except `.proofbound/task`"); D7 says so |
 | N6 | LOW | missing controls | positive controls for the waiver exemption and the malformed-task refusal |
+
+## Build notes (2026-11-30, `CI-agent-native-intent-dsiqur`)
+
+- The one-change hint ends `then edit again` in the hook and `then commit again` in `commit-msg`; the
+  several and none wordings are the same in both (CLI-INV-100).
+- "`.gitignore` differs from HEAD" is a byte comparison of the working file with `HEAD:.gitignore`, so
+  a `.gitignore` created when HEAD has none also counts as changed (`git diff HEAD` would not show it).
+- A malformed task file refuses a code edit in every repository, not only initialized ones (CLI-INV-34).
+- The waiver exemption matches the configured author only: the message's co-authors are unknown at
+  edit time, and they could only narrow what a waiver covers.

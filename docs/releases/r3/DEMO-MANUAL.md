@@ -149,7 +149,7 @@ git rm -q --cached hello.sh && rm hello.sh
 
 ```text
 proofbound: this commit changes code (hello.sh) but claims no spec.
-  Run `proofbound task start <change>` and commit again: the claim is added for you.
+  No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`.
   Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.
 ```
 

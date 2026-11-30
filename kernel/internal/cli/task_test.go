@@ -205,3 +205,46 @@ func TestCommitMsgRefusesAClaimTheKernelSkips(t *testing.T) {
 		t.Fatalf("a subject typed on line 1 of the stamped editor message was refused: %v", err)
 	}
 }
+
+// CLI-INV-100: the hint lists the changes `task start` accepts, minus the archive, from the working
+// tree, dropping names `task start` refuses; the commit-msg refusal names the change.
+func TestTaskHint(t *testing.T) {
+	root := taskRepo(t)
+	for _, d := range []string{"specs/001-a", "openspec/changes/002-b", "openspec/changes/archive/2026-01-01-x", "specs/has space"} {
+		if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(d)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	uiWrite(t, root, "specs/README.md", "not a change\n")
+	if got, want := taskHint(root, "edit again"), "Changes with a spec: 001-a, 002-b. Ask the person which change this work is for, then run `proofbound task start <name>`."; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if !changeExists(root, "2026-01-01-x") {
+		t.Error("task start no longer accepts an archived change")
+	}
+	if err := os.RemoveAll(filepath.Join(root, "openspec", "changes", "002-b")); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := taskHint(root, "commit again"), "Run `proofbound task start 001-a`, then commit again; commits that change code then claim it for you."; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+}
+
+// CLI-INV-36 (amended): the commit-msg refusal of unclaimed code prints the task hint.
+func TestCommitMsgNamesTheChange(t *testing.T) {
+	root := taskRepo(t)
+	if err := os.MkdirAll(filepath.Join(root, "specs", "001-a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, root, "src/a.go")
+	msg := filepath.Join(t.TempDir(), "msg")
+	if err := os.WriteFile(msg, []byte("work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runHook(context.Background(), root, "commit-msg", msg, "", &out)
+	want := "proofbound: this commit changes code (src/a.go) but claims no spec.\n  Run `proofbound task start 001-a`, then commit again; commits that change code then claim it for you.\n"
+	if !errors.Is(err, errHookBlock) || !strings.HasPrefix(out.String(), want) {
+		t.Fatalf("%v %q", err, out.String())
+	}
+}
