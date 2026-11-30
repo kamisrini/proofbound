@@ -3,6 +3,10 @@ package store
 import (
 	"bufio"
 	"context"
+	crand "crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -11,21 +15,45 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/kamisrini/proofbound/kernel/internal/core"
 )
 
 const orphanChildEnv = "PROOFBOUND_STORE_ORPHAN_CHILD"
 
-// TestOrphanChild is not a test: run as a child process by TestOpen_StopsAnOrphanOfThisDataDir,
-// it opens a Store, says so, and blocks until it is killed.
+// TestOrphanChild is not a test: run as a child process by killedChild, it opens a Store, says
+// so, and blocks until it is killed. With a stage in its spec (root|port|stage) it blocks inside
+// Open at that first-start stage instead (the INV-53 fault seam), printing child-at-<stage>.
 func TestOrphanChild(t *testing.T) {
 	spec := os.Getenv(orphanChildEnv)
 	if spec == "" {
 		return // not running as the child: nothing to do
 	}
-	root, portText, _ := strings.Cut(spec, "|")
+	parts := strings.Split(spec, "|")
+	root, portText := parts[0], parts[1]
 	port, err := strconv.ParseUint(portText, 10, 16)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(parts) > 2 && parts[2] != "" {
+		want := parts[2]
+		stage, action, _ := strings.Cut(want, "+")
+		firstStartStage = func(at string) {
+			if at != stage {
+				return
+			}
+			switch action {
+			case "drop":
+				childExec(t, uint16(port), "postgres", `DROP DATABASE proofbound WITH (FORCE)`)
+			case "event":
+				e := firstStartEvent(t, "first-start-marked")
+				childExec(t, uint16(port), "proofbound", `INSERT INTO events(event_id,source,native_id,kind,occurred_at,recorded_at,payload,content_sha,connector_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, e.ID.String(), e.Source, e.NativeID, e.Kind, e.OccurredAt, e.RecordedAt, e.Payload, e.ContentSHA, e.ConnectorVersion)
+			}
+			os.Stdout.WriteString("child-at-" + stage + "\n")
+			time.Sleep(5 * time.Minute)
+			os.Exit(1)
+		}
 	}
 	s, err := Open(context.Background(), Config{Root: root, Port: uint16(port)})
 	if err != nil {
@@ -36,6 +64,20 @@ func TestOrphanChild(t *testing.T) {
 	// A deadline, so a parent that dies before killing it does not leave it holding the store.
 	time.Sleep(5 * time.Minute)
 	os.Exit(1)
+}
+
+// childExec runs one statement on the child's own server, as its first-start identity.
+func childExec(t *testing.T, port uint16, database, sql string, args ...any) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	conn, err := pgx.Connect(ctx, fmt.Sprintf("postgres://proofbound:proofbound@127.0.0.1:%d/%s?sslmode=disable", port, database))
+	if err != nil {
+		t.Fatalf("child connect: %v", err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if _, err = conn.Exec(ctx, sql, args...); err != nil {
+		t.Fatalf("child exec: %v", err)
+	}
 }
 
 func listening(port uint16) bool {
@@ -73,28 +115,35 @@ func TestOpen_StopsAnOrphanOfThisDataDir(t *testing.T) {
 		}
 	})
 
-	// A run killed during its first start leaves no identity marker, so the next Open reads the
-	// cluster as legacy; the orphan must still be recognized and stopped. (That Open then fails on
-	// the half-made cluster, a separate first-start window: what matters here is the port.)
-	t.Run("an orphan with no identity marker is still stopped", func(t *testing.T) {
+	// INV-28 with INV-53 rule 4. The child finished Open, so its sentinel was removed; deleting
+	// the marker leaves a real Proofbound-initialized cluster with no marker and no sentinel,
+	// which is what a first start killed before this fix left behind. Its files cannot be told
+	// from a legacy cluster, so the orphan is stopped, nothing is removed, and Open says what to do.
+	t.Run("an orphan with no identity marker is still stopped, and Open advises", func(t *testing.T) {
 		root, port := t.TempDir(), freePort(t)
 		killedChild(t, root, port)
-		if err := os.Remove(filepath.Join(root, "db", ".proofbound-identity")); err != nil {
+		data := filepath.Join(root, "db")
+		if _, err := os.Stat(sentinelPath(data)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("precondition: a finished Open leaves no sentinel: %v", err)
+		}
+		if err := os.Remove(filepath.Join(data, identityMarkerName)); err != nil {
 			t.Fatal(err)
 		}
+		canary := writeCanary(t, data)
 		s, err := Open(ctx, Config{Root: root, Port: port})
 		if err == nil {
 			_ = s.Close()
-		} else if strings.Contains(err.Error(), "already listening") {
-			t.Fatalf("the orphan was not recognized without its marker: %v", err)
+			t.Fatal("a cluster with no marker and no sentinel must not open")
 		}
-		logText, _ := os.ReadFile(serverLogPath(filepath.Join(root, "db")))
+		assertStuckAdvice(t, err, data)
+		logText, _ := os.ReadFile(serverLogPath(data))
 		if !strings.Contains(string(logText), "stopping a server left running on this data directory") {
 			t.Fatalf("the server log should say the orphan was stopped:\n%s", logText)
 		}
 		if listening(port) {
 			t.Fatal("no server should remain on the port")
 		}
+		assertCanary(t, canary)
 	})
 
 	// The lock sits beside the path it was given, so a symlinked data directory is not
@@ -165,8 +214,21 @@ func TestOpen_StopsAnOrphanOfThisDataDir(t *testing.T) {
 // is still listening afterwards, or the caller's test would prove nothing.
 func killedChild(t *testing.T, root string, port uint16) {
 	t.Helper()
+	killedChildAt(t, root, port, "")
+}
+
+// killedChildAt is killedChild with the child stopped inside its first Open at a stage of the
+// INV-53 fault seam ("started", "started+drop", "migrated", "marked", "marked+event"); "" lets
+// the Open finish.
+func killedChildAt(t *testing.T, root string, port uint16, stage string) {
+	t.Helper()
+	line := "child-ready"
+	if stage != "" {
+		base, _, _ := strings.Cut(stage, "+")
+		line = "child-at-" + base
+	}
 	child := exec.Command(os.Args[0], "-test.run=^TestOrphanChild$", "-test.count=1")
-	child.Env = append(os.Environ(), orphanChildEnv+"="+root+"|"+strconv.Itoa(int(port)))
+	child.Env = append(os.Environ(), orphanChildEnv+"="+root+"|"+strconv.Itoa(int(port))+"|"+stage)
 	out, err := child.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +247,7 @@ func killedChild(t *testing.T, root string, port uint16) {
 	go func() {
 		sc := bufio.NewScanner(out)
 		for sc.Scan() {
-			if sc.Text() == "child-ready" {
+			if sc.Text() == line {
 				ready <- true
 				return
 			}
@@ -222,4 +284,211 @@ func freePort(t *testing.T) uint16 {
 		t.Fatal(err)
 	}
 	return port
+}
+
+// INV-53, INV-54: a first start killed at each stage of the fault seam is removed and redone by
+// the next Open, and a cluster that may hold events never is.
+func TestOpen_FinishesAKilledFirstStart(t *testing.T) {
+	if os.Getenv("DATABASE_URL") != "" {
+		t.Skip("needs the embedded server")
+	}
+	ctx := context.Background()
+
+	recovered := []struct {
+		name, stage string
+		prepare     func(t *testing.T, data string)
+	}{
+		{"killed at started after dropping the ledger database", "started+drop", nil},
+		{"killed at started", "started", nil},
+		{"killed at migrated", "migrated", nil},
+		{"a truncated marker plus a sentinel", "marked", func(t *testing.T, data string) { writeMarkerText(t, data, "") }},
+		{"a torn marker plus a sentinel", "marked", func(t *testing.T, data string) { writeMarkerText(t, data, "proofbound-v") }},
+	}
+	for _, tc := range recovered {
+		t.Run(tc.name, func(t *testing.T) {
+			root, port := t.TempDir(), freePort(t)
+			data := filepath.Join(root, "db")
+			killedChildAt(t, root, port, tc.stage)
+			if _, err := os.Stat(sentinelPath(data)); err != nil {
+				t.Fatalf("precondition: the killed first start leaves its sentinel: %v", err)
+			}
+			if tc.prepare != nil {
+				tc.prepare(t, data)
+			}
+			if state, err := readMarker(data); err != nil || state != markerAbsent {
+				t.Fatalf("precondition: no recognized marker, got state=%v err=%v", state, err)
+			}
+			seq := openAppendClose(t, root, port)
+			assertOneEventAt(t, root, port, seq)
+			if _, err := os.Stat(sentinelPath(data)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the sentinel must be gone after a finished Open: %v", err)
+			}
+			logText, _ := os.ReadFile(serverLogPath(data))
+			if !strings.Contains(string(logText), "was left half-made by a proofbound stopped during its first start; it never held a ledger, so it was removed and initialized again") {
+				t.Fatalf("the server log should record the recovery:\n%s", logText)
+			}
+		})
+	}
+
+	// The kill came between the marker rename and the sentinel removal. Open returning is what
+	// makes events possible, so a real cluster never holds one here; the child plants one anyway,
+	// so that a wrong removal is visible as a lost event.
+	t.Run("killed at marked keeps its event and removes the sentinel", func(t *testing.T) {
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		killedChildAt(t, root, port, "marked+event")
+		if _, err := os.Stat(sentinelPath(data)); err != nil {
+			t.Fatalf("precondition: the sentinel is still there: %v", err)
+		}
+		if state, err := readMarker(data); err != nil || state != markerRecognized {
+			t.Fatalf("precondition: the marker is in place, got state=%v err=%v", state, err)
+		}
+		assertOneEventAt(t, root, port, 1)
+		if _, err := os.Stat(sentinelPath(data)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("the sentinel must be removed: %v", err)
+		}
+	})
+
+	t.Run("a cluster older than a planted sentinel is never removed", func(t *testing.T) {
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		seq := openAppendClose(t, root, port)
+		if err := os.Remove(filepath.Join(data, identityMarkerName)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(sentinelPath(data), []byte("stale\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(filepath.Join(data, "PG_VERSION"), old, old); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(ctx, Config{Root: root, Port: port})
+		if err == nil {
+			_ = s.Close()
+			t.Fatal("an unmarked cluster older than the sentinel must not open as a fresh start")
+		}
+		assertStuckAdvice(t, err, data)
+		writeMarkerText(t, data, proofboundEmbeddedIdentity.marker+"\n")
+		assertOneEventAt(t, root, port, seq)
+	})
+
+	t.Run("an unknown marker plus a sentinel is refused and nothing is removed", func(t *testing.T) {
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		killedChildAt(t, root, port, "marked")
+		writeMarkerText(t, data, "unknown\n")
+		canary := writeCanary(t, data)
+		s, err := Open(ctx, Config{Root: root, Port: port})
+		if err == nil {
+			_ = s.Close()
+			t.Fatal("an unknown marker must be refused")
+		}
+		if !errors.Is(err, ErrMigrate) || !strings.Contains(err.Error(), "unrecognized embedded identity marker") {
+			t.Fatalf("want the unrecognized-marker refusal, got %v", err)
+		}
+		assertCanary(t, canary)
+	})
+
+	t.Run("a leftover marker temp file beside a valid marker is ignored", func(t *testing.T) {
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		seq := openAppendClose(t, root, port)
+		tmp := filepath.Join(data, identityMarkerName+".tmp")
+		if err := os.WriteFile(tmp, []byte("garbage"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		assertOneEventAt(t, root, port, seq)
+		if got, err := os.ReadFile(filepath.Join(data, identityMarkerName)); err != nil || string(got) != proofboundEmbeddedIdentity.marker+"\n" {
+			t.Fatalf("marker=%q err=%v", got, err)
+		}
+	})
+}
+
+func firstStartEvent(t *testing.T, nativeID string) core.Event {
+	t.Helper()
+	g, err := core.NewIDGenerator(core.IDGeneratorConfig{Entropy: crand.Reader, Now: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := g.NewEvent(core.NewEventParams{Source: core.SourceGit, NativeID: nativeID, Kind: core.KindCommitRecorded, OccurredAt: time.Unix(99, 0), Payload: json.RawMessage(`{"sha":"a"}`), ConnectorVersion: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+// openAppendClose opens root (which must serve), appends one event and closes it, returning the
+// event's seq.
+func openAppendClose(t *testing.T, root string, port uint16) int64 {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, Config{Root: root, Port: port})
+	if err != nil {
+		t.Fatalf("Open must serve: %v", err)
+	}
+	sy, err := s.BeginSync(ctx, "git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, inserted, err := sy.Append(ctx, firstStartEvent(t, "first-start-"+strconv.FormatInt(time.Now().UnixNano(), 10)))
+	if err != nil || !inserted {
+		t.Fatalf("append: inserted=%v err=%v", inserted, err)
+	}
+	if err = sy.Finish(ctx, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return r.Seq
+}
+
+// assertOneEventAt re-opens root and requires exactly one event, at seq (INV-31).
+func assertOneEventAt(t *testing.T, root string, port uint16, seq int64) {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, Config{Root: root, Port: port})
+	if err != nil {
+		t.Fatalf("re-open: %v", err)
+	}
+	defer func() { _ = s.Close() }()
+	var got []int64
+	if err = s.ReadEvents(ctx, Filter{}, func(r Record) error { got = append(got, r.Seq); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != seq {
+		t.Fatalf("want one event at seq %d, got %v", seq, got)
+	}
+}
+
+func assertStuckAdvice(t *testing.T, err error, data string) {
+	t.Helper()
+	want := data + " has no identity marker and did not answer as a ledger. If a proofbound was stopped during its first start, it holds no events: remove " + data + " and run again. If it is a ledger from before 2026-09-10, keep it and report this"
+	if !errors.Is(err, ErrMigrate) || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "server log: "+serverLogPath(data)) {
+		t.Fatalf("want the stuck-cluster advice, got %v", err)
+	}
+}
+
+func writeMarkerText(t *testing.T, data, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(data, identityMarkerName), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeCanary(t *testing.T, dir string) string {
+	t.Helper()
+	p := filepath.Join(dir, "canary")
+	if err := os.WriteFile(p, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func assertCanary(t *testing.T, p string) {
+	t.Helper()
+	if got, err := os.ReadFile(p); err != nil || string(got) != "keep me" {
+		t.Fatalf("the data directory was emptied: canary=%q err=%v", got, err)
+	}
 }

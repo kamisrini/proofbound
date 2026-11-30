@@ -61,6 +61,10 @@ func (c Config) normalized() (Config, error) {
 	if nested(c.DataDir, c.RuntimeDir) {
 		return Config{}, fmt.Errorf("%w: DataDir and RuntimeDir overlap", ErrConfig)
 	}
+	// INV-27: the library's RemoveAll(runtimePath) would take the first-start sentinel.
+	if c.RuntimeDir == sentinelPath(c.DataDir) {
+		return Config{}, fmt.Errorf("%w: RuntimeDir must not be the first-start sentinel %s", ErrConfig, c.RuntimeDir)
+	}
 	want := c.DataDir + ".lock"
 	if c.LockPath != "" {
 		got, e := filepath.Abs(c.LockPath)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -199,6 +200,53 @@ func TestOpen_FailureRoutesReleaseTheLock(t *testing.T) {
 		}
 		assertLockAvailable(t, Config{Root: root, BinariesDir: binariesFile})
 	})
+
+	// INV-33: the library answers a PG_VERSION mismatch, or a missing one, by wiping the
+	// directory; Open refuses both ledger-bearing cases first. The fixtures are real clusters.
+	t.Run("a data directory written by another PostgreSQL major", func(t *testing.T) {
+		if os.Getenv("DATABASE_URL") != "" {
+			t.Skip("needs the embedded server")
+		}
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		openAppendClose(t, root, port)
+		if err := os.WriteFile(filepath.Join(data, "PG_VERSION"), []byte("15\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		canary := writeCanary(t, data)
+		s, err := Open(context.Background(), Config{Root: root, Port: port})
+		if s != nil {
+			_ = s.Close()
+		}
+		assertCanary(t, canary)
+		want := data + " was written by PostgreSQL 15, and this proofbound runs 16; refusing to start it (it would be wiped). Run the release that wrote it, or report this; do not delete " + data
+		if !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), want) || s != nil {
+			t.Fatalf("store=%v error=%v", s, err)
+		}
+		assertLockAvailable(t, Config{Root: root})
+	})
+
+	t.Run("an identity marker with no PG_VERSION", func(t *testing.T) {
+		if os.Getenv("DATABASE_URL") != "" {
+			t.Skip("needs the embedded server")
+		}
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		openAppendClose(t, root, port)
+		if err := os.Remove(filepath.Join(data, "PG_VERSION")); err != nil {
+			t.Fatal(err)
+		}
+		canary := writeCanary(t, data)
+		s, err := Open(context.Background(), Config{Root: root, Port: port})
+		if s != nil {
+			_ = s.Close()
+		}
+		assertCanary(t, canary)
+		if !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "has an identity marker but no PG_VERSION") || s != nil {
+			t.Fatalf("store=%v error=%v", s, err)
+		}
+		assertLockAvailable(t, Config{Root: root})
+	})
 }
 
 func assertLockAvailable(t *testing.T, cfg Config) {
@@ -250,3 +298,70 @@ func TestConfig_ReplayImportRequiresTwinRoot(t *testing.T) {
 }
 
 func validSurfaceEvent(t *testing.T) core.Event { t.Helper(); return core.Event{} }
+
+// INV-53 rules 1 and 7, INV-26: the sentinel fails closed, cannot be configured into the
+// library's RemoveAll, and is never touched in DatabaseURL mode.
+func TestOpen_FirstStartSentinelFailsClosed(t *testing.T) {
+	if os.Getenv("DATABASE_URL") != "" {
+		t.Skip("needs the embedded server")
+	}
+	ctx := context.Background()
+
+	t.Run("an unwritable sentinel fails Open before Start", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("needs POSIX permissions enforced on this user")
+		}
+		root := t.TempDir()
+		data := filepath.Join(root, "db")
+		for _, dir := range []string{data, filepath.Join(root, "pgrun")} {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(data+".lock", nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(root, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+		s, err := Open(ctx, Config{Root: root, Port: freePort(t)})
+		if !errors.Is(err, ErrMigrate) || !strings.Contains(err.Error(), "write the first-start sentinel") || s != nil {
+			t.Fatalf("store=%v error=%v", s, err)
+		}
+		if _, err := os.Stat(filepath.Join(data, "PG_VERSION")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("initdb ran although the sentinel could not be written: %v", err)
+		}
+		assertLockAvailable(t, Config{Root: root})
+	})
+
+	t.Run("a RuntimeDir that is the sentinel path is refused", func(t *testing.T) {
+		root := t.TempDir()
+		data := filepath.Join(root, "db")
+		s, err := Open(ctx, Config{Root: root, DataDir: data, RuntimeDir: data + ".first-start"})
+		if !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "first-start sentinel") || s != nil {
+			t.Fatalf("store=%v error=%v", s, err)
+		}
+	})
+
+	t.Run("a DatabaseURL Open leaves no sentinel", func(t *testing.T) {
+		rootA, portA := t.TempDir(), freePort(t)
+		a, err := Open(ctx, Config{Root: rootA, Port: portA})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = a.Close() }()
+		rootB := t.TempDir()
+		url := fmt.Sprintf("postgres://proofbound:proofbound@127.0.0.1:%d/proofbound?sslmode=disable", portA)
+		b, err := Open(ctx, Config{Root: rootB, DatabaseURL: url})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(sentinelPath(filepath.Join(rootB, "db"))); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("DatabaseURL mode wrote a sentinel: %v", err)
+		}
+	})
+}

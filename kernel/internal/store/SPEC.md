@@ -641,7 +641,9 @@ never reused and never renumbered: it is cited from code comments, tests, and re
     and adopt this ledger's postmaster — the two-writer failure reached by configuration
     instead of by a race.* **AMENDED (round 3):** the
     `HeartbeatInterval >= StaleLockAfter` clause is gone with both fields — there is no
-    lock timing left to get wrong.
+    lock timing left to get wrong. **AMENDED (2026-11-29, INV-53):** the first-start sentinel
+    `<DataDir>.first-start` joins the lock-path clause: a `RuntimeDir` that IS the sentinel path
+    is refused with `ErrConfig`, because the library's `RemoveAll(runtimePath)` would take it.
 28. **INV-28 — Orphan adoption and its limit.** When a live postmaster already serves this
     `DataDir`, `Open` adopts it instead of starting a second one, and `Close` shuts it down
     (self-healing after a crash) — unless this Store lost its lock, in which case the server
@@ -666,7 +668,10 @@ never reused and never renumbered: it is cited from code comments, tests, and re
     server serving any other directory is never stopped. The lock proves ownership only of the directory
     it sits beside, so nothing is stopped unless the held lock is the one beside `DataDir`'s
     symlink-resolved path: a live server reached through a symlinked data directory belongs to
-    whoever holds the real directory's lock.
+    whoever holds the real directory's lock. **AMENDED (2026-11-29, INV-53 rule 4):** the orphan
+    of a cluster with no identity marker and no first-start sentinel is still stopped, and that
+    `Open` then fails with the stuck-cluster advice (remove the directory if a first start was
+    stopped; keep and report it if it is a ledger from before 2026-09-10) and removes nothing.
 29. **INV-29 — Two roots coexist.** Two `Store`s on different Roots are open simultaneously,
     because the default port is derived from `DataDir` (§ 4, F10).
 
@@ -701,7 +706,14 @@ above is thematic (see the note at the top of this section).
     the lock. *embedded-postgres answers a `PG_VERSION` mismatch by wiping the directory
     and re-initialising it, so a dependency bump that moves the default major would
     silently empty the ledger and report success — the § 4 F2 amnesia trap arriving
-    through the dependency graph, where no diff says "delete the ledger".*
+    through the dependency graph, where no diff says "delete the ledger".* **IMPLEMENTED
+    (2026-11-29, `docs/plans/first-start-crash-spec.md` rule 5):** until now `store.go` had no
+    version check. In embedded mode, before `server.Start`, a `PG_VERSION` whose text does not
+    prefix the configured version (the library's own `dataDirIsValid` rule; the configured major
+    is pinned as `embeddedVersion`) returns `ErrConfig` naming both majors, with the next step
+    ("Run the release that wrote it, or report this; do not delete `<DataDir>`"), and releases
+    the lock. A recognized identity marker with `PG_VERSION` absent is refused the same way: that
+    ledger lost its cluster files and the library would `RemoveAll` it.
 34. **INV-34 — `Finish` reports success only after the journal row is written.** A refused
     write is a failed `Finish`, and a retry after the obstacle clears actually writes:
     `finished_at` is non-NULL and `events_appended` is the derived count. *Flag-then-write
@@ -913,6 +925,29 @@ above is thematic (see the note at the top of this section).
     missed rollback does not poison the pool — what this invariant buys is that the
     rollback SUCCEEDS instead of failing on a dead context (§ 4, F29's note on asserting
     the right consequence).
+53. **INV-53 — A first start that never finished is recognized and redone.** In embedded mode,
+    after the lock is held and before `server.Start`, `Open` writes the sentinel
+    `<DataDir>.first-start` when `PG_VERSION` and the identity marker are both absent (a failed
+    write fails `Open` before `Start`). The marker is written through
+    `.proofbound-identity.tmp` and a rename, only when absent or different, and the sentinel is
+    removed after it (`ErrNotExist` counts as removed; any other error fails `Open`). Only a
+    recognized marker (the current or the legacy-cluster marker, compared trimmed) counts; a missing, empty or
+    torn one (a strict prefix of a known marker) is absent; anything else keeps the
+    unrecognized-marker refusal. On the next `Open`, a sentinel with an absent marker and a
+    `PG_VERSION` absent or not older than the sentinel is a first start that never finished:
+    the orphan is stopped (INV-28), `DataDir` is removed, `<DataDir>.log` records it, and the
+    start continues as a fresh one. A sentinel with a recognized marker is removed and `Open`
+    continues. A cluster with no sentinel and no marker cannot be told from a legacy cluster: it
+    is never removed, and a health-check timeout is reported with the stuck-cluster advice.
+    *Before this, a first start killed between `initdb` and the marker write failed every later
+    run forever (`DEF-FIRST-START-CRASH-001`; `docs/plans/first-start-crash-spec.md`).*
+54. **INV-54 — Open's own recovery never removes a real ledger.** INV-53's first case is the only
+    path in store that removes a data directory, and it never removes a directory with a
+    recognized marker, a directory without a sentinel, or a cluster older than the sentinel.
+    `DatabaseURL` mode reads and writes no sentinel (INV-26). *The library's own wipe
+    (`cleanDataDirectoryAndInit`) runs whenever `PG_VERSION` is missing or mismatched; INV-33
+    closes the mismatched case and the marker-without-`PG_VERSION` case. One case stays open on
+    purpose: no `PG_VERSION` and no recognized marker is treated as empty, as it always was.*
 
 ---
 
@@ -1485,7 +1520,7 @@ to an invariant about a different subject). P1 Task 9 adds the remaining mechani
 | INV-30 | Migrations apply from empty and create exactly the pinned ledger objects | integration_test.go::TestStoreAppendDuplicateRevisionAndRead |
 | INV-31 | A second Open applies no migration and preserves every row | integration_test.go::TestStoreAppendDuplicateRevisionAndRead |
 | INV-32 | A migration failure returns ErrMigrate and no Store, and a post-lock Open failure strands no lock | integration_test.go::TestStoreAppendDuplicateRevisionAndRead |
-| INV-33 | A data directory written by another PostgreSQL major is refused before initdb | surface_test.go::TestOpen_FailureRoutesReleaseTheLock |
+| INV-33 | A data directory written by another PostgreSQL major (a real cluster whose PG_VERSION reads 15) is refused with ErrConfig naming 15 and 16 and the next step, before the library can wipe it: the canary survives and the lock is released; a recognized marker with PG_VERSION deleted is refused the same way | surface_test.go::TestOpen_FailureRoutesReleaseTheLock |
 | INV-34 | Finish reports success only after the journal row is written | integration_test.go::TestStoreAppendDuplicateRevisionAndRead |
 | INV-35 | yield may use the Store, and a walk longer than one page yields every row exactly once | integration_test.go::TestReadEventsPagingIsReentrant |
 | INV-35 | Paging is invisible across an unrestricted multi-page walk and callbacks may re-enter the Store | integration_test.go::TestReadEventsPagingIsReentrant |
@@ -1523,8 +1558,15 @@ to an invariant about a different subject). P1 Task 9 adds the remaining mechani
 | INV-16 | The SQL scan reads EVERY non-test .go file in the package, in or out of this build — a build-excluded file still ships SQL, and reading everything is the only direction that cannot hide it | surface_test.go::TestSurface_NilAndClosedHandles |
 | INV-51 | A projection rollback runs on a context detached from the caller's, so it succeeds when the caller's context is what died | integration_test.go::TestStoreWithTxCommitRollbackAndStop |
 | INV-16 | The mutating-SQL scan judges a STATEMENT, folding concatenated literals and named consts (incl. consts that are themselves concatenations) | surface_test.go::TestSurface_NilAndClosedHandles |
-| INV-28 | A server orphaned by a killed process is stopped by the next Open, which then serves; it is recognized even with no identity marker; neither a live server reached through a symlinked data directory nor a server for ANOTHER data directory named by this one's postmaster.pid is ever stopped | orphan_test.go::TestOpen_StopsAnOrphanOfThisDataDir |
+| INV-28 | A server orphaned by a killed process is stopped by the next Open, which then serves; it is recognized even with no identity marker, and that Open (no marker, no sentinel) then fails with the stuck-cluster advice and keeps a canary; neither a live server reached through a symlinked data directory nor a server for ANOTHER data directory named by this one's postmaster.pid is ever stopped | orphan_test.go::TestOpen_StopsAnOrphanOfThisDataDir |
 | INV-52 | The embedded server's own output (initdb, pg_ctl, server log) goes to `<DataDir>.log`, beside the data directory, never to the process's stdout, which carries only the CLI's output; a start failure names that log | server_log_test.go::TestEmbeddedServerOutputGoesToLogFile |
+| INV-52 | A first start recovered by INV-53 is recorded in `<DataDir>.log` ("was left half-made by a proofbound stopped during its first start; it never held a ledger, so it was removed and initialized again"), and nothing extra goes to the CLI | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
+| INV-53 | A first start killed at "started" (also after dropping the ledger database), at "migrated", or leaving a truncated or torn marker beside its sentinel is removed and redone by the next Open, which serves, appends, and re-opens with the event at its seq; the sentinel is gone afterwards | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
+| INV-53 | A kill between the marker rename and the sentinel removal keeps its event and removes the sentinel; an unknown marker beside a sentinel is refused and its canary survives; a leftover marker temp file is ignored | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
+| INV-53 | An unwritable sentinel fails Open before Start (no PG_VERSION is created) and releases the lock | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
+| INV-27 | A RuntimeDir that IS the first-start sentinel path is refused with ErrConfig | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
+| INV-54 | A cluster older than a planted sentinel, its marker removed, is never removed: Open fails with the stuck-cluster advice, and after the marker is restored its event is still at its seq | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
+| INV-54 | A DatabaseURL Open reads and writes no sentinel | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
 
 Some invariants own more than one row, and the count is deliberately NOT enumerated here: an enumeration is a hand-maintained copy of something the table already states, and every such copy in this project has gone stale (round-7 M12 found the suite duration in four homes with four values; a prose count of "five invariants own two rows" was wrong by the time it was read). `grep -c '^| INV-44 |' SPEC.md` is the answer. Where an invariant does own several rows, the extra rows
 proves a mechanism the first row's test cannot reach — a walk longer than one page; a loss

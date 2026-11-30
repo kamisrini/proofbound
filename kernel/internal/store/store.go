@@ -100,22 +100,43 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 				return nil, fmt.Errorf("%w: prepare embedded postgres directory: %v", ErrMigrate, err)
 			}
 		}
+		// INV-53: a first start that never finished is removed and redone.
+		if err = recoverFirstStart(ctx, cfg); err != nil {
+			_ = lock.close()
+			return nil, fmt.Errorf("%w: finish a first start that was stopped (server log: %s): %v", ErrMigrate, serverLogPath(cfg.DataDir), err)
+		}
 		identity, err = embeddedIdentityFor(cfg.DataDir)
 		if err != nil {
 			_ = lock.close()
 			return nil, fmt.Errorf("%w: embedded identity: %v", ErrMigrate, err)
 		}
+		// INV-33: the library would wipe a mismatched or missing PG_VERSION.
+		if err = checkClusterVersion(cfg.DataDir); err != nil {
+			_ = lock.close()
+			if errors.Is(err, ErrConfig) {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w: read PG_VERSION: %v", ErrMigrate, err)
+		}
 		if err = stopOrphan(ctx, cfg, identity); err != nil {
 			_ = lock.close()
 			return nil, fmt.Errorf("%w: embedded postgres (server log: %s): %v", ErrMigrate, serverLogPath(cfg.DataDir), err)
 		}
+		if err = writeSentinelIfFirstStart(cfg.DataDir); err != nil {
+			_ = lock.close()
+			return nil, fmt.Errorf("%w: write the first-start sentinel: %v", ErrMigrate, err)
+		}
 		port := embeddedPort(cfg.Port)
-		server = embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().Logger(serverLog(cfg.DataDir)).Port(uint32(port)).DataPath(cfg.DataDir).RuntimePath(cfg.RuntimeDir).BinariesPath(cfg.BinariesDir).Username(identity.username).Password(identity.password).Database(identity.database))
+		server = embeddedpostgres.NewDatabase(embeddedpostgres.DefaultConfig().Version(embeddedVersion).Logger(serverLog(cfg.DataDir)).Port(uint32(port)).DataPath(cfg.DataDir).RuntimePath(cfg.RuntimeDir).BinariesPath(cfg.BinariesDir).Username(identity.username).Password(identity.password).Database(identity.database))
 		if err = server.Start(); err != nil {
 			_ = lock.close()
+			if advice := stuckAdvice(cfg.DataDir, err); advice != nil {
+				return nil, advice
+			}
 			return nil, fmt.Errorf("%w: embedded postgres (server log: %s): %v", ErrMigrate, serverLogPath(cfg.DataDir), err)
 		}
 		stopServer = func() { _ = server.Stop() }
+		reachStage("started")
 		cfg.DatabaseURL = fmt.Sprintf("postgres://%s:%s@127.0.0.1:%d/%s?sslmode=disable", identity.username, identity.password, port, identity.database)
 	}
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
@@ -137,18 +158,26 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 		return nil, fmt.Errorf("%w: %v", ErrMigrate, err)
 	}
 	if server != nil {
-		if err = os.WriteFile(filepath.Join(cfg.DataDir, ".proofbound-identity"), []byte(identity.marker+"\n"), 0o600); err != nil {
+		reachStage("migrated")
+		if err = writeMarker(cfg.DataDir, identity.marker); err != nil {
 			pool.Close()
 			stopServer()
 			_ = lock.close()
 			return nil, fmt.Errorf("%w: record embedded identity: %v", ErrMigrate, err)
+		}
+		reachStage("marked")
+		if err = removeSentinel(cfg.DataDir); err != nil {
+			pool.Close()
+			stopServer()
+			_ = lock.close()
+			return nil, fmt.Errorf("%w: remove the first-start sentinel: %v", ErrMigrate, err)
 		}
 	}
 	return &Store{pool: pool, lock: lock, cfg: cfg, embedded: server}, nil
 }
 
 func embeddedIdentityFor(dataDir string) (embeddedIdentity, error) {
-	data, err := os.ReadFile(filepath.Join(dataDir, ".proofbound-identity"))
+	data, err := os.ReadFile(filepath.Join(dataDir, identityMarkerName))
 	if err == nil {
 		switch strings.TrimSpace(string(data)) {
 		case proofboundEmbeddedIdentity.marker:

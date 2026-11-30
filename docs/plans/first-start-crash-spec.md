@@ -2,7 +2,7 @@
 
 **Status:** draft 3, 2026-11-29, accepted for build (Law 11 budget spent: round 2 found 1 MED, fixed
 here without a third round).
-Resolves `DEF-FIRST-START-CRASH-001` when built.
+Resolves `DEF-FIRST-START-CRASH-001`. **Built 2026-11-29** under `CI-first-start-crash-k4w9tq`.
 **Owner context:** the owner put this item in the v0.3.2 launch scope on 2026-11-29 ("yes to all").
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
 **Package:** `kernel/internal/store` (Law 6: its `SPEC.md` gains the rows in §6 before code).

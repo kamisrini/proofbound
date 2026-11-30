@@ -208,6 +208,7 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   warranty issued before the fix that cites one verifies INVALID. Existing ledgers are migrated on
   first use. Found by the first live agent run. Spec:
   [needs-work-blocks-spec.md](../../plans/needs-work-blocks-spec.md).
+- **Fixed:** a `proofbound` stopped during its very first start no longer breaks every later run; the next start finishes it (a database that never held events), and a database written by another PostgreSQL version is refused instead of wiped. Spec: [first-start-crash-spec.md](../../plans/first-start-crash-spec.md).
 - **New demo: [the agent goes off-script](DEMO-AGENT.md).** By hand, about 15 minutes: an agent's
   change edits a file outside its spec's area and ships a test that cannot fail; the line is named,
   the reviewer's finding is signed, and nothing is warranted until the redo.
