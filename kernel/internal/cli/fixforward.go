@@ -506,11 +506,6 @@ type fixfwdEnv struct {
 	// reviewer is the declared reviewer of C's verdicts; pass is whether C itself passes.
 	reviewer func(c string) string
 	pass     func(c string) bool
-	// rangeBase is the base of the range being judged ("" for `warranty verify`): a record whose base
-	// is older could hide a line removed before the range and added back by a covered commit
-	// (code review F1). hidden asks, with no range base, for that removal rule instead.
-	rangeBase string
-	hidden    bool
 }
 
 // headBlob is the bytes at path in head, nil when absent or not a regular file.
@@ -545,13 +540,9 @@ func (e *fixfwdEnv) verifyFixfwd(ctx context.Context, r fixfwdRecord) string {
 	if why := baseProblem(ctx, e.root, r.base, c, e.head, r.covers); why != "" {
 		return why
 	}
-	if e.rangeBase != "" && !isAncestor(ctx, e.root, e.rangeBase, r.base) {
-		return "its base " + short(r.base, 12) + " is older than the range's base " + short(e.rangeBase, 12) + ", so a line removed before the range and added back would not be judged; review the fix again from --base " + short(e.rangeBase, 12)
-	}
-	if e.hidden {
-		if why := hiddenRemoval(ctx, e.root, r); why != "" {
-			return why
-		}
+	// No other commit in base..C touched the unit's files (code review H1): one could hide a line.
+	if why := interveningRule(ctx, e.root, r.base, c, r.covers); why != "" {
+		return why
 	}
 	if rv := e.reviewer(c); rv == "" || pbwarranty.KeyName(rv) != name {
 		return "it is signed by " + printableUnit(r.by) + ", not by " + short(c, 12) + "'s reviewer"
@@ -737,46 +728,46 @@ func fixedForwardReason(recs []fixfwdRecord, was checkLine) string {
 
 // checkFixfwdEnv is the env `check` judges with: the range's claims, the ledger's owners and C's
 // state as `check` computed it.
-// hiddenRemoval is the code review F1 rule with no range base: a commit in base..C that is not a
-// descendant of the earliest covered commit's first parent and removes lines from a path of the unit
-// could hide a line a covered commit adds back, so the record fixes nothing.
-func hiddenRemoval(ctx context.Context, root string, r fixfwdRecord) string {
-	earliest := ""
-	for _, a := range r.covers {
-		first := true
-		for _, b := range r.covers {
-			first = first && (a == b || !isAncestor(ctx, root, b, a))
-		}
-		if first {
-			earliest = a
-			break
-		}
+// interveningProblem is the one rule a review of the whole change and its FIXFWD record obey (code
+// review H1, fix-forward-spec §11 N1 amended): no commit in base..C other than C and its covered
+// commits may touch a path of the unit that is not housekeeping; a merge is compared with its first
+// parent and any change counts. Otherwise another change's edit (a line removed and added back by a
+// covered commit, or brought in by a merge) could hide what the unit judges. "" when none does.
+func interveningProblem(ctx context.Context, root, base, c string, covers []string) string {
+	u, err := coveringUnit(ctx, root, base, c, covers)
+	if err != nil {
+		return "the unit cannot be read: " + err.Error()
 	}
-	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", earliest+"^1"))
-	u, err := coveringUnit(ctx, root, r.base, r.commit, r.covers)
-	if err != nil || len(parent) != 40 {
-		return "the unit cannot be read"
-	}
-	inP := map[string]bool{}
+	var paths []string
 	for _, p := range u.Paths {
-		inP[p] = true
+		if !housekeepingPath(p) {
+			paths = append(paths, p)
+		}
 	}
-	for _, m := range strings.Fields(gitOutput(ctx, root, "rev-list", r.base+".."+r.commit, "--")) {
-		if m != parent && isAncestor(ctx, root, parent, m) {
+	if len(paths) == 0 {
+		return ""
+	}
+	skip := map[string]bool{c: true}
+	for _, a := range covers {
+		skip[a] = true
+	}
+	for _, m := range strings.Fields(gitOutput(ctx, root, "rev-list", base+".."+c, "--")) {
+		if skip[m] {
 			continue
 		}
-		changes, err := commitChanges(ctx, root, m)
-		if err != nil {
-			return err.Error()
-		}
-		for _, ch := range changes {
-			if inP[ch.path] && ch.removes {
-				return short(m, 12) + ", before the first covered commit, removes lines from " + printableUnit(ch.path) + ": a line added back would not be judged; review the fix again from a later base"
-			}
+		from := oneCommitUnit(ctx, root, m).From
+		changed := strings.TrimSpace(gitOutput(ctx, root, append([]string{"--literal-pathspecs", "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", from, m, "--"}, paths...)...))
+		if changed != "" {
+			first := strings.SplitN(changed, "\n", 2)[0]
+			return short(m, 12) + ", not a commit this review covers, changed " + printableUnit(first) + " between the base " + short(base, 12) + " and " + short(c, 12) + "; review each commit on its own, or base the review after that change"
 		}
 	}
 	return ""
 }
+
+// interveningRule is interveningProblem; a variable only so a test can seal what an honest seal
+// refuses, and prove `check` and `warranty verify` refuse it on their own.
+var interveningRule = interveningProblem
 
 func checkFixfwdEnv(ctx context.Context, root, base string, lines []checkLine, owners func(string) []string) (*fixfwdEnv, error) {
 	head, err := resolveCommit(ctx, root, "HEAD")
@@ -791,7 +782,7 @@ func checkFixfwdEnv(ctx context.Context, root, base string, lines []checkLine, o
 	for _, l := range lines {
 		state[l.commit] = l.state
 	}
-	return &fixfwdEnv{root: root, head: head, sigs: sigs, rangeBase: base,
+	return &fixfwdEnv{root: root, head: head, sigs: sigs,
 		inRange: func(c string) bool { _, ok := state[c]; return ok },
 		owners:  owners,
 		reviewer: func(c string) string {
@@ -895,6 +886,9 @@ func reviewCoverage(ctx context.Context, root, sha, base string, lines []checkLi
 	if err != nil {
 		return reviewUnit{}, "", nil, err
 	}
+	if why := interveningRule(ctx, root, base, sha, covers); why != "" {
+		return reviewUnit{}, "", nil, fmt.Errorf("a review of the whole change cannot start there: %s", why)
+	}
 	return u, change, droppedPromises(ctx, truth, covers, fresh), nil
 }
 
@@ -939,6 +933,10 @@ func needsBase(ctx context.Context, root string, ledger *store.Store, sha, base 
 			lines = append(lines, checkLine{commit: a})
 		}
 		if err := classifyClaims(ctx, root, ledger, lines); err != nil {
+			return nil, err
+		}
+		// Its reviews count as check counts them, with the keys the root commit itself declares.
+		if err := applySignedReviews(ctx, root, ledger, outside[len(outside)-1], lines); err != nil {
 			return nil, err
 		}
 		for _, l := range lines {
@@ -1353,7 +1351,6 @@ func warrantyV2Problem(ctx context.Context, repo string, b pbwarranty.Body) stri
 			return owners
 		},
 		reviewer: func(string) string { return reviewer },
-		hidden:   true,
 		pass:     func(c string) bool { return c == b.Commit },
 	}
 	if why := env.verifyFixfwd(ctx, r); why != "" {

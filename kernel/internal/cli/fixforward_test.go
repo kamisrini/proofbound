@@ -755,16 +755,51 @@ func ffSmall(t *testing.T) (*ffFixture, string) {
 	return f, ffCommit(t, r, "owner-a", "specify; declare the keys")
 }
 
-// TestFixForwardOlderBaseHidesNothing is code review F1: D, before the pull request's base, deletes
-// L; A adds L back; a review of the whole change from X, before D, sees no change to L. check
-// refuses a record base older than its range's base, and verify (no range) refuses a record whose
-// unit a commit before the first covered commit removed lines from.
-func TestFixForwardOlderBaseHidesNothing(t *testing.T) {
+// ffSealRound seals sha's covering draft from base with the intervening-commit rule switched off,
+// as a dishonest seal could: what `check` and `warranty verify` must then refuse on their own.
+func (f *ffFixture) ffSealRound(t *testing.T, ledger *store.Store, sha, base string) {
+	t.Helper()
+	saved := interveningRule
+	interveningRule = func(context.Context, string, string, string, []string) string { return "" }
+	defer func() { interveningRule = saved }()
+	if out, err := ffDraft(t, f.root, ledger, sha, base, ffDecide("alice", "SATISFIED", "accept")); err != nil {
+		t.Fatalf("draft round the rule: %v\n%s", err, out)
+	}
+	if out, err := f.ffSeal(t, ledger, sha, "alice"); err != nil {
+		t.Fatalf("seal round the rule: %v\n%s", err, out)
+	}
+}
+
+// ffBlockedEverywhere asserts that A is not fixed forward by check from each base, and that B's
+// warranty is refused by export's own verification, both naming the intervening commit.
+func (f *ffFixture) ffBlockedEverywhere(t *testing.T, ledger *store.Store, a, b, culprit string, bases ...string) {
+	t.Helper()
 	ctx := context.Background()
+	why := culprit[:12] + ", not a commit this review covers, changed src/f.sh"
+	for _, base := range bases {
+		var out bytes.Buffer
+		_ = checkRange(ctx, f.root, ledger, base, false, false, &out)
+		if strings.Contains(out.String(), ffLine(a, "sdd:001-export", checkFixedForward)) || !strings.Contains(out.String(), why) {
+			t.Fatalf("check from %s:\n%s", base[:12], out.String())
+		}
+	}
+	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
+	var w bytes.Buffer
+	err := warrantyExport(ctx, f.root, ledger, b, filepath.Join(t.TempDir(), "w.json"), bases[0], &w)
+	if err == nil || !strings.Contains(err.Error(), why) {
+		t.Fatalf("export of B: %v", err)
+	}
+}
+
+// TestFixForwardOlderBaseHidesNothing is code review F1/H1: D deletes L; A adds L back; a review of
+// the whole change from X, before D, sees no change to L. A commit between the base and C that is not
+// covered and touches the unit's files makes the record fix nothing, from any check base, and verify
+// and draft refuse it too.
+func TestFixForwardOlderBaseHidesNothing(t *testing.T) {
 	f, x := ffSmall(t)
 	r := f.root
 	fixtureWrite(t, r, "src/f.sh", []byte("keep\n"))
-	prBase := ffCommit(t, r, "owner-a", "D: remove L")
+	d := ffCommit(t, r, "owner-a", "D: remove L")
 	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\n"))
 	a := ffCommit(t, r, "owner-a", "A: L again\n\nIntent: sdd:001-export")
 	fixtureWrite(t, r, "src/g.sh", []byte("g\n"))
@@ -774,24 +809,95 @@ func TestFixForwardOlderBaseHidesNothing(t *testing.T) {
 	ledger := openFixtureLedger(t)
 	defer func() { _ = ledger.Close() }()
 	syncFixture(t, r, ledger)
-	if out, err := ffDraft(t, r, ledger, b, x, ffDecide("alice", "SATISFIED", "accept")); err != nil || !strings.Contains(out, "it covers "+a[:12]) {
+	if out, err := ffDraft(t, r, ledger, b, x, nil); err == nil || !strings.Contains(err.Error(), d[:12]+", not a commit this review covers, changed src/f.sh") {
 		t.Fatalf("draft from X: %v\n%s", err, out)
+	}
+	f.ffSealRound(t, ledger, b, x)
+	ffCommit(t, r, "alice", "review B from X")
+	syncFixture(t, r, ledger)
+	f.ffBlockedEverywhere(t, ledger, a, b, d, d, x)
+}
+
+// TestFixForwardMergedMainHidesNothing is code review H1 (b): the branch forks at X with A0, merges
+// main, which holds D (removing L), then A adds L back and C fixes the change. D, and the merge
+// compared with its first parent, touch the unit's files: refused by draft, check and verify.
+func TestFixForwardMergedMainHidesNothing(t *testing.T) {
+	f, x := ffSmall(t)
+	r := f.root
+	ffGit(t, r, "owner-a", "checkout", "-q", "-b", "agent")
+	fixtureWrite(t, r, "src/a0.sh", []byte("a0\n"))
+	ffCommit(t, r, "owner-a", "A0\n\nIntent: sdd:001-export")
+	ffGit(t, r, "owner-a", "checkout", "-q", "main")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\n"))
+	d := ffCommit(t, r, "owner-a", "D: remove L")
+	ffGit(t, r, "owner-a", "checkout", "-q", "agent")
+	ffGit(t, r, "owner-a", "merge", "-q", "--no-ff", "--no-edit", "main")
+	merge := ffGit(t, r, "owner-a", "rev-parse", "HEAD")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\n"))
+	a := ffCommit(t, r, "owner-a", "A: L again\n\nIntent: sdd:001-export")
+	fixtureWrite(t, r, "src/g.sh", []byte("g\n"))
+	b := ffCommit(t, r, "owner-a", "C\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	if out, err := ffDraft(t, r, ledger, b, x, nil); err == nil || !strings.Contains(err.Error(), "changed src/f.sh") {
+		t.Fatalf("draft from X: %v\n%s", err, out)
+	}
+	f.ffSealRound(t, ledger, b, x)
+	ffCommit(t, r, "alice", "review C from X")
+	syncFixture(t, r, ledger)
+	_ = d // D also touches f.sh; the merge, newer, is named first
+	f.ffBlockedEverywhere(t, ledger, a, b, merge, x)
+}
+
+// TestFixForwardMergedMainUntouched is the code review M1 regression: a branch that merged main,
+// where main touched nothing of the change's files, is fixed forward from its fork and checked from
+// the merge base with main; and a release bundle from a base between the record's base and the
+// covered commits is complete.
+func TestFixForwardMergedMainUntouched(t *testing.T) {
+	ctx := context.Background()
+	f, x := ffSmall(t)
+	r := f.root
+	ffGit(t, r, "owner-a", "checkout", "-q", "-b", "agent")
+	fixtureWrite(t, r, "docs/notes.md", []byte("a release tag goes here\n"))
+	tag := ffCommit(t, r, "owner-a", "notes")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\nA0\n"))
+	a0 := ffCommit(t, r, "owner-a", "A0\n\nIntent: sdd:001-export")
+	ffGit(t, r, "owner-a", "checkout", "-q", "main")
+	fixtureWrite(t, r, "src/elsewhere.sh", []byte("e\n"))
+	mainTip := ffCommit(t, r, "owner-a", "main: unrelated")
+	ffGit(t, r, "owner-a", "checkout", "-q", "agent")
+	ffGit(t, r, "owner-a", "merge", "-q", "--no-ff", "--no-edit", "main")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\nA0 fixed\n"))
+	b := ffCommit(t, r, "owner-a", "C\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	if out, err := ffDraft(t, r, ledger, b, x, ffDecide("alice", "SATISFIED", "accept")); err != nil {
+		t.Fatalf("draft from the fork: %v\n%s", err, out)
 	}
 	if out, err := f.ffSeal(t, ledger, b, "alice"); err != nil {
 		t.Fatalf("seal: %v\n%s", err, out)
 	}
-	ffCommit(t, r, "alice", "review B from X")
+	ffCommit(t, r, "alice", "review C")
 	syncFixture(t, r, ledger)
-	var out bytes.Buffer
-	err := checkRange(ctx, r, ledger, prBase, false, false, &out)
-	if err == nil || !strings.Contains(out.String(), ffLine(a, "sdd:001-export", "NO REVIEW")) || !strings.Contains(out.String(), "its base "+x[:12]+" is older than the range's base "+prBase[:12]) {
-		t.Fatalf("check from the pull request's base:\n%s", out.String())
+	// From the merge base with main, from the fork, and from a tag between the fork and A0 (main's
+	// own unrelated code is UNCOVERED there, which says nothing about A0).
+	for _, base := range []string{mainTip, x, tag} {
+		var out bytes.Buffer
+		_ = checkRange(ctx, r, ledger, base, false, false, &out)
+		if !strings.Contains(out.String(), ffLine(a0, "sdd:001-export", checkFixedForward)) || !strings.Contains(out.String(), ffLine(b, "sdd:001-export", checkPass)) {
+			t.Fatalf("check from %s:\n%s", base[:12], out.String())
+		}
 	}
 	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
-	var w bytes.Buffer
-	err = warrantyExport(ctx, r, ledger, b, filepath.Join(t.TempDir(), "w.json"), prBase, &w)
-	if err == nil || !strings.Contains(err.Error(), prBase[:12]+", before the first covered commit, removes lines from src/f.sh") {
-		t.Fatalf("export of B: %v", err)
+	ix, _, err := bundleCompute(ctx, r, ledger, tag)
+	if err != nil || bundleVerified(ix) != len(ix.Entries) || len(ix.Entries) != 2 {
+		t.Fatalf("a release bundle from %s: %v %+v", tag[:12], err, ix.Entries)
 	}
 }
 

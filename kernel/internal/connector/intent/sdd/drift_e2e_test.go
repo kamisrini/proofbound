@@ -28,6 +28,7 @@ func TestDriftEndToEnd(t *testing.T) {
 	if out := m.mustRun("report", "drift"); out != "summary warranted=0 current=0 stale=0 other=0\n" {
 		t.Fatalf("an unwarranted tenant reported drift:\n%s", out)
 	}
+	m.declareReviewer() // signed reviews (CLI-INV-98): y's draft counts x's review as check does
 	x := m.commit("add auth", "Intent: sdd:add-auth")
 	m.mustRun("sync", "intent", "sdd")
 	m.mustRun("sync", "git")

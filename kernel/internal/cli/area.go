@@ -282,7 +282,10 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 				others = append(others, ps)
 			}
 		}
-		forced = rejectedPaths(ctx, root, u.Base, sha, u.Covers)
+		var err error
+		if forced, err = rejectedPaths(ctx, root, u.Base, sha, u.Covers); err != nil {
+			return res, err
+		}
 		res.Warnings = areaWarnings(ctx, root, u.Base, parent, res.Names)
 	}
 	raw, err := gitBytes(ctx, root, u.diff("diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z")...)
@@ -330,7 +333,7 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 // record, or flipping a reject to accept, never drops the rule. Any hunk of the unit in one of them,
 // or in a file a commit of base..C moved one into, needs a decision, whatever the area says. The
 // records are read unverified: that can only add hunks to decide, never remove one.
-func rejectedPaths(ctx context.Context, root, base, sha string, covers []string) map[string]bool {
+func rejectedPaths(ctx context.Context, root, base, sha string, covers []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, c := range covers {
 		for _, rel := range []string{areaRecordPath(c), testsRecordPath(c)} {
@@ -338,7 +341,7 @@ func rejectedPaths(ctx context.Context, root, base, sha string, covers []string)
 			if oid := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", "HEAD:"+rel)); oid != "" {
 				blobs[oid] = true
 			}
-			for _, f := range strings.Fields(gitOutput(ctx, root, "log", "--full-history", "--format=", "--raw", "--no-abbrev", "--no-renames", base+"..HEAD", "--", rel)) {
+			for _, f := range strings.Fields(gitOutput(ctx, root, "log", "-m", "--full-history", "--format=", "--raw", "--no-abbrev", "--no-renames", base+"..HEAD", "--", rel)) {
 				if len(f) == 40 && sha40RE.MatchString(f) && f != strings.Repeat("0", 40) {
 					blobs[f] = true
 				}
@@ -368,9 +371,11 @@ func rejectedPaths(ctx context.Context, root, base, sha string, covers []string)
 		}
 	}
 	if len(out) > 0 {
-		_ = closeOverMoves(ctx, root, base, sha, out)
+		if err := closeOverMoves(ctx, root, base, sha, out); err != nil {
+			return nil, err
+		}
 	}
-	return out
+	return out, nil
 }
 
 // areaWarnings says when a claimed change's scope.paths differs between the base and the commit's

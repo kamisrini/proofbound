@@ -62,13 +62,30 @@ func fixtureWrite(t *testing.T, root, rel string, data []byte) {
 	}
 }
 
+// openFixtureLedger opens a fresh embedded ledger on an ephemeral port. Picking a free port and then
+// starting the server on it races with every other process doing the same under parallel load, so a
+// start that finds the port taken is retried on a new port, a bounded number of times.
 func openFixtureLedger(t *testing.T) *store.Store {
 	t.Helper()
-	ledger, err := store.Open(context.Background(), store.Config{Root: t.TempDir(), Port: ephemeralPort(t), DatabaseURL: os.Getenv("DATABASE_URL")})
-	if err != nil {
-		t.Fatal(err)
+	var err error
+	for attempt := 0; attempt < 5; attempt++ {
+		var ledger *store.Store
+		ledger, err = store.Open(context.Background(), store.Config{Root: t.TempDir(), Port: ephemeralPort(t), DatabaseURL: os.Getenv("DATABASE_URL")})
+		if err == nil {
+			return ledger
+		}
+		if !portTaken(err) {
+			break
+		}
 	}
-	return ledger
+	t.Fatal(err)
+	return nil
+}
+
+// portTaken reports whether a store failed to start because its port was already in use.
+func portTaken(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "already listening on port") || strings.Contains(msg, "address already in use")
 }
 
 // syncFixture is `sync all`'s steps that a review needs: specs, git, reviews.

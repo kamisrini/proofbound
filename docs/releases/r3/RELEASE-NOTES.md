@@ -269,7 +269,8 @@ and never uses `sudo`. Quickstart:
   pass is before the base, `review draft` refuses and asks for `--base`.
   Warranties that cite a review's `AREA-`, `TESTS-`, `PROV-` or `FIXFWD-` records are
   `proofbound.warranty.v2` (v1 warranties verify as before; v0.3.1 and earlier read v2 as unknown), and
-  `warranty verify --repo` checks every cited record against the clone. A change with one commit is
+  `warranty verify --repo` checks every cited record against the clone. Fixing forward is refused when another change edited the same files in between (then review
+  each commit on its own, or base the review after that change). A change with one commit is
   reviewed exactly as before.
 - **`proofbound check` counts only signed, independent reviews by keys declared at the base**
   (v0.3.2, [`VD-warranted-needs-signed-reviews-m2oz8o`](../../decisions/VD-warranted-needs-signed-reviews-m2oz8o.md),
