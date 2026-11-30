@@ -1,14 +1,16 @@
 # Spec: `report week` reads v2 obligation verdicts
 
-**Status:** draft 1, 2026-11-29, **not built**. Resolves `DEF-REPORT-WEEK-V2-001` when built.
+**Status:** draft 2, 2026-11-29, not built; round 1 NEEDS_WORK (see §Review); round 2 is the last.
+Resolves `DEF-REPORT-WEEK-V2-001` when built.
 **Owner context:** the owner put this item in the v0.3.2 launch scope on 2026-11-29 ("yes to all").
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
 **Package:** `kernel/internal/projections` (rows in its `SPEC.md`, §6), plus a CLI end-to-end test.
 
 ## 0. The gap and its root cause
 
-`proofbound report week` (`kernel/internal/cli/cli.go:1280-1292`) calls `Projector.ReportWeek`
-(`kernel/internal/projections/report.go:21`). That runs in two phases:
+`proofbound report week` (`kernel/internal/cli/cli.go:1280-1292`) runs `applyProjection`
+(`cli.go:1288`), then calls `Projector.ReportWeek` (`kernel/internal/projections/report.go:21`). That
+runs in two phases:
 
 1. **`Ensure`, then the four view reads** (`report.go:25-49`). These already handle v2.
    - `reduceReview` dispatches on `schema` (`projections.go:415-460`). A
@@ -33,20 +35,32 @@ OpenSpec or Spec Kit, because `review seal` writes only v2.
 - **v1 coverage:** the integration tests cover v1 only (`report_integration_test.go`, tagged
   `integration`, so `make check` doesn't run them).
 
+**A second, quieter fact.** `review seal` writes `Findings: []` (`starter.go:652`), so a sealed
+verdict adds no row to `reviews_view`, and the `reviews` section prints `count=0` for it. A sealed
+verdict shows up only as a marker in `red_verdict_chains`.
+
 ## 1. The rule (P-INV-36)
 
-1. **One parser for a review event's chain fields.** A new pure function,
-   `verdictMarker(e core.Event) (status, reviewedCommit string, err error)`, probes `schema` the way
-   `reduceReview` does:
-   - **`vera.verdict.v1`:** the existing decode and `validate()`, unchanged;
-   - **`proofbound.obligation-verdict.v2`:** `decode` into `connectorreviews.ObligationVerdict`
-     (strict, as `projections.go:445` does). It requires a status of `ACCEPTABLE` or `NEEDS_WORK` and
-     a reviewed commit matching `gitPattern`, the same envelope fields `reduceObligationVerdict`
-     checks (`projections.go:464`);
-   - **any other schema:** an error naming it, as `reduceReview` does (`projections.go:459`). That
-     keeps P-INV-10's fail-closed rule.
+1. **One parser for a review event's chain fields.**
+   - **Precondition, part of P-INV-36:** `report week` reads chains only after `applyProjection` and
+     `Ensure` succeeded over every seq (`cli.go:1288`, `report.go:25`). So every review event has
+     already passed `reduceReview`'s full checks, including its database cross-checks
+     (`projections.go:464-560`).
+   - A new pure function, `verdictMarker(e core.Event) (status, reviewedCommit string, err error)`,
+     probes `schema` as `reduceReview` does:
+     - **`vera.verdict.v1`:** today's lenient `json.Unmarshal` and `validate()`, unchanged, so v1
+       output can't move;
+     - **`proofbound.obligation-verdict.v2`:** a strict `decode` into
+       `connectorreviews.ObligationVerdict` (as `projections.go:445` does). It then checks every
+       envelope field that needs no database:
+       - `VerdictID == e.NativeID`;
+       - `DeclaredReviewer` is non-empty;
+       - `ArtifactSHA256` matches `hexPattern`;
+       - `Status` is `ACCEPTABLE` or `NEEDS_WORK`;
+       - `ReviewedCommit` matches `gitPattern` (`projections.go:464`);
+     - **any other schema:** an error naming it (`projections.go:459`), which keeps P-INV-10.
 
-   `readRedVerdictChains` uses it in place of `report.go:327-334`.
+     `readRedVerdictChains` uses it in place of `report.go:327-334`.
 2. **A v2 verdict is a chain marker like a v1 verdict.** `NEEDS_WORK` is red. The chain rule is
    unchanged (`report.go:340-355`): a red verdict, then at least one commit, then the next verdict.
 3. **v1 output is byte-identical.** For a ledger with only v1 events, the report is the same bytes as
@@ -56,7 +70,7 @@ OpenSpec or Spec Kit, because `review seal` writes only v2.
 
 - **`report week` is a digest of the record, not a verdict.**
   - The `reviews` section lists each recorded finding's `status`, `severity` and proof event
-    (`report.go:401-408`).
+    (`report.go:401-408`). Sealed verdicts carry no findings, so they don't appear there (§0).
   - `red_verdict_chains` lists NEEDS_WORK, then commits, then the next review.
   - It doesn't print PASS, WARRANTED or FIXED FORWARD.
 - **Signed reviews (CLI-INV-98):** `check` counts only signed rows by keys declared at the base. The
@@ -71,6 +85,7 @@ OpenSpec or Spec Kit, because `review seal` writes only v2.
 
 - No new report section, no change to the text format, no new projection table or migration.
 - Requirement reviews aren't added to the report.
+- Sealed verdicts aren't listed from `obligation_verdicts_view`. That's a possible follow-up (D5).
 - The chain rule doesn't become per-change (D2). Today "the next verdict" is the next review event of
   any change, and that stays.
 
@@ -80,30 +95,42 @@ OpenSpec or Spec Kit, because `review seal` writes only v2.
 - a v1 payload (ACCEPTABLE and NEEDS_WORK);
 - a v2 payload with the real field set (built from `connectorreviews.ObligationVerdict` and
   marshalled);
+- each v2 envelope violation from rule 1, one per case: `VerdictID` other than `NativeID`, an empty
+  reviewer, a bad digest, status `MAYBE`, a bad commit;
 - a v2 payload with an unknown extra field (an error);
-- a v2 payload whose status is `MAYBE` (an error);
 - an unknown schema (an error naming it).
 
-**End to end (untagged, in `kernel/internal/cli`).** On a sdd tenant, using the existing seal helpers
-(`testsRepoWith`, `sealDraft`, `uiCommit`, as in `agentreview_test.go:381-397`):
-- seal a signed NEEDS_WORK v2 verdict on commit X;
-- commit a fix Y and seal an ACCEPTABLE v2 verdict on Y;
-- run `sync all`, then `report week`. It exits 0 and prints:
-  - the v2 findings in `reviews`, each with its proof event;
-  - `red_verdict_chains count=1`, with the NEEDS_WORK proof, Y's commit event and the ACCEPTABLE
-    proof.
+**End to end (untagged, `kernel/internal/cli/report_week_test.go`).** It drives the real
+`review draft` and `review seal` on real commits, not `sealDraft`'s fixed commit. It sets up the sdd
+tenant with `testsRepoWith` and commits with `uiCommit`, as `agentreview_test.go:381-397` does, with
+the reviewer's key declared first. `sync all` runs git before reviews (`cli.go:1242`, `:1263`), so the
+test syncs after each step:
 
-The same test, unsigned, gives the same report (D1).
+1. Commit X (claims `sdd:001-a`), then `sync all`.
+2. `review draft X`, set one obligation `NOT_SATISFIED`, then `review seal`. Commit the records as R1,
+   then `sync all`. This appends commit R1, then the NEEDS_WORK event NW.
+3. Commit the fix Y, then `sync all`, which appends commit Y.
+4. `review draft Y`, set everything `SATISFIED`/`VERIFIABLE`, then `review seal`. Commit as R2, then
+   `sync all`. This appends commit R2, then the ACCEPTABLE event A.
+5. `report week` exits 0. The test asserts:
+   - `reviews count=0` (sealed verdicts carry no findings, §0);
+   - `red_verdict_chains count=1`, exactly
+     `- red_proof=<NW> red_seq=<NW seq> changes=<Y event>,<R2 event> next_verdict_proof=<A> next_verdict_seq=<A seq>`.
+     The ids and seqs are read from the ledger by commit SHA and verdict id.
 
-**v1 kept:** the existing `TestReportWeek_*` cases still pass, and the render fixture in
-`report_test.go:10` is unchanged.
+Repeated unsigned, the report is the same (D1).
+
+**v1 kept:** the existing `TestReportWeek_*` cases still pass. A new untagged golden test in
+`report_test.go` feeds a fixed v1 `store.Record` slice (one NEEDS_WORK, one commit, one ACCEPTABLE)
+through the chain builder and `renderWeekReport`. It compares against the bytes captured before the
+change.
 
 **Calibration:**
-- positive control (must fail): restore the v1-only parse at `report.go:327-334`, and the end-to-end
-  test fails with `invalid or missing review field`;
-- positive control (must fail): parse v2 leniently (`json.Unmarshal`), and the unknown-field unit
-  case fails;
-- neutral control (must survive): a v1-only ledger's report, compared byte for byte before and after.
+- positive controls (must fail):
+  - the v1-only parse restored: the end-to-end test fails with `invalid or missing review field`;
+  - v2 parsed leniently: the unknown-field case fails;
+  - the `VerdictID == NativeID` check dropped: its case fails;
+- neutral control (must survive): the v1 golden test.
 
 **Demo:** the owner's hands-on rule applies only if D3 adds `report week` to the tour. Then that block
 is run before acceptance.
@@ -117,8 +144,9 @@ is run before acceptance.
 
 ## 6. Contract rows (`kernel/internal/projections/SPEC.md`)
 
-- **New:** P-INV-36. Red-verdict chains read v1 and v2 obligation verdicts through one schema-probing
-  parser; an unknown schema fails closed. It is proven by the unit test and the CLI end-to-end test.
+- **New:** P-INV-36. Given the projection precondition, red-verdict chains read v1 and v2 verdicts
+  through one schema-probing parser that checks the database-free v2 envelope; an unknown schema
+  fails closed. Proven by the unit test and `report_week_test.go`.
 - **Amended:** P-INV-10's row, which gains the v2 unit case.
 - **Unchanged, stated:** P-INV-13/14/15, P-INV-27, CLI-INV-97, CLI-INV-98.
 
@@ -133,3 +161,18 @@ is run before acceptance.
   `docs/releases/r3/tour.sh`, after the fix-forward step,** with its printed output refreshed by
   running it. The deferral says the tour leaves it out only because of this bug.
 - **D4, release.** **Default: fold into v0.3.2.**
+- **D5, a section listing sealed verdicts?** **Default: not now.** Record it as a deferral if the owner
+  wants sealed verdicts visible beyond the chains.
+
+## Review and amendments
+
+**Round 1 (non-author, 2026-11-29): NEEDS_WORK, 2 HIGH, 1 MED and 3 LOW, all fixed in draft 2.**
+
+| ID | Sev | Finding | Handled |
+|---|---|---|---|
+| F1 | HIGH | one sync puts every commit before the reviews, so the chain count is 0 | sync after each step; exact `changes=<Y>,<R2>` pinned (§4) |
+| F2 | HIGH | seal writes `Findings: []`, so `reviews` is 0 | `reviews count=0` asserted; stated in §0 and §2; sealed-verdict listing is D5 |
+| F3 | MED | the parser checks fewer fields than claimed | precondition made part of P-INV-36; database-free envelope fields checked |
+| F4 | LOW | the v1 path's leniency is unstated | stated: it keeps `json.Unmarshal` |
+| F5 | LOW | the v1 control is unnamed | golden test in untagged `report_test.go`, fixture named |
+| F6 | LOW | `sealDraft` hard-codes a commit | real `review draft` and `review seal` on real commits |
