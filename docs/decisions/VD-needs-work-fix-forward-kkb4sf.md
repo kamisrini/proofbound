@@ -29,3 +29,11 @@ commit passes on its own", and the no-code option of amending the commit. Until 
 **Revisit when:** whole-change reviews prove too slow or too large on real pilot repositories (for
 example a change with many commits), or a pilot's audit requires a per-commit verdict for every
 commit regardless of later fixes.
+
+**Amended 2026-11-30:** shipped. The whole-change review is built (`cbb6b88`, `70e1f55`, `9ac65e0`,
+`f5032a4`; CLI-INV-95..97, W-INV-14; `docs/plans/fix-forward-spec.md`) and released in v0.3.2 at
+`d98c479`. The "only recovery today is to rewrite history" and "Until it ships" sentences above describe
+2026-11-29 and are history. To recover from NEEDS_WORK, or to review a change built in several commits
+(for example Spec Kit tasks T001..T006), review the change's latest commit: its review judges the whole
+change from the base and covers the earlier commits. Found when an independent project's agent read the
+unamended text as current (ScentBid FINDINGS F-015, F-019).
