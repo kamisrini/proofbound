@@ -9,19 +9,21 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** build fix-forward (`docs/plans/fix-forward-spec.md`, accepted; §12 folds in
-item 3, the warranty citing AREA/TESTS records), then the UI pass (`docs/plans/ui-functional-spec.md`,
-accepted), one at a time (their tests share port 55432; the full kernel suite takes ~25 min). Each
-gets a non-author code review; restage + regenerate the route-matrix and task2 pins before `make
-check`; commit within 90 minutes of the tree going dirty (commit-cadence gate). DONE 2026-11-29:
-signed reviews `7dfd57e` (CLI-INV-98, `make check` green); release signing `e9ffe8b` (**not pushed**:
-push only with the v0.3.2 republish carrying `SHA256SUMS.sig`). Owner, 2026-11-29: release key backed up
-offline (passphrase-protected copy); keep the contact email as is for now; the lawyer review of the
-pilot terms is deferred ("we will do later") — do not raise it again until the owner does.
+**Exact next action:** the UI pass (`docs/plans/ui-functional-spec.md`) is being built (a build agent,
+uncommitted in the tree as of writing); then its non-author code review, `make check`, commit. After it:
+items 9 (agent-native intent), 10 (first-start crash), 11 (`report week`) each need a short spec; item 7
+(the "Your first warranty" walkthrough) once the rules are final; item 12 launch material; item 13 the
+final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig` BEFORE pushing `install.sh`, push, re-run the
+fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`), clean-machine install.
+DONE 2026-11-29: signed reviews `7dfd57e` (CLI-INV-98); fix-forward `cbb6b88`, `70e1f55`, `9ac65e0`,
+`f5032a4` (CLI-INV-95..97, W-INV-14; item 3 folded in; four non-author review rounds; `make check` green
+at `f5032a4`); release signing `e9ffe8b` (not pushed). Restage + regenerate route-matrix/task2 pins before
+`make check`; commit within 90 minutes of the tree going dirty (commit-cadence). Owner, 2026-11-29:
+release key backed up offline; contact email as is; lawyer review deferred until the owner raises it.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
-- **Core trust rules:** 1. fix-forward after NEEDS_WORK via a whole-change review
+- **Core trust rules:** 1. DONE `f5032a4` fix-forward after NEEDS_WORK via a whole-change review
   (VD-needs-work-fix-forward-kkb4sf; the docs' "red until the work is fixed" is wrong until then);
   2. DONE `7dfd57e` signed reviews: `check` counts a review only when signed by a key declared at the base and HEAD
   (VD-warranted-needs-signed-reviews-m2oz8o; found 2026-11-29: check verified no review signature at
