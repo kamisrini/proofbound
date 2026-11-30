@@ -1,6 +1,7 @@
 # Spec: a first start that was killed is finished on the next start
 
-**Status:** draft 2, 2026-11-29, not built; round 1 NEEDS_WORK (see §Review); round 2 is the last.
+**Status:** draft 3, 2026-11-29, accepted for build (Law 11 budget spent: round 2 found 1 MED, fixed
+here without a third round).
 Resolves `DEF-FIRST-START-CRASH-001` when built.
 **Owner context:** the owner put this item in the v0.3.2 launch scope on 2026-11-29 ("yes to all").
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
@@ -45,13 +46,19 @@ never held an event. The fix needs a reliable signal that Proofbound initialized
    - **Marker present, PG_VERSION absent:** `Open` writes no sentinel. Rule 5 refuses that state.
 2. **The marker is written atomically, and only a recognized marker counts.**
    - The marker is written to `<DataDir>/.proofbound-identity.tmp` and then renamed into place.
-   - "Marker present" means the file holds `proofbound-v1` or `vera-v1`. A torn or empty marker
-     counts as absent for rule 3, and is still refused by `embeddedIdentityFor` when there's no
-     sentinel (`store.go:158-159`, unchanged).
-   - `Open` removes the sentinel after the rename. If that removal fails, `Open` fails, and the next
-     `Open` handles it as rule 3's second case.
+     - The marker is written only when it is absent or its trimmed content differs. That avoids a
+       rename over an open file on Windows on every start.
+     - A leftover `.proofbound-identity.tmp` is ignored, and overwritten by the next write.
+   - **Marker states.** Content is compared after trimming whitespace.
+     - **Recognized:** `proofbound-v1` or `vera-v1`.
+     - **Absent, for rule 3:** a missing file, an empty file, or a torn one whose content is a strict
+       prefix of `proofbound-v1` or `vera-v1`.
+     - **Anything else:** today's refusal (`store.go:158-159`, unchanged), and rule 3 never removes
+       the directory.
+   - `Open` removes the sentinel after the rename. A removal returning `ErrNotExist` counts as removed.
+     Any other removal error fails `Open`, and the next `Open` handles it as rule 3's second case.
 3. **Recognize and redo (INV-53).** On `Open`, before `embeddedIdentityFor`:
-   - **Sentinel present, no recognized marker, and `PG_VERSION` absent or not older than the
+   - **Sentinel present, marker absent (rule 2's meaning), and `PG_VERSION` absent or not older than the
      sentinel (mtime):** a first start that never finished.
      - `stopOrphan` runs as today, trying every identity (`orphan.go:80-87`).
      - `Open` removes `DataDir`, logs the §3 line, and continues as a fresh start
@@ -78,8 +85,13 @@ never held an event. The fix needs a reliable signal that Proofbound initialized
    - a directory without a sentinel;
    - a cluster older than the sentinel.
 
-   `DatabaseURL` mode reads and writes no sentinel (INV-26). The library's own wipe paths are closed by
-   rule 5.
+   `DatabaseURL` mode reads and writes no sentinel (INV-26).
+
+   The library's own wipe (`cleanDataDirectoryAndInit`, `embedded_postgres.go:111-115`) runs whenever
+   `PG_VERSION` is missing or mismatched. Rule 5 closes two of its cases: a mismatched `PG_VERSION`,
+   and a recognized marker with no `PG_VERSION`. **One case stays open on purpose:** no
+   `PG_VERSION` and no recognized marker. That directory is treated as empty, as it is today, and
+   the library wipes and initializes it.
 7. **Config guard.** `normalized()` refuses a `RuntimeDir` that is the sentinel path, as INV-27 already
    refuses the `.lock` path (`lock.go:34`), because the library's `RemoveAll(runtimePath)` would take
    the sentinel.
@@ -107,7 +119,8 @@ never held an event. The fix needs a reliable signal that Proofbound initialized
   not answer as a ledger. If a proofbound was stopped during its first start, it holds no events:
   remove <DataDir> and run again. If it is a ledger from before 2026-09-10, keep it and report this.`
 - **INV-33 (rule 5):** `<DataDir> was written by PostgreSQL <on-disk>, and this proofbound runs
-  <configured>; refusing to start it (it would be wiped).`
+  <configured>; refusing to start it (it would be wiped). Run the release that wrote it, or report
+  this; do not delete <DataDir>.`
 
 ## 4. What this is not
 
@@ -115,6 +128,13 @@ never held an event. The fix needs a reliable signal that Proofbound initialized
 - Not crash consistency for power loss: there's no `fsync`, and a process kill leaves the page cache
   intact.
 - Not `DatabaseURL` mode, and not automatic repair of a pre-fix stuck cluster (D1).
+- **Not a precise clock.** The mtime condition (rule 3) has these edges:
+  - coarse filesystem mtimes round both files alike, and "equal" counts as a first start. That is
+    safe, because a cluster `initdb` made after the sentinel was written can't hold events;
+  - a clock stepped back between the sentinel write and `initdb` makes `PG_VERSION` look older. That
+    fails safe, to rule 4's advice;
+  - a wipe of a real ledger needs three things at once: a stale sentinel, a missing or torn marker,
+    and a restore that doesn't preserve mtimes.
 
 ## 5. Tests (`orphan_test.go`, `surface_test.go`, untagged)
 
@@ -156,7 +176,11 @@ test's existing assertion). `Open` fails with rule 4's advice, and a canary file
   - drop the mtime condition: the old-cluster case loses its event;
   - drop rule 5's check: the `15` case's canary is gone;
 - neutral control (must survive): the `"marked"` case with rule 3's second branch removed. The event
-  survives and only the sentinel lingers.
+  survives, and the sentinel is still removed by the end-of-Open removal (rule 2).
+- **Marker cases:**
+  - a marker reading `proofbound-v` (torn) plus a sentinel is re-initialized;
+  - a marker reading `unknown` plus a sentinel is refused, and its canary survives;
+  - a leftover `.proofbound-identity.tmp` beside a valid marker is ignored.
 
 ## 6. Contract rows (`kernel/internal/store/SPEC.md`)
 
@@ -193,3 +217,15 @@ test's existing assertion). `Open` fails with rule 4's advice, and a canary file
 | F6 | LOW | sentinel write, partial RemoveAll, marker without PG_VERSION | rules 1, 3, 5 |
 | F7 | LOW | missing positive control | added (§5) |
 | F8 | LOW | RuntimeDir equal to the sentinel path | refused (rule 7) |
+
+**Round 2 (non-author, 2026-11-29, the last): NEEDS_WORK, 1 MED and 4 LOW, all fixed here without a
+third round.**
+
+| ID | Sev | Finding | Handled |
+|---|---|---|---|
+| N1a | MED | an unrecognized non-empty marker counted as absent | absent means only missing, empty, or a strict prefix of a known marker; anything else keeps the refusal (rule 2); tests |
+| N1b | MED | rule 6 overclaimed the library's wipe | rule 6 names the one open case: no `PG_VERSION` and no recognized marker, treated as empty |
+| N2 | LOW | ErrNotExist on sentinel removal; the neutral control's result | ErrNotExist counts as removed; the control expects the sentinel removed |
+| N3 | LOW | mtime edge cases | stated in §4 |
+| N4 | LOW | rename on every start (Windows); leftover tmp | marker written only when absent or different; tmp ignored |
+| N5 | LOW | INV-33 message has no next step | added (§3) |

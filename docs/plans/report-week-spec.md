@@ -1,6 +1,7 @@
 # Spec: `report week` reads v2 obligation verdicts
 
-**Status:** draft 2, 2026-11-29, not built; round 1 NEEDS_WORK (see §Review); round 2 is the last.
+**Status:** draft 3, 2026-11-29, accepted for build (Law 11 budget spent: round 2 found 1 MED, fixed
+here without a third round).
 Resolves `DEF-REPORT-WEEK-V2-001` when built.
 **Owner context:** the owner put this item in the v0.3.2 launch scope on 2026-11-29 ("yes to all").
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
@@ -51,13 +52,17 @@ verdict shows up only as a marker in `red_verdict_chains`.
      - **`vera.verdict.v1`:** today's lenient `json.Unmarshal` and `validate()`, unchanged, so v1
        output can't move;
      - **`proofbound.obligation-verdict.v2`:** a strict `decode` into
-       `connectorreviews.ObligationVerdict` (as `projections.go:445` does). It then checks every
-       envelope field that needs no database:
-       - `VerdictID == e.NativeID`;
-       - `DeclaredReviewer` is non-empty;
-       - `ArtifactSHA256` matches `hexPattern`;
-       - `Status` is `ACCEPTABLE` or `NEEDS_WORK`;
-       - `ReviewedCommit` matches `gitPattern` (`projections.go:464`);
+       `connectorreviews.ObligationVerdict` (as `projections.go:445` does). It then calls `checkV2Envelope(v, nativeID) error`, **one shared
+       function** (Law 2) that `reduceObligationVerdict` also calls, in place of its own copies.
+       `checkV2Envelope` holds every check that needs no database:
+       - the schema, `VerdictID == NativeID`, `ReviewedCommit` matching `gitPattern`, a status of
+         `ACCEPTABLE`/`NEEDS_WORK`, a non-empty `DeclaredReviewer`, and `ArtifactSHA256` matching
+         `hexPattern` (`projections.go:464`);
+       - `ChangeIntent.Source` has the `intent.` prefix (`:474-477`);
+       - each outcome is `SATISFIED`, `NOT_SATISFIED` or `INCONCLUSIVE` (`:525`);
+       - an `ACCEPTABLE` verdict has no non-satisfied outcome (`:567-568`).
+
+       The reducer keeps its database checks, and its error texts are unchanged;
      - **any other schema:** an error naming it (`projections.go:459`), which keeps P-INV-10.
 
      `readRedVerdictChains` uses it in place of `report.go:327-334`.
@@ -95,6 +100,11 @@ verdict shows up only as a marker in `red_verdict_chains`.
 - a v1 payload (ACCEPTABLE and NEEDS_WORK);
 - a v2 payload with the real field set (built from `connectorreviews.ObligationVerdict` and
   marshalled);
+- `checkV2Envelope`, one case per check, each run through both callers. The cases are the wrong
+  schema, a `VerdictID` other than `NativeID`, a bad commit, status `MAYBE`, an empty reviewer, a bad
+  digest, a change-intent source without `intent.`, an outcome `MAYBE`, and `ACCEPTABLE` with a
+  `NOT_SATISFIED` outcome. The existing `TestObligationVerdictProjectionValidation` cases keep their
+  error texts;
 - each v2 envelope violation from rule 1, one per case: `VerdictID` other than `NativeID`, an empty
   reviewer, a bad digest, status `MAYBE`, a bad commit;
 - a v2 payload with an unknown extra field (an error);
@@ -109,7 +119,7 @@ test syncs after each step:
 1. Commit X (claims `sdd:001-a`), then `sync all`.
 2. `review draft X`, set one obligation `NOT_SATISFIED`, then `review seal`. Commit the records as R1,
    then `sync all`. This appends commit R1, then the NEEDS_WORK event NW.
-3. Commit the fix Y, then `sync all`, which appends commit Y.
+3. Commit the fix Y, which also claims `sdd:001-a`, then `sync all`, which appends commit Y.
 4. `review draft Y`, set everything `SATISFIED`/`VERIFIABLE`, then `review seal`. Commit as R2, then
    `sync all`. This appends commit R2, then the ACCEPTABLE event A.
 5. `report week` exits 0. The test asserts:
@@ -176,3 +186,11 @@ is run before acceptance.
 | F4 | LOW | the v1 path's leniency is unstated | stated: it keeps `json.Unmarshal` |
 | F5 | LOW | the v1 control is unnamed | golden test in untagged `report_test.go`, fixture named |
 | F6 | LOW | `sealDraft` hard-codes a commit | real `review draft` and `review seal` on real commits |
+
+**Round 2 (non-author, 2026-11-29, the last): NEEDS_WORK, 1 MED and 1 LOW, both fixed here without a
+third round.**
+
+| ID | Sev | Finding | Handled |
+|---|---|---|---|
+| N1 | MED | the database-free checks would be copied (Law 2), and some were missing | one shared `checkV2Envelope` called by the reducer and `verdictMarker`; the source prefix, outcome values and the ACCEPTABLE rule added; a test per check through both callers |
+| N2 | LOW | Y's claim unstated | Y claims `sdd:001-a` (§4 step 3) |

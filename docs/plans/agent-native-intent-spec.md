@@ -1,6 +1,7 @@
 # Spec: an agent is told which change to start, at its first code edit
 
-**Status:** draft 2, 2026-11-29, not built; round 1 NEEDS_WORK (see §Review); round 2 is the last.
+**Status:** draft 3, 2026-11-29, accepted for build (Law 11 budget spent: round 2 found 0 MED, fixed
+here without a third round).
 Takes up part of `DEF-AGENT-NATIVE-INTENT-001` (the row stays OPEN for options 1 and 4).
 **Owner context:** the owner put this item in the v0.3.2 launch scope on 2026-11-29 ("yes to all").
 **Review budget (Law 11):** at most 2 non-author spec rounds, 1 code round.
@@ -42,10 +43,19 @@ hook. The guard on `guardFiles` (`perimeter.go:113`) applies only while a task f
      configuration stays open with no task, because the reviewer edits `.proofbound/drafts/` with
      file tools; C6 lists every change to it, `audit.go:326`);
    - **the commit hook would not refuse it either** (F2):
-     - the path isn't ignored by git: `git check-ignore -q -- <rel>`, which never reports a tracked
-       file, says not ignored. An ignored file is never staged, so `commit-msg` never sees it;
-     - the path isn't covered by a waiver at HEAD, as `stagedWaived` (`waiver.go:444`) decides it for
-       this one path, with an empty message, the repository's configured author and today's date.
+     - **the path isn't ignored by git:** `git check-ignore -q -- <rel>`, which never reports a
+       tracked file, says not ignored.
+       - An ignored file is staged only by `git add -f`, and then `commit-msg` judges it like any
+         other code.
+       - The exemption is skipped while `.gitignore` differs from HEAD
+         (`git diff --quiet HEAD -- .gitignore` fails). Otherwise an agent's own uncommitted ignore
+         rule would open the path;
+     - **the path isn't covered by a waiver at HEAD:** matched as `stagedWaived` (`waiver.go:444`)
+       matches it, for this one path and today's date.
+       - A waiver counts when it names the configured author, or any co-author or agent identity
+         or key that the commit hook's subject matching accepts (`waiverSubject`, `waiver.go:144-150`).
+       - Matching more than the eventual commit is safe, because `commit-msg` and `check` judge the
+         commit again.
 
    Agent instruction files are code (CLI-INV-83), so they are refused too, `.claude/agents/*.md`
    included. The reason is built by §1.3. A malformed task file is an error, never an allow: today it
@@ -53,7 +63,8 @@ hook. The guard on `guardFiles` (`perimeter.go:113`) applies only while a task f
 2. **The guard on the agent's own work holds with no task (F1).** In a repository with
    `sdd-profile.json` at HEAD, a file-tool Edit or Write of any `guardFiles` entry is refused whether
    or not a task exists:
-   - `.claude/settings.json`, `.claude/settings.local.json`: "ask the person to change the hooks";
+   - `.claude/settings.json`, `.claude/settings.local.json`: "proofbound: <file> holds this agent's
+     hooks. Edit this file yourself in an editor; an agent's file tool may not.";
    - `.proofbound/task`: "run `proofbound task start <change>` (it checks the spec folder)".
 
    Today's matching is kept: case, symlinks, Windows forms (CLI-INV-69 as amended). So are the bases
@@ -64,10 +75,13 @@ hook. The guard on `guardFiles` (`perimeter.go:113`) applies only while a task f
    This is **advisory** (§2). `specs/<anything>/` is housekeeping, so an agent can create an empty
    spec folder and run `task start` itself. The rule stops a hand-written task name and silent
    hook removal, not a self-chosen scope (F3). The scope is the reviewer's to check.
-3. **One hint, shared (CLI-INV-100).** `taskHint(root)` lists exactly the set `changeExists` accepts
-   (`task.go:106-113`, F4), read from the working tree:
-   - `openspec/changes/<n>/` (the `archive` folder itself excluded), and `specs/<n>/`, sorted, first;
-   - `openspec/changes/archive/<n>/`, sorted, after them.
+3. **One hint, shared (CLI-INV-100).** `taskHint(root)` lists the set `changeExists` accepts
+   (`task.go:106-113`), minus the archive, read from the working tree:
+   - the folders `openspec/changes/<n>/` (not `archive` itself) and `specs/<n>/`;
+   - names that fail `taskNameRE` are dropped;
+   - sorted.
+
+   Archived changes are never suggested, though `task start` still accepts them.
    - **one:** `proofbound: no task is active. Run \`proofbound task start <n>\`, then edit again;
      commits that change code then claim it for you.`
    - **several:** the first 5 names (`+N more`), then `Ask the person which change this work is for,
@@ -127,8 +141,12 @@ and early feedback, as the deferral row's principle says.
   - `.claude/agents/x.md` is refused;
   - an initialized repository with no HEAD (no commits) is allowed, because no profile is at HEAD;
   - unparseable JSON input is allowed, as today.
-- **Hint set (F4):** an archived `openspec/changes/archive/2026-01-01-x/` is listed after the active
-  changes.
+- **Hint set:**
+  - an archived `openspec/changes/archive/2026-01-01-x/` isn't listed;
+  - a folder `specs/has space/` isn't listed (it fails `taskNameRE`).
+- **Gitignore while changed:** an agent's uncommitted `.gitignore` line ignoring `src/a.sh` doesn't
+  exempt it (refused). After that line is committed at HEAD, an untracked `src/gen.sh` it ignores is
+  allowed.
 - **Malformed task file:** an edit is refused with CLI-INV-34's error.
 - **commit-msg:** an unclaimed code commit prints the one-change hint.
 - **Unchanged:** every existing `TestPerimeter*` case with a task active.
@@ -139,6 +157,11 @@ and early feedback, as the deferral row's principle says.
   fails;
 - positive control (must fail): keep the `guardFiles` guard task-only, and the settings case fails;
 - positive control (must fail): drop the check-ignore exemption, and the ignored-file case fails;
+- positive control (must fail): drop the waiver exemption, and the waiver-covered case fails;
+- positive control (must fail): treat a malformed task file as no task, and the malformed-task case
+  fails, because it now shows the hint instead of CLI-INV-34's error;
+- positive control (must fail): drop the `.gitignore`-differs condition, and the uncommitted-ignore
+  case is allowed;
 - neutral control (must survive): a task active with no `scope.paths` and an edit anywhere in code is
   still allowed (CLI-INV-69's "no area" allow).
 
@@ -151,6 +174,7 @@ their printed output changes. Run their blocks before acceptance.
 - **Amended:**
   - CLI-INV-69: "no task" no longer allows a code edit in an initialized repository; the guard on
     every `guardFiles` entry holds without a task in an initialized repository;
+  - CLI-INV-84: trust configuration is open with no task, "except `.proofbound/task` (CLI-INV-99)";
   - CLI-INV-36: the refusal names the change.
 - **Unchanged, stated:** CLI-INV-33, 34, 35, 70, 83, 84.
 
@@ -171,7 +195,8 @@ their printed output changes. Run their blocks before acceptance.
 - **D6, release.** **Default: fold into v0.3.2.**
 - **D7, trust configuration with no task (F6).** **Default: open.** Refusing `.proofbound/` with no
   task would block the reviewer's draft edits, and `gates/` and keys are written by CLI commands, not
-  file tools. C6 lists every change.
+  file tools. C6 lists every change. The one exception is `.proofbound/task`, refused with no task by
+  rule 2. CLI-INV-84 is amended to say "except `.proofbound/task` (CLI-INV-99)".
 
 ## Review and amendments
 
@@ -186,3 +211,16 @@ their printed output changes. Run their blocks before acceptance.
 | F5 | LOW | `guardRefusal`'s several bases | kept and scoped: each counts only when initialized (rule 2) |
 | F6 | LOW | trust configuration with no task | kept open and justified (rule 1, §2 table, D7) |
 | F7 | LOW | missing path and tool tests | added (§4) |
+
+**Round 2 (non-author, 2026-11-29, the last): ACCEPT with LOWs, all fixed here (text only) without a
+third round.**
+
+| ID | Sev | Finding | Handled |
+|---|---|---|---|
+| — | LOW | the settings refusal's words | "Edit this file yourself in an editor; an agent's file tool may not." (rule 2) |
+| N1 | LOW | the gitignore exemption is open to an uncommitted `.gitignore` | skipped while `.gitignore` differs from HEAD; test and control |
+| N2 | LOW | "never staged" is wrong (`git add -f`) | reworded (rule 1) |
+| N3 | LOW | waiver matching narrower than the commit hook | matches author, co-author or agent identity and key, as `waiverSubject` does |
+| N4 | LOW | hint vs `changeExists` | `changeExists` minus the archive, names filtered by `taskNameRE`; tests |
+| N5 | LOW | CLI-INV-84 contradicts rule 2 | CLI-INV-84 amended ("except `.proofbound/task`"); D7 says so |
+| N6 | LOW | missing controls | positive controls for the waiver exemption and the malformed-task refusal |
