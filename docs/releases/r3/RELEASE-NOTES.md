@@ -209,6 +209,25 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   first use. Found by the first live agent run. Spec:
   [needs-work-blocks-spec.md](../../plans/needs-work-blocks-spec.md).
 - **Fixed:** a `proofbound` stopped during its very first start no longer breaks every later run; the next start finishes it (a database that never held events), and a database written by another PostgreSQL version is refused instead of wiped. Spec: [first-start-crash-spec.md](../../plans/first-start-crash-spec.md).
+- **The local UI says why, and what to do next (2026-11-29).** On the Changes page and on each Audit
+  room exception, a blocked change says **why it's blocked** in plain words, one line per cause ("Promise
+  O-FR-001 not kept (reviewed by ana)."), with the line of code when the cause is a line; the gate's raw
+  reason stays under Details. Each change gets one next step, the same on every person's page, with
+  its command ("Fix it in a new commit claiming this spec; …", `proofbound task start <change>`).
+  Commits, reviews, specs and controls link to where they are explained or done. The Audit room prints
+  (or saves as PDF), downloads `controls.csv` and `exceptions.csv`, and an evidence pack: a zip of the
+  transcript, the CSVs and the signed records the audit read, as committed at the range's head, never a
+  private key. A commit already reviewed opens read-only in the Review bench, built from the records
+  committed at HEAD. Spec: [ui-functional-spec.md](../../plans/ui-functional-spec.md) (CLI-INV-86..94).
+- **With Claude Code, an agent learns which change to start at its first code edit (2026-11-30).** In
+  a repository set up with `init`, an agent's Edit or Write of code before `proofbound task start` is
+  refused, and the reason names the change to start (or, with several, lists them and says to ask the
+  person); specs, docs, review drafts and ignored files stay open. The hook settings
+  (`.claude/settings.json`, `.claude/settings.local.json`) and `.proofbound/task` are refused to an
+  agent's file tools with or without a task: a person edits them in an editor, and the task file is
+  written by `task start`. The `commit-msg` refusal names the change the same way. This is early
+  feedback (a shell command gets past it); the pull-request check stays the only enforced boundary.
+  Spec: [agent-native-intent-spec.md](../../plans/agent-native-intent-spec.md) (CLI-INV-99, 100).
 - **New demo: [the agent goes off-script](DEMO-AGENT.md).** By hand, about 15 minutes: an agent's
   change edits a file outside its spec's area and ships a test that cannot fail; the line is named,
   the reviewer's finding is signed, and nothing is warranted until the redo.
