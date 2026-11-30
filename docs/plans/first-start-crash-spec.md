@@ -12,7 +12,7 @@ Resolves `DEF-FIRST-START-CRASH-001` when built.
 `Open` writes the identity marker `<DataDir>/.proofbound-identity` only as its last step, after the
 server started, the pool pinged and migrations ran (`kernel/internal/store/store.go:139-146`), with a
 plain `os.WriteFile` (`store.go:140`). Before the marker exists, `embeddedIdentityFor` reads a
-directory that has `PG_VERSION` and no marker as a **legacy (VERA) cluster** (`store.go:165-166`). So
+directory that has `PG_VERSION` and no marker as a **legacy cluster** (made under the project's former name) (`store.go:165-166`). So
 the next start asks embedded-postgres for user and database `vera` (`store.go:113`).
 
 embedded-postgres skips `initdb` and `CREATE DATABASE` whenever `PG_VERSION` matches
