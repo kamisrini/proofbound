@@ -9,7 +9,7 @@ As of: 2026-11-30
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** nothing in flight. v0.3.2 is republished at `d98c479` (2026-11-30), signed
+**Exact next action:** nothing in flight until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up. v0.3.2 is republished at `d98c479` (2026-11-30), signed
 (`SHA256SUMS.sig`), `main` pushed; the one-line install from a clean HOME verified the signature and
 installed the new build; the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof` PR #1) re-ran
 green on it (WARRANTED 1 of 1). Launch is Sunday 2026-12-06: the owner posts the drafts in
@@ -43,8 +43,10 @@ owner raises it. Watch for orphaned test postgres processes after interrupted te
   GitHub repo (DONE 2026-11-29: private `kamisrini/proofbound-pr-check-proof` PR #1, v0.3.2 Action red NO REVIEW
   then green WARRANTED after a signed review; re-run it after the republish); 9. DONE `ba3e8b0` (CLI-INV-99/100) `DEF-AGENT-NATIVE-INTENT-001`.
 - **Reliability:** 10. DONE `b592a16` `DEF-FIRST-START-CRASH-001`; 11. DONE `a09ff61` `DEF-REPORT-WEEK-V2-001` (fix, not hide).
-- **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
-  first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. DONE `d98c479` final gate.
+- **Launch + commercial:** 12. DEFERRED to Saturday 2026-12-05 (owner, 2026-11-30). Done: commercial
+  README, launch drafts (`gtm/launch-post.md`), demo repo stays local. Open for Saturday: pilot@proofbound.app
+  two-way test; three named outreach emails (needs the owner's three recipients); lawyer review stays
+  deferred until the owner raises it. 13. DONE `d98c479` final gate.
 - **After launch, on merit:** more agents (Cursor, Copilot, Codex); own PostgreSQL build (pre-launch
   if a buyer's security review would stop at the signature caveat); team features from pilots; #2b,
   Governor, Twin, Trust Engine.
