@@ -14,9 +14,8 @@
   <p class="eyebrow">Reviewer · Review bench</p>
   <h1>{{len .Queue}} change(s) waiting for someone who did not write them.</h1>
   {{if .Signer}}<p class="signer">You sign as <strong>{{.Signer}}</strong>. Compare the key with your <code>.pub</code> file under <code>.proofbound/keys/</code>.</p>{{end}}
-  {{if .V.Actor.Problem}}<p class="muted">You are read-only here: {{.V.Actor.Problem}}. To review with a reviewer's key, start the page with <code>PROOFBOUND_KEY=&lt;key file&gt; proofbound ui</code>.</p>{{end}}
   {{if .Hidden}}<p class="muted">{{len .Hidden}} hidden because nobody reviews their own work: {{join .Hidden}}.</p>{{end}}
-  {{if .Sealed}}<p class="ex-outcome {{if .Sealed.Pass}}closed{{else}}bad{{end}} sealed-result">Sealed <code>{{short .Sealed.Commit.Commit}}</code>. The check now reads: <strong>{{.Sealed.Text}}</strong>. <a href="/audit">Open the Audit room</a>.</p>{{end}}
+  {{if .Sealed}}<p class="ex-outcome {{if .Sealed.Pass}}closed{{else}}bad{{end}} sealed-result">Sealed <code>{{short .Sealed.Commit.Commit}}</code>. The check now reads: <strong>{{.Sealed.Text}}</strong>. <a href="{{.V.Link "/audit"}}">Open the Audit room</a>.</p>{{end}}
 </section>
 
 <div class="bench{{if .Commit}} open{{end}}">
@@ -24,22 +23,55 @@
   <h2>Queue</h2>
   {{if not .Queue}}<p class="empty">Nothing is waiting for you.</p>{{end}}
   {{range .Queue}}
-  <a class="q-item{{if $.Commit}}{{if eq .Commit.Commit $.Commit.Commit}} q-on{{end}}{{end}}" href="/review?commit={{.Commit.Commit}}">
+  <a class="q-item{{if $.Commit}}{{if eq .Commit.Commit $.Commit.Commit}} q-on{{end}}{{end}}" href="{{$.V.Link "/review" "commit" .Commit.Commit}}">
     <code>{{short .Commit.Commit}}</code> {{.Commit.Subject}}
     <span class="muted">{{.Promises}} promise(s){{if .OutOfArea}} · {{.OutOfArea}} outside the area{{end}}{{if .Tests}} · {{.Tests}}{{end}} · {{.Commit.Author}}{{range .Commit.Agents}} · {{.}}{{end}}</span>
   </a>
   {{end}}
-  {{if .NeedsWork}}
-  <h2>Reviewed: needs work</h2>
-  <p class="muted">These left the queue. Their review said NEEDS_WORK, so the check blocks them until the author fixes the code in a new commit.</p>
-  {{range .NeedsWork}}
-  <p class="q-item"><code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">{{.Text}}</span></p>
+  {{if .Reviewed}}
+  <h2>Reviewed</h2>
+  <p class="muted">Every reviewed change of the period, passed or needs work. Open one to read what was decided, by whom, on which line. A NEEDS_WORK change is fixed in a new commit claiming the same spec; its review of the whole change covers the earlier one.</p>
+  {{range .Reviewed}}
+  {{if .Link}}<a class="q-item{{if $.View}}{{if eq .Commit.Commit $.View.Commit.Commit}} q-on{{end}}{{end}}" href="{{.Link}}">{{else}}<p class="q-item">{{end}}<code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">{{if eq .Status "NEEDS_WORK"}}needs work{{else}}passed review{{end}} · check: {{.State}}{{if .Label}} ({{.Label}}){{end}}</span>{{if .Link}}</a>{{else}}</p>{{end}}
   {{end}}
   {{end}}
 </nav>
 
 <section class="card work">
-{{if .Commit}}
+{{if .View}}{{with .View}}
+  <div class="card-head"><h2>Reviewed <code>{{short .Commit.Commit}}</code>: {{.Commit.Subject}}</h2><span class="tag {{if eq .Status "NEEDS_WORK"}}tag-exception{{else}}tag-passed{{end}}">{{if eq .Status "NEEDS_WORK"}}Needs work{{else}}Passed review{{end}}</span></div>
+  <p class="muted">Read-only, from the review records committed at HEAD (never a local draft). The check reads <strong>{{.State}}</strong>. Nothing can be saved, sealed or run here.</p>
+  <div class="work-cols">
+  <div class="decide">
+  {{range .Files}}
+  <section class="reviewed-file">
+    <h3><code>{{.Path}}</code> <span class="muted">· {{.Kind}}{{if .By}} · sealed by <strong>{{.By}}</strong>{{end}}</span></h3>
+    <p>{{if .Verified}}<span class="tag tag-passed">Signature verifies</span>{{else}}<span class="tag tag-exception">Signature does not verify</span>{{end}} <span class="muted">{{.Signature}}</span>{{if .Status}} · status <strong>{{.Status}}</strong>{{end}}</p>
+    {{if .Outcomes}}<div class="tablewrap"><table class="grid"><thead><tr><th scope="col">Promise</th><th scope="col">Decision</th></tr></thead><tbody>{{range .Outcomes}}<tr><td><strong>{{.ID}}</strong> {{.Statement}}</td><td><span class="tag tag-{{if or (eq .Outcome "SATISFIED") (eq .Outcome "VERIFIABLE")}}passed{{else}}exception{{end}}">{{.Outcome}}</span>{{if .Finding}} “{{.Finding}}”{{end}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  </section>
+  {{end}}
+  {{if .Area}}
+  <section class="reviewed-file"><h3>Lines outside the area <span class="muted">· decided by {{.AreaBy}}</span></h3>
+  <div class="tablewrap"><table class="grid"><thead><tr><th scope="col">Line</th><th scope="col">Decision</th><th scope="col">Reason</th></tr></thead><tbody>{{range .Area}}<tr><td><a href="#{{lineID .Path (jumpLine .Lines)}}"><code>{{.Path}}</code> {{.Lines}}</a></td><td>{{.Decision}}</td><td>{{if .Reason}}{{.Reason}}{{else}}<span class="muted">no reason given</span>{{end}}</td></tr>{{end}}</tbody></table></div></section>
+  {{end}}
+  {{with .Tests}}
+  <section class="reviewed-file"><h3>Tests <span class="muted">· <code>{{.Run}}</code></span></h3>
+  <p>{{testsSummary .}}</p>
+  {{if .Hunks}}<div class="tablewrap"><table class="grid"><thead><tr><th scope="col">Part</th><th scope="col">Result</th><th scope="col">Decision</th><th scope="col">Reason</th></tr></thead><tbody>{{range .Hunks}}<tr><td><a href="#{{lineID .Path (jumpLine .Lines)}}"><code>{{.Path}}</code> {{.Lines}}</a></td><td>{{.Result}}</td><td>{{if eq .Result "caught"}}<span class="muted">—</span>{{else}}{{.Decision}}{{end}}</td><td>{{.Reason}}</td></tr>{{end}}</tbody></table></div>{{end}}
+  </section>
+  {{end}}
+  </div>
+  <aside class="evidence" aria-label="The change">
+  <details class="log" id="the-change" open>
+    <summary>The change · decided lines are marked</summary>
+    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+{{end}}</pre>
+    {{if .Past}}<p class="muted">Flagged lines past the end of this view: {{join .Past}}</p>{{end}}
+  </details>
+  </aside>
+  </div>
+{{end}}
+{{else if .Commit}}
   <div class="card-head"><h2>Review <code>{{short .Commit.Commit}}</code>: {{.Commit.Subject}}</h2>{{if .Saved}}<span class="tag tag-none">Draft loaded</span>{{end}}</div>
   {{if .Refusal}}<p class="ex-outcome bad">{{.Refusal}}</p>{{end}}
   <div class="work-cols">
@@ -57,7 +89,7 @@
     <label class="choice"><input type="checkbox" class="agent-confirm"> I have read this command and want to run it</label>
     {{end}}
     <p class="muted small">Runs: <code>{{.AgentCmd.Argv}}</code></p>
-    <div class="buttons"><button type="button" class="secondary" data-act="review-agent"{{if .Refusal}} disabled data-refused{{end}}>{{if .Agent}}Ask the agent again{{else}}Ask the agent reviewer{{end}}</button></div>
+    <div class="buttons"><button type="button" class="secondary" data-act="review-agent"{{if $.Refusal}} disabled data-refused title="{{$.Refusal}}"{{end}}>{{if .Agent}}Ask the agent again{{else}}Ask the agent reviewer{{end}}</button></div>
   </section>
   {{else if .AgentWhy}}<p class="muted small">Agent reviewer: {{.AgentWhy}}</p>{{end}}
   {{with .Agent}}
@@ -150,13 +182,13 @@
         <p class="muted">Not run yet: click <b>Run the tests</b>.</p>
       {{end}}
       <p class="warn">Running the tests runs this change's code on your computer. Look at the change first.</p>
-      <div class="buttons"><button type="button" class="secondary" data-act="review-tests"{{if .Refusal}} disabled data-refused{{end}}>{{if .Draft.Tests}}Run the tests again{{else}}Run the tests{{end}}</button></div>
+      <div class="buttons"><button type="button" class="secondary" data-act="review-tests"{{if $.Refusal}} disabled data-refused title="{{$.Refusal}}"{{end}}>{{if .Draft.Tests}}Run the tests again{{else}}Run the tests{{end}}</button></div>
     </section>
     {{end}}
 
     <div class="buttons">
-      <button type="button" class="secondary" data-act="review-draft"{{if .Refusal}} disabled data-refused{{end}}>Save draft</button>
-      <button type="button" data-act="review-preview"{{if .Refusal}} disabled data-refused{{end}}>Review what sealing writes</button>
+      <button type="button" class="secondary" data-act="review-draft"{{if $.Refusal}} disabled data-refused title="{{$.Refusal}}"{{end}}>Save draft</button>
+      <button type="button" data-act="review-preview"{{if $.Refusal}} disabled data-refused title="{{$.Refusal}}"{{end}}>Review what sealing writes</button>
     </div>
   </form>
   <pre class="job-log" aria-live="polite"{{if not .Job}} hidden{{end}}>{{if .Job}}{{range .Job.Lines}}{{.}}
@@ -175,7 +207,7 @@
   <aside class="evidence" aria-label="The evidence">
   <details class="log" id="the-change" open>
     <summary>The change{{if .Lines}} · flagged lines are marked{{end}}</summary>
-    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
 {{end}}</pre>
     {{if .FlaggedPast}}<p class="muted">Flagged lines past the end of this view: {{join .FlaggedPast}}</p>{{end}}
   </details>

@@ -91,7 +91,19 @@ type actor struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	Problem     string `json:"problem,omitempty"`
 	key         ed25519.PrivateKey
+	// kind, pub and names say which of localActor's problems it is, for the read-only box (CLI-INV-92).
+	kind  string
+	pub   ed25519.PublicKey
+	names []string
 }
+
+// Why the local actor is read-only (localActor's four problems).
+const (
+	actorNoLocation  = "no-location"
+	actorNoKey       = "no-key"
+	actorNotDeclared = "not-declared"
+	actorManyNames   = "many-names"
+)
 
 func recordTag(schema string) []byte { return []byte(schema + "\n") }
 
@@ -124,14 +136,14 @@ func declaredKeys(ctx context.Context, root, rev string) map[string]ed25519.Publ
 func localActor(ctx context.Context, root string) actor {
 	keyPath, err := pbwarranty.KeyPath()
 	if err != nil {
-		return actor{Problem: "no signing key location: " + err.Error()}
+		return actor{Problem: "no signing key location: " + err.Error(), kind: actorNoLocation}
 	}
 	key, err := pbwarranty.LoadKey(keyPath)
 	if err != nil {
-		return actor{Problem: "this machine has no signing key: run `proofbound keys init --name <you>`, then commit the .pub file it writes"}
+		return actor{Problem: "this machine has no signing key: run `proofbound keys init --name <you>`, then commit the .pub file it writes", kind: actorNoKey}
 	}
 	pub := key.Public().(ed25519.PublicKey)
-	a := actor{Fingerprint: pbwarranty.Fingerprint(pub)}
+	a := actor{Fingerprint: pbwarranty.Fingerprint(pub), pub: pub}
 	var names []string
 	for name, declared := range declaredKeys(ctx, root, "HEAD") {
 		if declared.Equal(pub) {
@@ -141,10 +153,12 @@ func localActor(ctx context.Context, root string) actor {
 	sort.Strings(names)
 	if len(names) > 1 {
 		a.Problem = "your key " + a.Fingerprint + " is declared under more than one name (" + strings.Join(names, ", ") + "); keep one"
+		a.kind, a.names = actorManyNames, names
 		return a
 	}
 	if len(names) == 0 {
 		a.Problem = "your key " + a.Fingerprint + " is not declared in this repository: run `proofbound keys init --name <you>` (or copy your .pub file) and commit it under .proofbound/keys/"
+		a.kind = actorNotDeclared
 		return a
 	}
 	a.Name, a.key = names[0], key

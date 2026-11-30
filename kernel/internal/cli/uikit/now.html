@@ -24,9 +24,9 @@
   <article class="item">
     <div class="ex-row">
       <div class="ex-main">
-        <p class="ex-kind">{{.Title}}{{if .Commit}} <span class="muted">· commit <code>{{short .Commit}}</code></span>{{end}}</p>
+        <p class="ex-kind">{{.Title}}{{if .Commit}} <span class="muted">· commit <a href="{{$.V.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></span>{{end}}</p>
         <p class="ex-text">{{.Why}}</p>
-        <p class="cmd"><code>{{.Command}}</code></p>
+        {{if .Command}}<p class="cmd"><code>{{.Command}}</code></p>{{end}}
       </div>
       <div class="ex-side"><a class="button secondary" href="{{.Link}}">Open</a></div>
     </div>
@@ -45,10 +45,11 @@
 
 <section class="card" aria-labelledby="recent">
   <div class="card-head"><h2 id="recent">Commits in this period</h2><span class="muted">Newer than your last visit are marked</span></div>
-  <div class="tablewrap"><table class="grid">
+  {{if gt10 (len .Commits)}}{{template "tfilter" "now-commits"}}{{end}}
+  <div class="tablewrap"><table class="grid" id="now-commits">
     <thead><tr><th scope="col">Date</th><th scope="col">Commit</th><th scope="col">Author</th><th scope="col">Agent</th><th scope="col">Class</th><th scope="col">Subject</th></tr></thead>
-    <tbody>{{range .Commits}}<tr data-commit="{{.Commit}}">
-      <td class="nowrap">{{.Date}} <span class="tag tag-agent new" hidden>new</span></td><td><code>{{short .Commit}}</code></td><td>{{.Author}}</td>
+    <tbody>{{range .Commits}}<tr data-commit="{{.Commit}}" id="{{anchor .Commit}}" data-state="{{.Class}}">
+      <td class="nowrap">{{.Date}} <span class="tag tag-agent new" hidden>new</span></td><td><a href="{{$.V.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></td><td>{{.Author}}</td>
       <td>{{range $i, $a := .Agents}}{{if $i}}, {{end}}{{$a}}{{else}}<span class="muted">none named</span>{{end}}</td>
       <td>{{if eq .Class "claimed"}}<span class="tag tag-passed">Claimed a spec</span>{{else if eq .Class "uncovered"}}<span class="tag tag-exception">No spec</span>{{else}}<span class="tag tag-none">Specs, docs, records</span>{{end}}</td>
       <td>{{.Subject}}</td></tr>{{end}}</tbody>

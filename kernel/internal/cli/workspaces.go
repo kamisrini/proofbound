@@ -218,37 +218,59 @@ type nowItem struct {
 	Commit  string `json:"commit,omitempty"`
 }
 
-// nowItems derives the attention list from the audit and the promises.
-func nowItems(rep auditReport, promises []promiseChange) []nowItem {
+// nowItems derives the attention list from the audit and the promises (CLI-INV-46 amended by
+// CLI-INV-89): a blocked or unbound commit says why in 1b's words, its command is its change's next
+// step, and its link goes to where that step is done; no item's command is `proofbound check`.
+func nowItems(rep auditReport, promises []promiseChange, states map[string]commitStateView, steps map[string]personStep) []nowItem {
 	items := []nowItem{}
+	base := rep.Base
 	for _, c := range rep.Controls {
 		if c.ID != "C1" {
 			continue
 		}
 		for _, e := range c.Evidence {
 			state, reason, _ := strings.Cut(e.Text, ": ")
+			st := states[e.Commit]
 			switch state {
 			case checkNoReview:
-				items = append(items, nowItem{Kind: "review", Commit: e.Commit, Title: "Waiting for a reviewer who did not write it", Why: "Nothing it claims counts as proven until someone independent reviews it.", Command: "proofbound review draft " + short(e.Commit, 12), Link: "/review?commit=" + e.Commit})
+				items = append(items, nowItem{Kind: "review", Commit: e.Commit, Title: "Waiting for a reviewer who did not write it", Why: "Nothing it claims counts as proven until someone independent reviews it.", Command: "proofbound review draft " + short(e.Commit, 12), Link: uiLink(base, "/review", "commit", e.Commit)})
 			case checkBlocked, checkUnbound:
-				items = append(items, nowItem{Kind: "blocked", Commit: e.Commit, Title: "Claims a spec but is " + state, Why: reason, Command: "proofbound check " + short(rep.Base, 12), Link: "/audit"})
+				it := nowItem{Kind: "blocked", Commit: e.Commit, Title: "Claims a spec but is " + state, Why: reason, Link: uiLink(base, "/change", "claim", st.Change, "#", commitAnchor(e.Commit))}
+				if st.Label != "" {
+					it.Title = st.Label
+				}
+				if len(st.Causes) > 0 {
+					it.Why = st.Causes[0].Words
+				}
+				if step, ok := steps[st.Change]; ok {
+					it.Command = step.Command
+					if step.Link != "" {
+						it.Link = step.Link
+					}
+				}
+				if st.Change == "" {
+					it.Link = uiLink(base, "/audit", "#", "exc")
+				}
+				items = append(items, it)
 			}
 		}
 	}
 	for _, e := range rep.Exceptions {
 		if e.Kind == "uncovered" && (e.Outcome == nil || !e.Outcome.Verified) {
-			items = append(items, nowItem{Kind: "uncovered", Commit: e.Commit, Title: "Code without a spec", Why: e.Text, Command: "proofbound task start <change>   # then commit code with the claim", Link: "/audit"})
+			step := uncoveredStep(base)
+			items = append(items, nowItem{Kind: "uncovered", Commit: e.Commit, Title: "Code without a spec", Why: e.Text, Command: step.Command, Link: step.Link})
 		}
 	}
 	for _, pc := range promises {
 		for _, p := range pc.Promises {
+			at := uiLink(base, "/promises", "#", "p-"+pc.Change+"-"+p.ID)
 			switch {
 			case p.State == promiseStale:
-				items = append(items, nowItem{Kind: "drift", Title: pc.Change + " " + p.ID + " changed after it was proven", Why: "The words changed; nobody has checked the code against the new words.", Command: "proofbound report drift", Link: "/promises"})
+				items = append(items, nowItem{Kind: "drift", Title: pc.Change + " " + p.ID + " changed after it was proven", Why: "The words changed; nobody has checked the code against the new words.", Command: "proofbound report drift", Link: at})
 			case p.State == promiseNotKept:
-				items = append(items, nowItem{Kind: "not-kept", Title: pc.Change + " " + p.ID + " is not kept", Why: "Its reviewer found the code does not keep it.", Command: "proofbound task start " + pc.Change, Link: "/promises"})
+				items = append(items, nowItem{Kind: "not-kept", Title: pc.Change + " " + p.ID + " is not kept", Why: "Its reviewer found the code does not keep it.", Command: "proofbound task start " + pc.Change, Link: at})
 			case p.Unclear != "":
-				items = append(items, nowItem{Kind: "unclear", Title: pc.Change + " " + p.ID + " is " + strings.ToLower(p.Unclear) + " to its reviewer", Why: p.Finding, Command: "edit the spec, then ask for a re-review", Link: "/promises"})
+				items = append(items, nowItem{Kind: "unclear", Title: pc.Change + " " + p.ID + " is " + strings.ToLower(p.Unclear) + " to its reviewer", Why: p.Finding, Command: "edit the spec, then ask for a re-review", Link: at})
 			}
 		}
 	}

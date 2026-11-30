@@ -45,10 +45,14 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"outcomeLabel": func(o string) string {
 		return map[string]string{"accepted": "Risk accepted", "fixed": "Fixed", "reverted": "Reverted", outcomeFixedForward: "Fixed forward"}[o]
 	},
+	// kindLabel names an exception kind; a C1 ("gate") exception is titled by its cause (c1Label).
 	"kindLabel": func(k string) string {
-		return map[string]string{"gate": "Unreviewed change", "uncovered": "Code without a spec", "warranty": "Warranty does not verify", "trust": "Change to signing or the check", "order": "Spec written with or after its code", "self-review": "Reviewed by its own author or owner", "signature": "Signature does not verify", "area": "Change outside its declared area", "tests": "Change its tests do not catch", "provenance": "Provenance record does not verify"}[k]
+		return map[string]string{"gate": "Claiming commit not passing", "uncovered": "Code without a spec", "warranty": "Warranty does not verify", "trust": "Change to signing or the check", "order": "Spec written with or after its code", "self-review": "Reviewed by its own author or owner", "signature": "Signature does not verify", "area": "Change outside its declared area", "tests": "Change its tests do not catch", "provenance": "Provenance record does not verify"}[k]
 	},
 	"join":         func(xs []string) string { return strings.Join(xs, ", ") },
+	"lineID":       lineID,
+	"anchor":       commitAnchor,
+	"gt10":         func(n int) bool { return n > 10 },
 	"jumpLine":     jumpLineOf,
 	"testsSummary": testsSummary,
 	"agentWord":    agentWord,
@@ -199,6 +203,9 @@ type uiServer struct {
 	now     func() time.Time
 	// bundle, when set, makes this a read-only bundle server: only / and /static/ (CLI-INV-60).
 	bundle *bundleView
+	// records reads a claiming commit's verdict status, AREA and TESTS records at HEAD for 1b's
+	// causes (CLI-INV-87); tests replace it.
+	records func(ctx context.Context, sha string, verdicts []string) causeInput
 }
 
 // ledgerView is what one store opening computes.
@@ -233,6 +240,69 @@ type uiView struct {
 	TrackNotes []string        `json:"-"`
 	Promises   []promiseChange `json:"-"`
 	transcript []byte
+	// States are the claiming commits' C1 states with 1b's causes and 1c's labels (CLI-INV-87, 88),
+	// outside the transcript.
+	States map[string]commitStateView `json:"states"`
+	// ReadOnly is the read-only box (CLI-INV-92); Live is HEAD and its records for /state (CLI-INV-94);
+	// RailPoints are the time rail's moments with their words (CLI-INV-93).
+	ReadOnly   *readOnlyBox `json:"read_only,omitempty"`
+	Live       liveState    `json:"-"`
+	RailPoints []railPoint  `json:"-"`
+	// Steps are each change's next step for this viewer (CLI-INV-89), by change name (page only).
+	Steps map[string]personStep `json:"-"`
+}
+
+// withSteps fills each change's next step (the Changes page's rule).
+func (s *uiServer) withSteps(ctx context.Context, v *uiView) {
+	v.Steps = map[string]personStep{}
+	for _, cv := range s.buildChanges(ctx, *v) {
+		v.Steps[cv.Name] = cv.Next
+	}
+}
+
+// Link is the page's internal link (CLI-INV-86): it carries the period's base, and from a past moment
+// of the Audit room its asof, to another /audit view or an export.
+func (v uiView) Link(path string, pairs ...string) string {
+	if v.AsOf != nil && (path == "/audit" || strings.HasPrefix(path, "/export/")) {
+		has := false
+		for i := 0; i+1 < len(pairs); i += 2 {
+			has = has || pairs[i] == "asof"
+		}
+		if !has {
+			pairs = append([]string{"asof", v.AsOf.Commit}, pairs...)
+		}
+	}
+	return uiLink(v.Report.Base, path, pairs...)
+}
+
+// ShowLine opens the reviewed commit at the first line its area ("area") or tests ("tests") record
+// rejected, or at the top when it rejected none.
+func (v uiView) ShowLine(sha, kind string) string {
+	want := map[string]string{"area": causeAreaRejected, "tests": causeTestsRejected}[kind]
+	for _, c := range v.States[sha].Causes {
+		if c.Kind == want && c.Path != "" {
+			return uiLink(v.Report.Base, "/review", "commit", sha, "#", lineID(c.Path, c.Line))
+		}
+	}
+	return uiLink(v.Report.Base, "/review", "commit", sha)
+}
+
+// LinkNow is a link to the present: the period's base and never an asof.
+func (v uiView) LinkNow(path string, pairs ...string) string {
+	return uiLink(v.Report.Base, path, pairs...)
+}
+
+// CommitLink is where a commit id leads: a claiming commit to its change, any other to its row on Now.
+func (v uiView) CommitLink(sha string) string {
+	if st, ok := v.States[sha]; ok && st.Change != "" {
+		return uiLink(v.Report.Base, "/change", "claim", st.Change, "#", commitAnchor(sha))
+	}
+	for _, c := range v.Report.Commits {
+		if c.Commit == sha {
+			return uiLink(v.Report.Base, "/now", "#", commitAnchor(sha))
+		}
+	}
+	return uiLink(v.Report.Base, "/now") // outside the period: Now has no row for it
 }
 
 type viewSummary struct{ Held, Tests, Exceptions, Closed, Disclosed, NotAssessed int }
@@ -445,6 +515,9 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 		return unitTestsProgress(ctx, root, u, say)
 	}
 	s.issueCompute = issueComputeDefault(root, databaseURL)
+	s.records = func(ctx context.Context, sha string, verdicts []string) causeInput {
+		return recordInputs(ctx, root, "HEAD", sha, verdicts)
+	}
 	s.jobs = &benchJobs{}
 	s.life, s.stopLife = context.WithCancel(context.Background())
 	return s
@@ -546,6 +619,10 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveReviewAct(w, r, strings.TrimPrefix(r.URL.Path, "/act/review-"))
 	case r.URL.Path == "/transcript" && r.Method == http.MethodGet:
 		s.serveTranscript(w, r)
+	case r.URL.Path == "/state" && r.Method == http.MethodGet:
+		s.serveState(w, r)
+	case (r.URL.Path == "/export/controls.csv" || r.URL.Path == "/export/exceptions.csv" || r.URL.Path == "/export/evidence.zip") && r.Method == http.MethodGet:
+		s.serveExport(w, r, strings.TrimPrefix(r.URL.Path, "/export/"))
 	case (r.URL.Path == "/act/preview" || r.URL.Path == "/act/sign") && r.Method == http.MethodPost:
 		s.serveAct(w, r, r.URL.Path == "/act/sign")
 	case strings.HasPrefix(r.URL.Path, "/static/") && r.Method == http.MethodGet:
@@ -636,6 +713,11 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 	v.Summary = summarize(rep)
 	v.Actors = actorRows(rep)
 	v.Track, v.TrackNotes = computeTrack(ctx, s.root, rep), trackNotes
+	v.States = commitStates(ctx, s.root, rep, v.Promises, s.records)
+	s.withExcerpts(ctx, &v)
+	v.ReadOnly = readOnlyFor(ctx, s.root, v.Actor)
+	v.Live = readLiveState(ctx, s.root)
+	v.RailPoints = railPoints(ctx, s.root, rep)
 	for _, t := range strings.Split(gitOutput(ctx, s.root, "tag", "--sort=-creatordate", "--merged", "HEAD"), "\n") {
 		if t = strings.TrimSpace(t); t != "" && len(v.Tags) < 30 {
 			v.Tags = append(v.Tags, t)
@@ -692,6 +774,14 @@ func (s *uiServer) viewAsOf(ctx context.Context, baseRef, asof string) (uiView, 
 	v.Summary = summarize(then.Report)
 	v.Actors = actorRows(then.Report)
 	v.Track, v.TrackNotes = computeTrack(ctx, s.root, then.Report), trackNotes
+	// The moment's causes come from its own C1 lines and the verdicts at that commit (its AREA and
+	// TESTS records are read only for the present).
+	v.States = commitStates(ctx, s.root, then.Report, then.Promises, func(ctx context.Context, sha string, _ []string) causeInput {
+		verdicts := strings.Split(strings.TrimSpace(gitOutput(ctx, s.root, "ls-tree", "-r", "--name-only", commit, "--", verdictsDir)), "\n")
+		in := causeInput{Commit: sha}
+		in.Status, _ = reviewStatus(ctx, s.root, commit, sha, verdicts)
+		return in
+	})
 	v.Attestations = []attestationView{}
 	if v.transcript, err = transcript(then.Report); err != nil {
 		return v, http.StatusInternalServerError, err
@@ -737,6 +827,9 @@ func (s *uiServer) serveAudit(w http.ResponseWriter, r *http.Request) {
 	if wantsJSON(r) {
 		writeJSON(w, http.StatusOK, v)
 		return
+	}
+	if v.AsOf == nil {
+		s.withSteps(r.Context(), &v)
 	}
 	var page bytes.Buffer
 	if err := uiPage.ExecuteTemplate(&page, "audit.html", v); err != nil {

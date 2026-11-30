@@ -2,15 +2,26 @@
   <div class="bar-in">
     <span class="brand">Proofbound</span>
     <nav class="tabs" aria-label="Workspaces">
-      <a href="/audit"{{if eq .Active "audit"}} aria-current="page"{{end}}>Audit room</a>
-      <a href="/now"{{if eq .Active "now"}} aria-current="page"{{end}}>Now</a>
-      <a href="/change"{{if eq .Active "change"}} aria-current="page"{{end}}>Changes</a>
-      <a href="/review"{{if eq .Active "review"}} aria-current="page"{{end}}>Review bench</a>
-      <a href="/promises"{{if eq .Active "promises"}} aria-current="page"{{end}}>Promise map</a>
-      <a href="/agent"{{if eq .Active "agent"}} aria-current="page"{{end}}>Agent surface</a>
+      <a href="{{.V.Link "/audit"}}"{{if eq .Active "audit"}} aria-current="page"{{end}}>Audit room</a>
+      <a href="{{.V.LinkNow "/now"}}"{{if eq .Active "now"}} aria-current="page"{{end}}>Now</a>
+      <a href="{{.V.LinkNow "/change"}}"{{if eq .Active "change"}} aria-current="page"{{end}}>Changes</a>
+      <a href="{{.V.LinkNow "/review"}}"{{if eq .Active "review"}} aria-current="page"{{end}}>Review bench</a>
+      <a href="{{.V.LinkNow "/promises"}}"{{if eq .Active "promises"}} aria-current="page"{{end}}>Promise map</a>
+      <a href="{{.V.LinkNow "/agent"}}"{{if eq .Active "agent"}} aria-current="page"{{end}}>Agent surface</a>
+      {{if .V.AsOf}}<span class="muted asof-note">(other pages are shown as of now)</span>{{end}}
     </nav>
-    <span class="who">{{if .V.Actor.Name}}<strong>{{.V.Actor.Name}}</strong> · key {{.V.Actor.Fingerprint}}{{else}}Read-only{{end}}</span>
+    <span class="who">{{if .V.Actor.Name}}{{if not .V.Actor.Problem}}<strong>{{.V.Actor.Name}}</strong> · key {{.V.Actor.Fingerprint}}{{else}}Read-only{{end}}{{else}}Read-only{{end}}</span>
   </div>
-</header>{{end}}
+</header>
+<p class="newwork" role="status" hidden{{if ne .Active "review"}} data-poll="{{.V.Live.Head}} {{.V.Live.Records}}"{{end}}>New commits or reviews since this page loaded — <button type="button" class="link" data-reload>Reload</button></p>
+{{with .V.ReadOnly}}<section class="readonly" aria-label="Read-only">
+  <p>You're viewing as <strong>{{.User}}</strong>, read-only. You can read everything, and download the transcript, the CSVs and the evidence pack.</p>
+  {{range .Steps}}<p class="ro-step">{{.Words}}{{if .Command}} <code class="cmdline">{{.Command}}</code> <button type="button" class="secondary copy" data-copy="{{.Command}}">Copy</button>{{end}}</p>{{end}}
+  <p class="muted small">Why: {{.Problem}}</p>
+</section>{{end}}{{end}}
 {{define "proof"}}<span class="bcheck tag tag-none" data-kind="{{.Kind}}" data-label="{{.Label}}" data-b64="{{.Bytes64}}" data-sig="{{.Sig}}" data-key="{{.KeyHex}}" data-tag="{{.Tag}}">checking in this browser…</span>{{end}}
 {{define "period"}}<p class="period muted">Period: since <strong>{{.BaseLabel}}</strong> · <code>{{short .Report.Base}}..{{short .Report.Head}}</code> · {{.Report.Counts.Total}} commits · computed {{.Generated}}{{if .SyncError}} · <span class="tag tag-disclosed">Record partly refreshed</span>{{end}}</p>{{end}}
+{{define "causes"}}<ul class="causes">{{range .Causes}}<li data-cause="{{.Kind}}">{{.Words}}{{if .Command}} <code class="cmdline">{{.Command}}</code>{{end}}{{if .Path}} <a href="{{$.V.Link "/review" "commit" $.Commit "#" (lineID .Path .Line)}}">Show the line</a>{{end}}{{if .Excerpt}}<pre class="diff excerpt">{{range .Excerpt}}<span class="dl dl-add">{{.Text}}</span>
+{{end}}</pre>{{end}}</li>{{end}}</ul>{{end}}
+{{define "next"}}{{if .Action}}<a class="button" href="{{.Link}}">{{.Action}}</a> {{end}}<span class="next-words">{{.Words}}</span>{{if .Command}} <code class="cmdline">{{.Command}}</code>{{end}}{{if and .Link (not .Action)}} <a href="{{.Link}}">Open</a>{{end}}{{end}}
+{{define "tfilter"}}<div class="tfilter" data-for="{{.}}"><label>Filter <input type="search" data-filter-text autocomplete="off" placeholder="text"></label> <label>State <select data-filter-state><option value="">all</option></select></label></div>{{end}}

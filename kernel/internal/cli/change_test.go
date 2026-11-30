@@ -45,12 +45,12 @@ func TestChangePage(t *testing.T) {
 		return p
 	}
 	p := get("/change?claim=001-x&format=json")
-	if p.One == nil || len(p.One.Commits) != 2 || p.One.Commits[0].State != "BLOCKED" || p.One.Action != "Review this" || p.One.Link != "/review?commit="+waiting {
+	if p.One == nil || len(p.One.Commits) != 2 || p.One.Commits[0].State != "BLOCKED" || p.One.Action != "Review this" || p.One.Link != uiLink(base, "/review", "commit", waiting) {
 		t.Fatalf("change: %+v", p.One)
 	}
 	// Review this is for any waiting commit of the change, not only the last (O-7).
 	gate[blocked], gate[waiting] = "NO REVIEW: x", "BLOCKED: the reviewer recorded NEEDS_WORK (OV-2)"
-	if p = get("/change?claim=001-x&format=json"); p.One.Action != "Review this" || p.One.Link != "/review?commit="+blocked {
+	if p = get("/change?claim=001-x&format=json"); p.One.Action != "Review this" || p.One.Link != uiLink(base, "/review", "commit", blocked) {
 		t.Errorf("an earlier waiting commit: %+v", p.One)
 	}
 	// The author of the waiting commits is offered nothing.

@@ -19,15 +19,19 @@
 {{if .One}}
 {{with .One}}
 <section class="card flow">
-  <div class="card-head"><h2>Where it stands</h2>{{if .Action}}<a class="button" href="{{.Link}}">{{.Action}}</a>{{end}}</div>
+  <div class="card-head"><h2>Where it stands</h2></div>
   <p>{{.Note}}</p>
+  <p class="next"><strong>Your next step:</strong> {{template "next" .Next}}</p>
   <ol class="steps">
     <li><strong>Spec</strong> {{range .Spec}}<code>{{.}}</code> {{else}}<span class="muted">no area declared</span>{{end}}</li>
     {{range .Commits}}
-    <li><strong>Work</strong> <code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">· {{.Commit.Author}}</span>{{range .Commit.Agents}} <span class="tag tag-agent">{{.}}</span>{{end}}
+    <li id="{{anchor .Commit.Commit}}"><strong>Work</strong> <code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">· {{.Commit.Author}}</span>{{range .Commit.Agents}} <span class="tag tag-agent">{{.}}</span>{{end}}
       <ol class="steps sub">
         <li><strong>Review</strong> {{range $i, $r := .Reviewers}}{{if $i}}, {{end}}{{$r}}{{else}}<span class="muted">nobody yet</span>{{end}}</li>
-        <li><strong>Check</strong> {{if eq .State "PASS"}}<span class="tag tag-passed">PASS</span>{{else if eq .State "BLOCKED"}}<span class="tag tag-exception">BLOCKED</span>{{else}}<span class="tag tag-none">{{.State}}</span>{{end}} <span class="muted">{{.Gate}}</span></li>
+        <li><strong>Check</strong> {{if eq .State "PASS"}}<span class="tag tag-passed">PASS</span>{{else if eq .State "FIXED FORWARD"}}<span class="tag tag-passed">FIXED FORWARD</span>{{else if eq .State "BLOCKED"}}<span class="tag tag-exception">BLOCKED</span>{{else}}<span class="tag tag-none">{{.State}}</span>{{end}}{{if .Label}} <strong>{{.Label}}</strong>{{end}}
+          {{if .Causes}}<div class="why"><p class="why-h">{{if eq .State "FIXED FORWARD"}}How it was fixed{{else}}Why it's blocked{{end}}</p>{{template "causes" (dict "Causes" .Causes "V" $.V "Commit" .Commit.Commit)}}</div>{{end}}
+          <details class="raw"><summary>Details</summary><p class="muted">{{.Gate}}</p></details>
+          {{$sha := .Commit.Commit}}{{with index $.V.States $sha}}{{if .Status}}<p><a href="{{$.V.Link "/review" "commit" $sha}}">Open the review</a></p>{{end}}{{end}}</li>
         <li><strong>Warranty</strong> {{if .Issued}}<span class="tag tag-passed">Issued</span> <code>{{.Issued}}</code>{{else if .Warranty}}<span class="muted">{{.Warranty}}</span>{{else}}<span class="muted">none</span>{{end}}</li>
       </ol>
     </li>
@@ -43,10 +47,10 @@
   <div class="tablewrap"><table class="grid">
     <thead><tr><th scope="col">Change</th><th scope="col" class="n">Commits</th><th scope="col">Where it stands</th><th scope="col">Your next step</th></tr></thead>
     <tbody>{{range .Changes}}<tr>
-      <td><a href="/change?claim={{.Name}}"><code>{{.Name}}</code></a></td>
+      <td><a href="{{$.V.Link "/change" "claim" .Name}}"><code>{{.Name}}</code></a></td>
       <td class="n">{{len .Commits}}</td>
       <td>{{.Note}}</td>
-      <td>{{if .Action}}<a href="{{.Link}}">{{.Action}}</a>{{else}}<span class="muted">none</span>{{end}}</td>
+      <td>{{template "next" .Next}}</td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<p class="empty">No commit in this period claims a spec.</p>{{end}}

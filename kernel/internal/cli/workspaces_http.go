@@ -54,7 +54,8 @@ func (s *uiServer) serveNow(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, status, err)
 		return
 	}
-	p := nowPage{V: v, Head: v.Report.Head, Items: nowItems(v.Report, v.Promises), Worktrees: worktreeTasks(r.Context(), s.root), Commits: v.Report.Commits}
+	s.withSteps(r.Context(), &v)
+	p := nowPage{V: v, Head: v.Report.Head, Items: nowItems(v.Report, v.Promises, v.States, v.Steps), Worktrees: worktreeTasks(r.Context(), s.root), Commits: v.Report.Commits}
 	if p.Worktrees == nil {
 		p.Worktrees = []worktreeTask{}
 	}
@@ -67,6 +68,47 @@ type promisesPage struct {
 	Head    string          `json:"as_of_head"`
 	Changes []promiseChange `json:"changes"`
 	Counts  map[string]int  `json:"counts"`
+	// Notes are per "<change>/<promise id>": a kept promise of a blocked change, and where its review
+	// is (CLI-INV-88, CLI-INV-86).
+	Notes map[string]promiseNote `json:"notes"`
+}
+
+// promiseNote is what the Promise map adds beside a promise.
+type promiseNote struct {
+	Blocked string `json:"blocked,omitempty"`
+	Change  string `json:"change_link,omitempty"`
+	Review  string `json:"review_link,omitempty"`
+}
+
+// promiseNotes are the Promise map's notes: a PROVEN promise whose claiming commit does not pass says
+// so with 1b's first cause, and each promise links to its latest reviewed claiming commit.
+func promiseNotes(v uiView, changes []promiseChange) map[string]promiseNote {
+	out := map[string]promiseNote{}
+	for _, pc := range changes {
+		for _, p := range pc.Promises {
+			var n promiseNote
+			for _, c := range p.Commits {
+				st, ok := v.States[c]
+				if !ok {
+					continue
+				}
+				if st.Status != "" {
+					n.Review = uiLink(v.Report.Base, "/review", "commit", c)
+				}
+				if p.State == promiseProven && n.Blocked == "" && st.State != checkPass && st.State != checkFixedForward {
+					n.Blocked = "Kept, but the change is blocked"
+					if len(st.Causes) > 0 {
+						n.Blocked += ": " + st.Causes[0].Words
+					}
+					n.Change = uiLink(v.Report.Base, "/change", "claim", pc.Change, "#", commitAnchor(c))
+				}
+			}
+			if n != (promiseNote{}) {
+				out[pc.Change+"/"+p.ID] = n
+			}
+		}
+	}
+	return out
 }
 
 func (s *uiServer) servePromises(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +142,7 @@ func (s *uiServer) servePromises(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	p.Notes = promiseNotes(v, p.Changes)
 	s.renderPage(w, r, "promises.html", p, p)
 }
 
@@ -152,6 +195,19 @@ type reviewPage struct {
 	AgentWhy string               `json:"agent_why,omitempty"`
 	Agent    *agentReview         `json:"agent,omitempty"`
 	AgentBy  map[string]agentItem `json:"-"`
+	// Reviewed lists every reviewed claiming commit of the period, passed or needs work, and View is
+	// one of them opened read-only from HEAD's records (CLI-INV-91).
+	Reviewed []reviewedItem `json:"reviewed"`
+	View     *reviewedView  `json:"reviewed_commit,omitempty"`
+}
+
+// reviewedItem is one entry of the bench's Reviewed list.
+type reviewedItem struct {
+	Commit auditCommit `json:"commit"`
+	Status string      `json:"status"`
+	State  string      `json:"state"`
+	Label  string      `json:"label,omitempty"`
+	Link   string      `json:"link"`
 }
 
 func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +240,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, http.StatusInternalServerError, err)
 		return
 	}
-	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}}
+	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
 	if v.Actor.Fingerprint != "" && v.Actor.Problem == "" {
 		p.Signer = v.Actor.Name + " (key " + v.Actor.Fingerprint + ")"
 	}
@@ -199,6 +255,12 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	for _, c := range v.Report.Commits {
 		if t := gateText[c.Commit]; strings.HasPrefix(t, checkBlocked+":") && strings.Contains(t, "NEEDS_WORK") {
 			p.NeedsWork = append(p.NeedsWork, benchNote{Commit: c, Text: t})
+		}
+		if st, ok := v.States[c.Commit]; ok && st.Status != "" && !waiting[c.Commit] {
+			p.Reviewed = append(p.Reviewed, reviewedItem{Commit: c, Status: st.Status, State: st.State, Label: st.Label, Link: v.Link("/review", "commit", c.Commit)})
+		} else if t := gateText[c.Commit]; strings.HasPrefix(t, checkBlocked+":") && strings.Contains(t, "NEEDS_WORK") {
+			// The gate counted a NEEDS_WORK review whose record HEAD does not hold readably: listed, not opened.
+			p.Reviewed = append(p.Reviewed, reviewedItem{Commit: c, Status: "NEEDS_WORK", State: checkBlocked, Label: printableUnit(t)})
 		}
 		if sealed := r.URL.Query().Get("sealed"); sealed != "" && sealed == c.Commit && gateText[c.Commit] != "" {
 			p.Sealed = &benchNote{Commit: c, Text: gateText[c.Commit], Pass: strings.HasPrefix(gateText[c.Commit], checkPass+":")}
@@ -250,6 +312,27 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		d, ok := drafts[sha]
+		// A reviewed commit opens read-only, from the records at HEAD; never its local draft (CLI-INV-91).
+		if st, reviewed := v.States[sha]; found != nil && !waiting[sha] && reviewed && st.Status != "" {
+			statements := map[string]string{}
+			for _, pc := range v.Promises {
+				if pc.Change == st.Change {
+					for _, pr := range pc.Promises {
+						statements[pr.ID] = pr.Statement
+					}
+				}
+			}
+			view, err := buildReviewed(r.Context(), s.root, v.Report, *found, st.State, statements)
+			if err != nil {
+				s.renderError(w, r, http.StatusInternalServerError, err)
+				return
+			}
+			if view != nil {
+				p.View = view
+				s.renderPage(w, r, "review.html", p, p)
+				return
+			}
+		}
 		if found == nil || !ok {
 			s.renderError(w, r, http.StatusNotFound, fmt.Errorf("commit %s is not waiting for review in this period", printableUnit(short(sha, 12))))
 			return

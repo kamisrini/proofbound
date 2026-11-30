@@ -25,6 +25,9 @@ type changeCommit struct {
 	Reviewers []string    `json:"reviewers"`
 	Warranty  string      `json:"warranty"` // the C3 line for this commit, or ""
 	Issued    string      `json:"issued,omitempty"`
+	// Causes say why it does not pass, in plain words (CLI-INV-87); Label titles its state (CLI-INV-88).
+	Causes []blockCause `json:"causes,omitempty"`
+	Label  string       `json:"label,omitempty"`
 }
 
 // changeView is one change (a claimed spec) through the period.
@@ -36,6 +39,8 @@ type changeView struct {
 	Action string `json:"action,omitempty"`
 	Link   string `json:"link,omitempty"`
 	Note   string `json:"note"`
+	// Next is the person's next step, the same on Now, Changes and the Audit room (CLI-INV-89).
+	Next personStep `json:"next"`
 }
 
 type changePage struct {
@@ -134,7 +139,8 @@ func (s *uiServer) buildChanges(ctx context.Context, v uiView) []changeView {
 				order = append(order, name)
 			}
 			state, _, _ := strings.Cut(gate[c.Commit], ":")
-			cv.Commits = append(cv.Commits, changeCommit{Commit: c, Gate: gate[c.Commit], State: state, Reviewers: reviewers[c.Commit], Warranty: warr[c.Commit], Issued: issued[c.Commit]})
+			st := v.States[c.Commit]
+			cv.Commits = append(cv.Commits, changeCommit{Commit: c, Gate: gate[c.Commit], State: state, Reviewers: reviewers[c.Commit], Warranty: warr[c.Commit], Issued: issued[c.Commit], Causes: st.Causes, Label: st.Label})
 		}
 	}
 	out := []changeView{}
@@ -147,10 +153,9 @@ func (s *uiServer) buildChanges(ctx context.Context, v uiView) []changeView {
 	return out
 }
 
-// changeAction names the viewer's next action for a change (BR-audit-room-ui O-7): Review this when
-// the viewer's key may review a commit of the change that waits for review; else Issue the warranty
-// when the viewer may issue the period's warranty (a usable key that reviewed none of the period's
-// changes, and a period whose check is WARRANTED); otherwise none. The note says where it stands.
+// changeAction names the viewer's next step for a change (CLI-INV-77 amended by CLI-INV-89): nextStep
+// over the change's commits, their causes and its promises. Its button is Review this or Issue the
+// warranty (BR-audit-room-ui O-7), and otherwise none. The note says where it stands.
 func (s *uiServer) changeAction(v uiView, cv *changeView, blockers []string) {
 	last := cv.Commits[len(cv.Commits)-1]
 	var fixed []string
@@ -169,8 +174,11 @@ func (s *uiServer) changeAction(v uiView, cv *changeView, blockers []string) {
 	case checkNoReview:
 		cv.Note = "Waiting for a reviewer who did not write it."
 	case checkBlocked:
-		cv.Note = "Blocked: " + strings.TrimSpace(strings.TrimPrefix(last.Gate, checkBlocked+":")) + ". The author fixes it in a new commit, whose review covers the whole change and fixes this one forward."
-	case checkPass:
+		cv.Note = "Blocked."
+		if len(last.Causes) > 0 {
+			cv.Note = "Blocked: " + last.Causes[0].Words
+		}
+	case checkPass, checkFixedForward:
 		cv.Note = "Warranted by the check; no warranty issued yet."
 		if last.Issued != "" {
 			cv.Note = "Warranted, and issued in " + last.Issued + "."
@@ -179,23 +187,31 @@ func (s *uiServer) changeAction(v uiView, cv *changeView, blockers []string) {
 		}
 	default:
 		cv.Note = last.Gate
-	}
-	if v.Actor.Name == "" || v.Actor.Problem != "" {
-		return
-	}
-	for _, c := range cv.Commits {
-		if c.State != checkNoReview {
-			continue
-		}
-		if ok, _ := eligible(v.Actor.Name, c.Commit, nil); ok {
-			cv.Action, cv.Link = "Review this", "/review?commit="+c.Commit.Commit
-			return
+		if len(last.Causes) > 0 {
+			cv.Note = last.Causes[0].Words
 		}
 	}
-	if !viewerMayIssue(v, blockers) || last.Issued != "" {
-		return
+	cv.Next = s.changeNext(v, cv.Name, cv.Commits, blockers, last.Issued)
+	if cv.Next.Action != "" {
+		cv.Action, cv.Link = cv.Next.Action, cv.Next.Link
 	}
-	cv.Action, cv.Link = "Issue the warranty", "/audit#issue"
+}
+
+// changeNext is nextStep for a change of the period, for this page's viewer.
+func (s *uiServer) changeNext(v uiView, name string, commits []changeCommit, blockers []string, issued string) personStep {
+	var promises []promiseView
+	var owners []string
+	for _, pc := range v.Promises {
+		if pc.Change == name {
+			promises, owners = pc.Promises, pc.Owners
+		}
+	}
+	steps := make([]stepCommit, 0, len(commits))
+	for _, c := range commits {
+		steps = append(steps, stepCommit{Commit: c.Commit, State: c.State, Causes: c.Causes})
+	}
+	viewer := stepViewer{Name: v.Actor.Name, Usable: v.Actor.Name != "" && v.Actor.Problem == "", MayIssue: viewerMayIssue(v, blockers)}
+	return nextStep(name, steps, promises, owners, viewer, stepPeriod{Base: v.Report.Base, Blockers: blockers, Issued: issued})
 }
 
 // viewerMayIssue: a usable key that reviewed none of the period's changes, and a WARRANTED period.

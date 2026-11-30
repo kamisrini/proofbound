@@ -33,12 +33,61 @@
   });
 
   // Print.
-  document.querySelectorAll("[data-act=print]").forEach(function (b) {
+  document.querySelectorAll("[data-print]").forEach(function (b) {
     b.addEventListener("click", function () {
-      document.querySelectorAll("details.control").forEach(function (d) { d.open = true; });
+      document.querySelectorAll("details").forEach(function (d) { d.open = true; });
       window.print();
     });
   });
+  window.addEventListener("beforeprint", function () {
+    document.querySelectorAll("details").forEach(function (d) { d.open = true; });
+  });
+
+  // Copy a command (the read-only box).
+  document.querySelectorAll("button[data-copy]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var text = b.getAttribute("data-copy");
+      var done = function () { b.textContent = "Copied"; window.setTimeout(function () { b.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, function () { b.textContent = "Select and copy"; }); }
+    });
+  });
+
+  // Table filters (shown only over 10 rows): text and state, client side.
+  document.querySelectorAll(".tfilter").forEach(function (f) {
+    var target = document.getElementById(f.getAttribute("data-for"));
+    if (!target) { return; }
+    var rows = target.querySelectorAll("[data-state]");
+    var text = f.querySelector("[data-filter-text]"), state = f.querySelector("[data-filter-state]");
+    var seen = {};
+    rows.forEach(function (r) {
+      var s = r.getAttribute("data-state");
+      if (s && !seen[s]) { seen[s] = true; var o = document.createElement("option"); o.value = s; o.textContent = s; state.appendChild(o); }
+    });
+    var apply = function () {
+      var t = text.value.toLowerCase(), st = state.value;
+      rows.forEach(function (r) {
+        var ok = (!t || r.textContent.toLowerCase().indexOf(t) >= 0) && (!st || r.getAttribute("data-state") === st);
+        r.hidden = !ok;
+      });
+    };
+    text.addEventListener("input", apply);
+    state.addEventListener("change", apply);
+  });
+
+  // New work: poll /state every 10 s (never on the Review bench, never in bundle mode) and offer a
+  // reload; the page never reloads by itself.
+  var banner = document.querySelector(".newwork[data-poll]");
+  if (banner) {
+    var was = banner.getAttribute("data-poll");
+    var poll = function () {
+      fetch("/state", { credentials: "same-origin" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (st) {
+        if (st && (st.head + " " + st.records) !== was) { banner.hidden = false; return; }
+        window.setTimeout(poll, 10000);
+      }, function () { window.setTimeout(poll, 10000); });
+    };
+    window.setTimeout(poll, 10000);
+    banner.querySelector("[data-reload]").addEventListener("click", function () { window.location.reload(); });
+  }
 
   // Exception outcomes.
   document.querySelectorAll("article.exception").forEach(function (art) {
@@ -167,7 +216,7 @@
               window.setTimeout(function () { window.location.reload(); }, 800);
             } else if (job.kind === "seal") {
               say(bmsg, "Sealed, signed and committed: " + job.result.files.join(", ") + ". Loading the check result.");
-              window.setTimeout(function () { window.location.href = "/review?sealed=" + encodeURIComponent(commit); }, 1200);
+              window.setTimeout(function () { window.location.href = "/review?base=" + encodeURIComponent(base) + "&sealed=" + encodeURIComponent(commit); }, 1200);
             } else {
               say(bmsg, "Tests finished. Reloading to show each part.");
               window.setTimeout(function () { window.location.reload(); }, 800);
@@ -207,7 +256,7 @@
         if (res.error) { say(bmsg, res.error + (res.missing ? ": " + res.missing.join("; ") : ""), true); return; }
         if (res.job) { bpv.hidden = true; say(bmsg, "Running the tests again, then sealing."); follow(); return; }
         say(bmsg, "Sealed, signed and committed: " + res.files.join(", ") + ". Loading the check result.");
-        window.setTimeout(function () { window.location.href = "/review?sealed=" + encodeURIComponent(commit); }, 1200);
+        window.setTimeout(function () { window.location.href = "/review?base=" + encodeURIComponent(base) + "&sealed=" + encodeURIComponent(commit); }, 1200);
       });
     });
   }
@@ -303,7 +352,7 @@
 
   // Countersign the transcript.
   var attest = document.querySelector(".attest");
-  if (attest) {
+  if (attest && attest.querySelector(".preview")) {
     var btn = attest.querySelector("[data-act=attest]");
     var pv = attest.querySelector(".preview");
     var m = attest.querySelector(".msg");

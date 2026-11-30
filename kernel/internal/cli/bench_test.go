@@ -190,8 +190,9 @@ func TestBenchTestsFlow(t *testing.T) {
 		t.Error("a reviewed commit's tests ran")
 	}
 	w := uiRequest(s, "GET", "/review", "127.0.0.1:4242", "", s.token, "")
-	if !strings.Contains(w.Body.String(), "Reviewed: needs work") || !strings.Contains(w.Body.String(), "the reviewer recorded NEEDS_WORK (OV-x)") {
-		t.Error("the needs-work list does not show the reviewed commit")
+	// The needs-work list is folded into the Reviewed list, which opens the review (CLI-INV-47 amended).
+	if body := w.Body.String(); !strings.Contains(body, "<h2>Reviewed</h2>") || !strings.Contains(body, "needs work · check: BLOCKED") || !strings.Contains(body, "the reviewer recorded NEEDS_WORK (OV-x)") {
+		t.Errorf("the Reviewed list does not show the reviewed commit:\n%s", body)
 	}
 }
 
@@ -443,14 +444,14 @@ func TestBenchLayout(t *testing.T) {
 		t.Errorf("links %v", got)
 	}
 	// The linked line is the flagged one, and its header line is the file's.
-	if !strings.Contains(page, `class="dl dl-add dl-flag" data-path="src/a.sh" data-line="7">&#43;echo SIX`) {
+	if !strings.Contains(page, `class="dl dl-add dl-flag" data-path="src/a.sh" data-line="7" id="`+lineID("src/a.sh", 7)+`">&#43;echo SIX`) {
 		t.Error("line 7 of src/a.sh is not the flagged added line")
 	}
 	// A whole-file part (binary, mode change) links to the file's header, which carries line 0.
 	if n := jumpLineOf("file added"); n != 0 || jumpLineOf("lines 4-9") != 4 || jumpLineOf("line 3") != 3 {
 		t.Errorf("jumpLine: %d", n)
 	}
-	if !strings.Contains(page, `class="dl dl-file" data-path="tests/t.sh" data-line="0">diff --git a/tests/t.sh b/tests/t.sh`) {
+	if !strings.Contains(page, `class="dl dl-file" data-path="tests/t.sh" data-line="0" id="`+lineID("tests/t.sh", 0)+`">diff --git a/tests/t.sh b/tests/t.sh`) {
 		t.Error("a file's header carries no line 0 for a whole-file part to land on")
 	}
 }

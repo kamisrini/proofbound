@@ -117,16 +117,27 @@ func TestNowItems(t *testing.T) {
 	rep := auditReport{Base: strings.Repeat("b", 40), Controls: []auditControl{{ID: "C1", Evidence: []auditEvidence{
 		{Commit: sha, Text: "NO REVIEW: no readiness gate"}, {Commit: strings.Repeat("d", 40), Text: "PASS: sdd:x"}, {Commit: strings.Repeat("e", 40), Text: "BLOCKED: obligation not satisfied"}}}},
 		Exceptions: []auditException{{Kind: "uncovered", Commit: strings.Repeat("f", 40), Text: "x"}, {Kind: "uncovered", Commit: strings.Repeat("9", 40), Outcome: &outcomeView{Verified: true}}}}
-	items := nowItems(rep, computePromises(promiseFixture(t)))
+	blocked := strings.Repeat("e", 40)
+	states := map[string]commitStateView{blocked: {State: checkBlocked, Change: "001-x", Label: "Review asked for changes", Causes: []blockCause{{Kind: causeNotKept, Words: "Promise O-2 not kept."}}}}
+	steps := map[string]personStep{"001-x": {Words: "w", Command: "proofbound task start 001-x", Link: "/change?base=b&claim=001-x#c-" + blocked}}
+	items := nowItems(rep, computePromises(promiseFixture(t)), states, steps)
 	kinds := []string{}
 	for _, it := range items {
 		kinds = append(kinds, it.Kind)
+		// CLI-INV-46 amended (CLI-INV-89): Now never offers the check as an item's action.
+		if strings.Contains(it.Command, "proofbound check") {
+			t.Errorf("%s offers the check: %q", it.Kind, it.Command)
+		}
 	}
 	if got := strings.Join(kinds, ","); got != "review,blocked,uncovered,unclear,not-kept,drift,unclear" {
 		t.Fatalf("kinds = %s", got)
 	}
-	if items[0].Link != "/review?commit="+sha || !strings.Contains(items[0].Command, "review draft "+sha[:12]) {
+	if items[0].Link != uiLink(rep.Base, "/review", "commit", sha) || !strings.Contains(items[0].Command, "review draft "+sha[:12]) {
 		t.Errorf("review item = %+v", items[0])
+	}
+	// A blocked commit says why in 1b's words, with its change's next step and its link.
+	if b := items[1]; b.Title != "Review asked for changes" || b.Why != "Promise O-2 not kept." || b.Command != steps["001-x"].Command || b.Link != steps["001-x"].Link {
+		t.Errorf("blocked item = %+v", b)
 	}
 }
 

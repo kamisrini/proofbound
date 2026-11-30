@@ -18,6 +18,7 @@
     <div><dt>Period</dt><dd>Since <strong>{{.BaseLabel}}</strong> · {{.Report.Counts.Total}} commits</dd></div>
     <div><dt>Range</dt><dd><code>{{short .Report.Base}}..{{short .Report.Head}}</code></dd></div>
     <div><dt>Computed</dt><dd>{{.Generated}}, from the repository and its record</dd></div>
+    <div><dt>HEAD</dt><dd><code>{{short .Report.Head}}</code></dd></div>
   </dl>
   <form class="scope" method="get" action="/audit">
     <label for="base">Change period: since</label>
@@ -25,26 +26,25 @@
     <datalist id="tags">{{range .Tags}}<option value="{{.}}"></option>{{end}}</datalist>
     <button type="submit" class="secondary">Update</button>
   </form>
-  {{if or .SyncError .Actor.Problem}}
+  {{if .SyncError}}
   <ul class="notices">
-    {{if .SyncError}}<li><span class="tag tag-disclosed">Notice</span> Part of the record could not be refreshed, so some answers may be out of date. <span class="muted">{{.SyncError}}</span></li>{{end}}
-    {{if .Actor.Problem}}<li><span class="tag tag-none">Read-only</span> Recording outcomes and signing need a key declared in this repository. <span class="muted">{{.Actor.Problem}}</span></li>{{end}}
+    <li><span class="tag tag-disclosed">Notice</span> Part of the record could not be refreshed, so some answers may be out of date. <span class="muted">{{.SyncError}}</span></li>
   </ul>
   {{end}}
 </section>
 
-{{if .Rail}}
+{{if .RailPoints}}
 <section class="card rail" aria-labelledby="railh">
   <div class="card-head"><h2 id="railh">Time rail</h2><span class="muted">Open any moment of the period: the audit exactly as it stood then</span></div>
   <nav class="rail-dots" aria-label="Moments">
-    {{range .Rail}}<a href="/audit?base={{$.Report.Base}}&amp;asof={{.Commit}}" title="{{.Date}} {{.Subject}}"{{if $.AsOf}}{{if eq .Commit $.AsOf.Commit}} aria-current="true"{{end}}{{end}}><span class="dot dot-{{.Class}}"></span><span class="rail-label">{{.Date}} <code>{{short .Commit}}</code></span></a>{{end}}
-    <a href="/audit?base={{$.Report.Base}}" class="rail-now"{{if not $.AsOf}} aria-current="true"{{end}}><span class="dot dot-now"></span><span class="rail-label">Now</span></a>
+    {{range .RailPoints}}<a href="{{$.Link "/audit" "asof" .Commit.Commit}}" title="{{.Commit.Date}} {{.Commit.Subject}}"{{if $.AsOf}}{{if eq .Commit.Commit $.AsOf.Commit}} aria-current="true"{{end}}{{end}}><span class="dot dot-{{.Commit.Class}}"></span><span class="rail-label">{{.Commit.Date}} <code>{{short .Commit.Commit}}</code></span><span class="rail-words">{{.Words}}</span></a>{{end}}
+    <a href="{{$.LinkNow "/audit"}}" class="rail-now to-now"{{if not $.AsOf}} aria-current="true"{{end}}><span class="dot dot-now"></span><span class="rail-label">Now</span></a>
   </nav>
 </section>
 {{end}}
 {{if .AsOf}}
 <section class="card asof" aria-labelledby="asofh">
-  <div class="card-head"><h2 id="asofh">As of <code>{{short .AsOf.Commit}}</code>, {{.AsOf.Date}}</h2><a class="button secondary" href="/audit?base={{.Report.Base}}">Back to now</a></div>
+  <div class="card-head"><h2 id="asofh">As of <code>{{short .AsOf.Commit}}</code>, {{.AsOf.Date}}</h2><a class="button secondary to-now" href="{{.LinkNow "/audit"}}">Back to now</a></div>
   <p>Computed from a checkout of that commit with its own record, built only from it: nothing that happened after it is visible below. Nothing can be signed while a past moment is shown.</p>
   {{if .AsOf.SyncNote}}<p class="ex-outcome bad">The record at that moment could only be partly built, so some answers may be incomplete: {{.AsOf.SyncNote}}</p>{{end}}
   <h3>Compare with now</h3>
@@ -67,12 +67,20 @@
 <section class="card" aria-labelledby="exc">
   <div class="card-head"><h2 id="exc">Exceptions requiring an outcome</h2><span class="muted">{{.Summary.Exceptions}} total · {{.Summary.Closed}} closed</span></div>
   {{if not .Report.Exceptions}}<p class="empty">No exceptions in this period.</p>{{end}}
+  {{if gt10 (len .Report.Exceptions)}}{{template "tfilter" "exceptions"}}{{end}}
+  <div id="exceptions">
   {{range .Report.Exceptions}}
-  <article class="exception" data-id="{{.ID}}">
+  {{$st := index $.States .Commit}}
+  <article class="exception" data-id="{{.ID}}" data-state="{{if .Outcome}}{{if .Outcome.Verified}}closed{{else}}invalid{{end}}{{else}}open{{end}}">
     <div class="ex-row">
       <div class="ex-main">
-        <p class="ex-kind">{{kindLabel .Kind}} <span class="muted">· control {{.Control}} · commit <code>{{short .Commit}}</code></span></p>
-        <p class="ex-text">{{.Text}}</p>
+        <p class="ex-kind">{{if and (eq .Kind "gate") $st.Label}}{{$st.Label}}{{else}}{{kindLabel .Kind}}{{end}} <span class="muted">· control {{.Control}} · commit <a href="{{$.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></span></p>
+        {{if and (eq .Kind "gate") $st.Causes}}
+        <div class="why"><p class="why-h">{{if eq $st.State "FIXED FORWARD"}}How it was fixed{{else}}Why it's blocked{{end}}</p>{{template "causes" (dict "Causes" $st.Causes "V" $ "Commit" .Commit)}}</div>
+        <details class="raw"><summary>Details</summary><p class="ex-text">{{.Text}}</p></details>
+        {{else}}<p class="ex-text">{{.Text}}</p>{{end}}
+        <p class="ex-links">{{if $st.Change}}<a href="{{$.LinkNow "/change" "claim" $st.Change "#" (anchor .Commit)}}">Open the change</a>{{if $.AsOf}} <span class="muted">(shown as of now)</span>{{end}}{{end}}{{if and (or (eq .Kind "area") (eq .Kind "tests")) $st.Status}} · <a href="{{$.ShowLine .Commit .Kind}}">Show the line</a>{{if $.AsOf}} <span class="muted">(shown as of now)</span>{{end}}{{end}}</p>
+        {{if and (eq .Kind "gate") (not .Outcome)}}{{with index $.Steps $st.Change}}{{if .Words}}<p class="next"><strong>Next step:</strong> {{template "next" .}}</p>{{end}}{{end}}{{end}}
       </div>
       <div class="ex-side">
         {{if .Outcome}}{{if .Outcome.Verified}}<span class="tag tag-passed">{{outcomeLabel .Outcome.Outcome}}</span>{{else}}<span class="tag tag-exception">Record invalid</span>{{end}}
@@ -86,7 +94,8 @@
       <p class="ex-outcome bad">The record <code>{{.Outcome.Path}}</code> {{.Outcome.Problem}}. It closes nothing.</p>
       {{end}}
     {{else if not $.AsOf}}
-    <button type="button" class="secondary start" data-act="open"{{if $.Actor.Problem}} disabled{{end}}>Record an outcome</button>
+    <button type="button" class="secondary start" data-act="open"{{if $.ReadOnly}} disabled title="Read-only: see the box at the top of the page"{{end}}>Record an outcome</button>
+    {{if not $.ReadOnly}}
     <form class="outcome" hidden>
       <fieldset>
         <legend>Outcome</legend>
@@ -109,10 +118,12 @@
         <button type="button" class="link" data-act="back">Edit</button>
       </div>
     </div>
+    {{end}}
     <p class="msg" role="status"></p>
     {{end}}
   </article>
   {{end}}
+  </div>
 </section>
 
 {{if not .AsOf}}
@@ -124,7 +135,7 @@
   <div class="issue-preview" hidden><pre></pre><div class="buttons"><button type="button" class="sign" data-act="issue-confirm">Issue and commit</button></div></div>
   <p class="msg" role="status"></p>
   <p class="note-small">A buyer checks it with <code>proofbound warranty verify</code>, <code>proofbound ui --bundle</code>, or the verify page published with each Proofbound release, using your key's fingerprint, which you send them by another channel.</p>
-  {{else}}<p class="muted">Read-only: {{.Actor.Problem}}</p>{{end}}
+  {{else}}<p class="muted">Read-only: the box at the top of the page says why, and how to issue with your own key.</p>{{end}}
 </section>
 {{end}}
 
@@ -183,7 +194,7 @@
   <div class="tablewrap"><table class="grid">
     <thead><tr><th scope="col">Change</th><th scope="col">Written by</th><th scope="col">Signed by</th><th scope="col">Reviewed by</th><th scope="col">Spec owner</th><th scope="col">Independent</th><th scope="col">Review signatures</th></tr></thead>
     <tbody>{{range .Report.Roles}}<tr>
-      <td><code>{{short .Commit}}</code></td>
+      <td><a href="{{$.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></td>
       <td>{{.Author}}{{range .Agents}} <span class="tag tag-agent">{{.}}</span>{{end}}</td>
       <td>{{if .Signer}}<span class="tag tag-passed">{{.Signer}}</span>{{else}}<span class="muted">unsigned</span>{{end}}</td>
       <td>{{range $i, $r := .Reviewers}}{{if $i}}, {{end}}{{$r}}{{else}}<span class="muted">nobody yet</span>{{end}}</td>
@@ -202,7 +213,7 @@
     <thead><tr><th scope="col">Session</th><th scope="col">Ran (UTC)</th><th scope="col" class="n">Tool calls</th><th scope="col" class="n">Files written</th><th scope="col">Commits made while it ran</th></tr></thead>
     <tbody>{{range .Report.Sessions}}<tr>
       <td><code>{{.ID}}</code></td><td class="nowrap">{{.Started}} to {{.Finished}}</td><td class="n">{{.ToolCalls}}</td><td class="n">{{.Files}}</td>
-      <td>{{range $i, $c := .Commits}}{{if $i}}, {{end}}<code>{{short $c}}</code>{{else}}<span class="muted">none</span>{{end}}</td>
+      <td>{{range $i, $c := .Commits}}{{if $i}}, {{end}}<a href="{{$.CommitLink $c}}"><code>{{short $c}}</code></a>{{else}}<span class="muted">none</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<p class="empty">No agent sessions are recorded for this period.</p>{{end}}
@@ -227,7 +238,7 @@
     </summary>
     <div class="body">
       <p>{{.Basis}}</p>
-      {{if .Evidence}}<table class="evidence"><thead><tr><th scope="col">Commit</th><th scope="col">Evidence</th></tr></thead><tbody>{{range .Evidence}}<tr><td>{{if .Commit}}<code>{{short .Commit}}</code>{{else}}—{{end}}</td><td>{{.Text}}</td></tr>{{end}}</tbody></table>{{end}}
+      {{if .Evidence}}<table class="evidence"><thead><tr><th scope="col">Commit</th><th scope="col">Evidence</th></tr></thead><tbody>{{range .Evidence}}<tr><td>{{if .Commit}}<a href="{{$.CommitLink .Commit}}"><code>{{short .Commit}}</code></a>{{else}}—{{end}}</td><td>{{.Text}}</td></tr>{{end}}</tbody></table>{{end}}
       <p class="cmd">Reproduce: <code>{{.Command}}</code></p>
       {{if .MapsTo}}{{$id := .ID}}<p class="maps">Maps to (evidence toward, not compliance): {{range $i, $m := .MapsTo}}{{if $i}} · {{end}}<span title="{{mapReason $id $m}}">{{$m.Framework}} {{$m.Criterion}}</span>{{end}}</p>{{end}}
     </div>
@@ -252,7 +263,7 @@
     <div class="tablewrap"><table class="grid">
       <thead><tr><th scope="col">Date</th><th scope="col">Commit</th><th scope="col">Author</th><th scope="col">Agent</th><th scope="col">Signed</th><th scope="col">Class</th><th scope="col">Subject</th></tr></thead>
       <tbody>{{range .Report.Commits}}<tr>
-        <td class="nowrap">{{.Date}}</td><td><code>{{short .Commit}}</code></td><td>{{.Author}}</td>
+        <td class="nowrap">{{.Date}}</td><td><a href="{{$.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></td><td>{{.Author}}</td>
         <td>{{range $i, $a := .Agents}}{{if $i}}, {{end}}{{$a}}{{else}}<span class="muted">none named</span>{{end}}</td>
         <td>{{if eq .Signature "verified"}}<span class="tag tag-passed">{{.Signer}}</span>{{else if eq .Signature "bad"}}<span class="tag tag-exception">Bad signature</span>{{else if eq .Signature "unchecked"}}<span class="tag tag-disclosed">Undeclared key</span>{{else}}<span class="muted">unsigned</span>{{end}}</td>
         <td>{{if eq .Class "claimed"}}<span class="tag tag-passed">Claimed a spec</span>{{else if eq .Class "uncovered"}}<span class="tag tag-exception">No spec</span>{{else}}<span class="tag tag-none">Specs, docs, records</span>{{end}}</td>
@@ -265,10 +276,13 @@
 
 <section class="card" aria-labelledby="tr">
   <div class="card-head"><h2 id="tr">Sign-off</h2></div>
-  <p>The transcript holds every control, its answer and evidence, and each exception with its outcome. Another auditor can compare it with their own run.</p>
+  <p>The transcript holds every control, its answer and evidence, and each exception with its outcome. Another auditor can compare it with their own run. The evidence pack adds the CSVs and every committed record behind the audit, as committed at <code>{{short .Report.Head}}</code>.</p>
   <div class="buttons">
-    <a class="button secondary" href="/transcript?base={{.Report.Base}}">Download transcript (JSON)</a>
-    <button type="button" class="secondary" data-act="print">Print or save as PDF</button>
+    {{if not .AsOf}}<a class="button secondary" href="{{.Link "/transcript"}}">Download transcript (JSON)</a>{{end}}
+    <a class="button secondary" href="{{.Link "/export/controls.csv"}}">Controls (CSV)</a>
+    <a class="button secondary" href="{{.Link "/export/exceptions.csv"}}">Exceptions (CSV)</a>
+    <a class="button secondary" href="{{.Link "/export/evidence.zip"}}">Evidence pack (zip)</a>
+    <button type="button" class="secondary" data-print>Print or save as PDF</button>
   </div>
   {{range .Attestations}}
     {{if .Verified}}
@@ -278,14 +292,14 @@
     {{end}}
   {{end}}
   {{if not .AsOf}}<div class="attest">
-    <button type="button" data-act="attest"{{if .Actor.Problem}} disabled{{end}}>Countersign this transcript</button>
-    <div class="preview" hidden>
+    <button type="button" data-act="attest"{{if .ReadOnly}} disabled title="Read-only: see the box at the top of the page"{{end}}>Countersign this transcript</button>
+    {{if not .ReadOnly}}<div class="preview" hidden>
       <pre></pre>
       <div class="buttons">
         <button type="button" class="sign" data-act="attest-sign">Sign and record</button>
         <button type="button" class="link" data-act="attest-back">Cancel</button>
       </div>
-    </div>
+    </div>{{end}}
     <p class="msg" role="status"></p>
   </div>{{end}}
 </section>
