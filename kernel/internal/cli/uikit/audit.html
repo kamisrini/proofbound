@@ -76,7 +76,7 @@
       <div class="ex-main">
         <p class="ex-kind">{{if and (eq .Kind "gate") $st.Label}}{{$st.Label}}{{else}}{{kindLabel .Kind}}{{end}} <span class="muted">· control {{.Control}} · commit <a href="{{$.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></span></p>
         {{if and (eq .Kind "gate") $st.Causes}}
-        <div class="why"><p class="why-h">{{if eq $st.State "FIXED FORWARD"}}How it was fixed{{else}}Why it's blocked{{end}}</p>{{template "causes" (dict "Causes" $st.Causes "V" $ "Commit" .Commit)}}</div>
+        <div class="why"><p class="why-h{{if eq $st.State "FIXED FORWARD"}} why-ok{{end}}">{{if eq $st.State "FIXED FORWARD"}}How it was fixed{{else}}Why it's blocked{{end}}</p>{{template "causes" (dict "Causes" $st.Causes "V" $ "Commit" .Commit)}}</div>
         <details class="raw"><summary>Details</summary><p class="ex-text">{{.Text}}</p></details>
         {{else}}<p class="ex-text">{{.Text}}</p>{{end}}
         <p class="ex-links">{{if $st.Change}}<a href="{{$.LinkNow "/change" "claim" $st.Change "#" (anchor .Commit)}}">Open the change</a>{{if $.AsOf}} <span class="muted">(shown as of now)</span>{{end}}{{end}}{{if and (or (eq .Kind "area") (eq .Kind "tests")) $st.Status}} · <a href="{{$.ShowLine .Commit .Kind}}">Show the line</a>{{if $.AsOf}} <span class="muted">(shown as of now)</span>{{end}}{{end}}</p>

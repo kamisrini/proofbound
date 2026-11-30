@@ -127,7 +127,7 @@ func TestUIExports(t *testing.T) {
 	c12 := c1[:12]
 	for _, p := range []string{"docs/verification/verdicts/OV-" + c12 + "-1.md", "docs/verification/verdicts/OV-" + c12 + "-1.md.sig", "docs/verification/verdicts/RR-" + c12 + "-1.md", "docs/verification/verdicts/AREA-" + c12 + ".json",
 		"docs/verification/verdicts/FIXFWD-" + c12 + ".json", "gates/ready-" + c12 + ".yaml", ".proofbound/outcomes/self-review-" + c12 + ".json", ".proofbound/waivers/w-one.json", ".proofbound/waivers/w-other.json",
-		"docs/verification/verdicts/notes.md", "gates/other.yaml"} {
+		"docs/verification/verdicts/notes.md", "gates/other.yaml", ".proofbound/attestations/" + base[:12] + "-" + c1[:12] + ".json"} {
 		uiWrite(t, root, p, "bytes of "+p+"\n")
 	}
 	c2 := datedCommit(t, root, "review", "2026-01-04T03:04:05Z")
@@ -182,6 +182,11 @@ func TestUIExports(t *testing.T) {
 		t.Errorf("pack entries:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	sc := evidenceScopeOf(context.Background(), root, prep)
+	// An attestation is the range's only when it names this base and head (one committed for an
+	// earlier head, above, is not); a range's own attestation lands after its head, so it is checked here.
+	if !sc.packAllowed(".proofbound/attestations/"+base[:12]+"-"+head[:12]+".json") || sc.packAllowed(".proofbound/attestations/"+base[:12]+"-"+c1[:12]+".json") {
+		t.Error("the attestation pattern is not exactly this range's")
+	}
 	for _, p := range []string{"../x", "/etc/passwd", ".proofbound/keys/signing-key", ".proofbound/keys/x.pub/../signing-key", "docs/verification/verdicts/OV-" + c12 + "-1.md/../../x"} {
 		if sc.packAllowed(p) {
 			t.Errorf("%s is allowed", p)

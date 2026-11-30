@@ -61,6 +61,8 @@ type stepCommit struct {
 	Commit auditCommit
 	State  string
 	Causes []blockCause
+	// Label is the commit's CLI-INV-88 title.
+	Label string
 }
 
 // stepViewer is who looks at the page: the local key's name when it is usable.
@@ -120,11 +122,16 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 			continue
 		}
 		cause := first(c)
+		// The cause is shown beside the step; the step is only the action (code review F3).
 		if needsWorkKinds[cause.Kind] {
-			return personStep{Words: cause.Words + " Fix it in a new commit claiming this spec; its review of the whole change covers this one.",
+			return personStep{Words: "Fix it in a new commit claiming this spec; its review of the whole change covers this one.",
 				Command: "proofbound task start " + change, Link: changeLink + "#" + commitAnchor(c.Commit.Commit)}
 		}
-		return personStep{Words: cause.Words, Command: cause.Command, Link: changeLink + "#" + commitAnchor(c.Commit.Commit)}
+		words := c.Label
+		if words == "" {
+			words = cause.Words
+		}
+		return personStep{Words: words, Command: cause.Command, Link: changeLink + "#" + commitAnchor(c.Commit.Commit)}
 	}
 	for _, p := range promises {
 		if p.State == promiseNotKept {
@@ -142,13 +149,7 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 		}
 	}
 	if len(period.Blockers) > 0 {
-		// Each blocker by its commit and state; the Audit room has the rest.
-		short := make([]string, 0, len(period.Blockers))
-		for _, b := range period.Blockers {
-			head, _, _ := strings.Cut(b, ":")
-			short = append(short, head)
-		}
-		return personStep{Words: "Passed. The release waits on: " + strings.Join(short, "; "), Link: link("/audit", "#", "exc")}
+		return personStep{Words: "Passed its check. The release waits on: " + strings.Join(period.Blockers, "; "), Link: link("/audit", "#", "exc")}
 	}
 	if period.Issued == "" && viewer.MayIssue {
 		return personStep{Words: "Issue the period's warranty", Action: "Issue the warranty", Link: link("/audit", "#", "issue")}

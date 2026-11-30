@@ -25,7 +25,7 @@
     <div class="ex-row">
       <div class="ex-main">
         <p class="ex-kind">{{.Title}}{{if .Commit}} <span class="muted">· commit <a href="{{$.V.CommitLink .Commit}}"><code>{{short .Commit}}</code></a></span>{{end}}</p>
-        <p class="ex-text">{{.Why}}</p>
+        <p class="ex-text">{{template "words" .Why}}</p>
         {{if .Command}}<p class="cmd"><code>{{.Command}}</code></p>{{end}}
       </div>
       <div class="ex-side"><a class="button secondary" href="{{.Link}}">Open</a></div>

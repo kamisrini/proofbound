@@ -71,7 +71,7 @@ func TestChangePage(t *testing.T) {
 	}
 	// ... unless code in the period claims no spec (the check is then NOT WARRANTED).
 	uncovered = true
-	if p = get("/change?claim=001-x&format=json"); p.One.Action != "" || !strings.Contains(p.One.Note, "changed code with no spec claim") {
+	if p = get("/change?claim=001-x&format=json"); p.One.Action != "" || !strings.Contains(p.One.Note, "Passed its check. The release waits on: "+base[:12]+" (code without a spec)") {
 		t.Errorf("Issue offered over uncovered code: %+v", p.One)
 	}
 	if w := uiRequest(s, "GET", "/change?claim=nope", "127.0.0.1:4242", "", s.token, ""); w.Code != 404 {

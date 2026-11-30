@@ -451,7 +451,7 @@ func TestC1Labels(t *testing.T) {
 		t.Error(`the retired "Unreviewed change" label is shown`)
 	}
 	_, body = f.get(t, uiLink(f.base, "/promises"))
-	if !strings.Contains(body, "Kept, but the change is blocked: Changed outside its spec&#39;s area: `src/pricing.sh` lines 1-2") {
+	if !strings.Contains(body, "Kept, but the change is blocked: Changed outside its spec&#39;s area: <code>src/pricing.sh</code> lines 1-2") {
 		t.Errorf("the Promise map does not note the kept promise of a blocked change:\n%s", body)
 	}
 	if strings.Count(body, "Kept, but the change is blocked") != 1 {
@@ -469,7 +469,11 @@ func TestNextStep(t *testing.T) {
 		for _, k := range kinds {
 			causes = append(causes, blockCause{Kind: k, Words: "cause " + k + ".", Command: "cmd-" + k})
 		}
-		return []stepCommit{{Commit: author, State: state, Causes: causes}}
+		label := ""
+		if len(kinds) > 0 {
+			label = "label " + kinds[0]
+		}
+		return []stepCommit{{Commit: author, State: state, Causes: causes, Label: label}}
 	}
 	p := func(edit func(*promiseView)) []promiseView {
 		pv := promiseView{ID: "O-1", State: promiseProven}
@@ -490,14 +494,14 @@ func TestNextStep(t *testing.T) {
 		{"no commit", nil, p(none), stepPeriod{}, false, map[string]string{"*": "Start the task"}, nil, "proofbound task start x"},
 		{"unbound", c(checkUnbound, causeUnbound), p(none), stepPeriod{}, false, map[string]string{"*": "cause unbound."}, nil, "proofbound sync git"},
 		{"no review", c(checkNoReview, causeNoReview), p(none), stepPeriod{}, false, map[string]string{"reviewer": "Review it", "author": "Waiting for a reviewer", "owner": "Waiting for a reviewer"}, map[string]string{"reviewer": "Review this"}, ""},
-		{"needs work", c(checkBlocked, causeAreaRejected), p(none), stepPeriod{}, false, map[string]string{"*": "cause area-rejected. Fix it in a new commit claiming this spec; its review of the whole change covers this one."}, nil, "proofbound task start x"},
-		{"incomplete", c(checkBlocked, causeIncomplete), p(none), stepPeriod{}, false, map[string]string{"*": "cause review-incomplete."}, nil, "cmd-review-incomplete"},
-		{"unreadable", c(checkBlocked, causeUnreadable), p(none), stepPeriod{}, false, map[string]string{"*": "cause status-unreadable."}, nil, "cmd-status-unreadable"},
-		{"unsigned", c(checkBlocked, causeUnsigned), p(none), stepPeriod{}, false, map[string]string{"*": "cause review-unsigned."}, nil, "cmd-review-unsigned"},
+		{"needs work", c(checkBlocked, causeAreaRejected), p(none), stepPeriod{}, false, map[string]string{"*": "Fix it in a new commit claiming this spec; its review of the whole change covers this one."}, nil, "proofbound task start x"},
+		{"incomplete", c(checkBlocked, causeIncomplete), p(none), stepPeriod{}, false, map[string]string{"*": "label review-incomplete"}, nil, "cmd-review-incomplete"},
+		{"unreadable", c(checkBlocked, causeUnreadable), p(none), stepPeriod{}, false, map[string]string{"*": "label status-unreadable"}, nil, "cmd-status-unreadable"},
+		{"unsigned", c(checkBlocked, causeUnsigned), p(none), stepPeriod{}, false, map[string]string{"*": "label review-unsigned"}, nil, "cmd-review-unsigned"},
 		{"not kept", c(checkPass), p(func(pv *promiseView) { pv.State = promiseNotKept }), stepPeriod{}, false, map[string]string{"*": "Author: fix the code so O-1 is kept"}, nil, "proofbound task start x"},
 		{"unclear", c(checkPass), p(func(pv *promiseView) { pv.Unclear = "AMBIGUOUS" }), stepPeriod{}, false, map[string]string{"*": "Spec owner: reword O-1"}, nil, ""},
 		{"changed after proof", c(checkPass), p(func(pv *promiseView) { pv.State = promiseStale }), stepPeriod{}, false, map[string]string{"*": "The words of O-1 changed after its review"}, nil, ""},
-		{"passed, not warranted", c(checkPass), p(none), stepPeriod{Blockers: []string{"abc BLOCKED: gate words", "def NO REVIEW: x"}}, true, map[string]string{"*": "Passed. The release waits on: abc BLOCKED; def NO REVIEW"}, nil, ""},
+		{"passed, not warranted", c(checkPass), p(none), stepPeriod{Blockers: []string{"abc (Review asked for changes)", "def (code without a spec)"}}, true, map[string]string{"*": "Passed its check. The release waits on: abc (Review asked for changes); def (code without a spec)"}, nil, ""},
 		{"warranted, may issue", c(checkFixedForward, causeFixedForward), p(none), stepPeriod{}, true, map[string]string{"*": "Issue the period's warranty"}, map[string]string{"*": "Issue the warranty"}, ""},
 		{"warranted, may not issue", c(checkPass), p(none), stepPeriod{}, false, map[string]string{"*": "Warranted; a key that reviewed none"}, nil, ""},
 		{"warranted and issued", c(checkPass), p(none), stepPeriod{Issued: "docs/warranties/abc"}, true, map[string]string{"*": "Warranted, and issued in docs/warranties/abc"}, nil, ""},
@@ -682,5 +686,55 @@ func TestUIState(t *testing.T) {
 	bundlePage, _ := os.ReadFile(filepath.Join("uikit", "bundle.html"))
 	if strings.Contains(string(bundlePage), "data-poll") {
 		t.Error("the bundle page polls")
+	}
+}
+
+// Code review F1, F2, F5, F7: the Changes page names blockers by label, never pastes the C1 text;
+// backticked words render as code; the step does not link back to its own page; a past moment says
+// its line-level records are not read.
+func TestUIWords(t *testing.T) {
+	f := newFuncFixture(t)
+	_, list := f.get(t, uiLink(f.base, "/change"))
+	for _, raw := range []string{"NEEDS_WORK (", "NO REVIEW:"} {
+		if strings.Contains(list, raw) {
+			t.Errorf("/change pastes the raw C1 text %q", raw)
+		}
+	}
+	if want := "Passed its check. The release waits on: " + f.nr[:12] + " (Not reviewed yet); " + f.nw[:12] + " (Review asked for changes)"; !strings.Contains(list, want) {
+		t.Errorf("/change does not name the blockers by label: want %q", want)
+	}
+	_, one := f.get(t, uiLink(f.base, "/change", "claim", "002-b"))
+	causes := one[strings.Index(one, `<ul class="causes">`):]
+	causes = causes[:strings.Index(causes, "</ul>")]
+	if !strings.Contains(causes, "<code>src/pricing.sh</code>") || strings.Contains(causes, "`") {
+		t.Errorf("backticked words are not code: %s", causes)
+	}
+	next := one[strings.Index(one, `<p class="next">`):]
+	next = next[:strings.Index(next, "</p>")]
+	if strings.Contains(next, ">Open<") || !strings.Contains(next, "Fix it in a new commit") {
+		t.Errorf("the step links back to its own page, or repeats the cause: %s", next)
+	}
+	in := causeInput{State: checkBlocked, Reason: "x", Status: "NEEDS_WORK", LinesNotRead: true}
+	if got := changeCauses(in); len(got) != 1 || !strings.Contains(got[0].Words, "line-level records are read only for now") {
+		t.Errorf("a past moment's NEEDS_WORK: %+v", got)
+	}
+}
+
+// Code review F6: each export route answers with its file, named after the range or the moment.
+func TestUIExportRoutes(t *testing.T) {
+	f := newFuncFixture(t)
+	for _, c := range []struct{ path, name string }{
+		{uiLink(f.base, "/export/controls.csv"), "proofbound-controls-" + f.base[:12] + "-" + f.uc[:12] + ".csv"},
+		{uiLink(f.base, "/export/exceptions.csv"), "proofbound-exceptions-" + f.base[:12] + "-" + f.uc[:12] + ".csv"},
+		{uiLink(f.base, "/export/evidence.zip"), "proofbound-evidence-" + f.base[:12] + "-" + f.uc[:12] + ".zip"},
+		{uiLink(f.base, "/export/evidence.zip", "asof", f.ps), "proofbound-evidence-" + f.base[:12] + "-" + f.ps[:12] + ".zip"},
+	} {
+		w := uiRequest(f.s, "GET", c.path, f.host, "", f.s.token, "")
+		if w.Code != 200 || w.Header().Get("Content-Disposition") != `attachment; filename="`+c.name+`"` {
+			t.Errorf("%s: %d %q", c.path, w.Code, w.Header().Get("Content-Disposition"))
+		}
+	}
+	if w := uiRequest(f.s, "GET", uiLink(f.base, "/export/controls.csv", "asof", strings.Repeat("0", 40)), f.host, "", f.s.token, ""); w.Code != http.StatusBadRequest {
+		t.Errorf("a bad asof: %d", w.Code)
 	}
 }

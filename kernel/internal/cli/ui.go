@@ -51,6 +51,7 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	},
 	"join":         func(xs []string) string { return strings.Join(xs, ", ") },
 	"lineID":       lineID,
+	"codeSegs":     codeSegs,
 	"anchor":       commitAnchor,
 	"gt10":         func(n int) bool { return n > 10 },
 	"jumpLine":     jumpLineOf,
@@ -778,7 +779,7 @@ func (s *uiServer) viewAsOf(ctx context.Context, baseRef, asof string) (uiView, 
 	// TESTS records are read only for the present).
 	v.States = commitStates(ctx, s.root, then.Report, then.Promises, func(ctx context.Context, sha string, _ []string) causeInput {
 		verdicts := strings.Split(strings.TrimSpace(gitOutput(ctx, s.root, "ls-tree", "-r", "--name-only", commit, "--", verdictsDir)), "\n")
-		in := causeInput{Commit: sha}
+		in := causeInput{Commit: sha, LinesNotRead: true}
 		in.Status, _ = reviewStatus(ctx, s.root, commit, sha, verdicts)
 		return in
 	})

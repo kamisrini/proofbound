@@ -77,6 +77,8 @@ type causeInput struct {
 	Area    []areaDecision
 	TestsBy string
 	Tests   *testsResult
+	// LinesNotRead: the AREA and TESTS records were not read (a past moment of the Audit room).
+	LinesNotRead bool
 }
 
 // signedReasons are `check`'s CLI-INV-98 reasons, by their fixed prefix (signed_reviews.go).
@@ -217,7 +219,11 @@ func changeCauses(in causeInput) []blockCause {
 		switch in.Status {
 		case "NEEDS_WORK":
 			out = append(out, needsWorkCauses(in)...)
-			if len(out) == 0 {
+			switch {
+			case len(out) > 0:
+			case in.LinesNotRead:
+				out = append(out, blockCause{Kind: causeNeedsWork, Words: "The reviewer recorded NEEDS_WORK; at a past moment the line-level records are read only for now: open the review."})
+			default:
 				out = append(out, blockCause{Kind: causeNeedsWork, Words: "The reviewer recorded NEEDS_WORK without marking a promise or line: open the review."})
 			}
 		case "ACCEPTABLE":
@@ -447,4 +453,35 @@ func (s *uiServer) withExcerpts(ctx context.Context, v *uiView) {
 		}
 		v.States[sha] = sv
 	}
+}
+
+// textSeg is a piece of plain words: Code when it was between backticks.
+type textSeg struct {
+	Text string
+	Code bool
+}
+
+// codeSegs splits words on backtick pairs, so a page shows `x` as <code>x</code>; each piece stays
+// text the template escapes (code review F2). An unpaired backtick stays as it is.
+func codeSegs(s string) []textSeg {
+	var out []textSeg
+	for {
+		i := strings.Index(s, "`")
+		if i < 0 {
+			break
+		}
+		j := strings.Index(s[i+1:], "`")
+		if j < 0 {
+			break
+		}
+		if i > 0 {
+			out = append(out, textSeg{Text: s[:i]})
+		}
+		out = append(out, textSeg{Text: s[i+1 : i+1+j], Code: true})
+		s = s[i+2+j:]
+	}
+	if s != "" {
+		out = append(out, textSeg{Text: s})
+	}
+	return out
 }

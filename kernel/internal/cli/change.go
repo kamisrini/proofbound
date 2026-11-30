@@ -144,7 +144,7 @@ func (s *uiServer) buildChanges(ctx context.Context, v uiView) []changeView {
 		}
 	}
 	out := []changeView{}
-	blockers := releaseBlockers(v.Report)
+	blockers := periodBlockers(v)
 	for _, name := range order {
 		cv := byName[name]
 		s.changeAction(v, cv, blockers)
@@ -179,11 +179,13 @@ func (s *uiServer) changeAction(v uiView, cv *changeView, blockers []string) {
 			cv.Note = "Blocked: " + last.Causes[0].Words
 		}
 	case checkPass, checkFixedForward:
-		cv.Note = "Warranted by the check; no warranty issued yet."
-		if last.Issued != "" {
+		switch {
+		case last.Issued != "":
 			cv.Note = "Warranted, and issued in " + last.Issued + "."
-		} else if len(blockers) > 0 {
-			cv.Note += " The release waits for the rest of the period: " + strings.Join(blockers, "; ") + "."
+		case len(blockers) > 0:
+			cv.Note = "Passed its check. The release waits on: " + strings.Join(blockers, "; ") + "."
+		default:
+			cv.Note = "Warranted by the check; no warranty issued yet."
 		}
 	default:
 		cv.Note = last.Gate
@@ -208,10 +210,41 @@ func (s *uiServer) changeNext(v uiView, name string, commits []changeCommit, blo
 	}
 	steps := make([]stepCommit, 0, len(commits))
 	for _, c := range commits {
-		steps = append(steps, stepCommit{Commit: c.Commit, State: c.State, Causes: c.Causes})
+		steps = append(steps, stepCommit{Commit: c.Commit, State: c.State, Causes: c.Causes, Label: c.Label})
 	}
 	viewer := stepViewer{Name: v.Actor.Name, Usable: v.Actor.Name != "" && v.Actor.Problem == "", MayIssue: viewerMayIssue(v, blockers)}
 	return nextStep(name, steps, promises, owners, viewer, stepPeriod{Base: v.Report.Base, Blockers: blockers, Issued: issued})
+}
+
+// periodBlockers is why the period is not WARRANTED, for people: each claiming commit that does not
+// pass as "<c12> (<its CLI-INV-88 label>)", each uncovered commit as "<c12> (code without a spec)"
+// (code review F1: never the raw C1 text). Empty exactly when releaseBlockers is.
+func periodBlockers(v uiView) []string {
+	raw := releaseBlockers(v.Report)
+	if len(raw) == 0 {
+		return nil
+	}
+	var out []string
+	for _, c := range v.Report.Commits {
+		st, ok := v.States[c.Commit]
+		if !ok || st.State == checkPass || st.State == checkFixedForward {
+			continue
+		}
+		label := st.Label
+		if label == "" {
+			label = strings.ToLower(st.State)
+		}
+		out = append(out, short(c.Commit, 12)+" ("+label+")")
+	}
+	for _, e := range v.Report.Exceptions {
+		if e.Kind == "uncovered" {
+			out = append(out, short(e.Commit, 12)+" (code without a spec)")
+		}
+	}
+	if len(out) == 0 {
+		return raw // a line the report lists that this page did not compute: say it as `check` does
+	}
+	return out
 }
 
 // viewerMayIssue: a usable key that reviewed none of the period's changes, and a WARRANTED period.
@@ -244,7 +277,12 @@ func (s *uiServer) serveChange(w http.ResponseWriter, r *http.Request) {
 	if name := r.URL.Query().Get("claim"); name != "" {
 		for i := range p.Changes {
 			if p.Changes[i].Name == name {
-				p.One = &p.Changes[i]
+				one := p.Changes[i]
+				// The step's Open link would only lead back to this page (code review F5).
+				if one.Next.Action == "" && strings.HasPrefix(one.Next.Link, uiLink(v.Report.Base, "/change", "claim", name)+"#") {
+					one.Next.Link = ""
+				}
+				p.One = &one
 			}
 		}
 		if p.One == nil {

@@ -438,7 +438,7 @@ ui http://127.0.0.1:…/?k=… (Ctrl-C to stop; the link is your key to this pag
 
 **What to look for on the page:**
 - "5 of 8 controls held for this range. 3 exception(s), 0 with a signed outcome."
-- **Unreviewed change · control C1**: the commit claims the spec but is BLOCKED.
+- **Review asked for changes · control C1**: the commit claims the spec but is BLOCKED.
 - **Change outside its declared area · control C10**: "implement CSV export" changed lines outside its
   spec's area (not accepted): `src/pricing.sh line 3`.
 - **Change its tests do not catch · control C11**: the tests do not catch undoing the whole change,

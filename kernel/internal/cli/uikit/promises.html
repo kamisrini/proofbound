@@ -30,13 +30,13 @@
   <div class="tablewrap"><table class="grid">
     <thead><tr><th scope="col">Promise</th><th scope="col">State</th><th scope="col">Reviewer</th><th scope="col">Claimed by</th></tr></thead>
     <tbody>{{range .Promises}}{{$note := index $.Notes (printf "%s/%s" $c.Change .ID)}}<tr id="p-{{$c.Change}}-{{.ID}}">
-      <td><strong>{{.ID}}</strong> {{.Statement}}{{if .Unclear}}<p class="finding"><span class="tag tag-disclosed">{{.Unclear}}</span> said {{.FoundBy}}: “{{.Finding}}”</p>{{end}}{{if $note.Blocked}}<p class="finding blocked-note"><a href="{{$note.Change}}">{{$note.Blocked}}</a></p>{{end}}</td>
+      <td><strong>{{.ID}}</strong> {{.Statement}}{{if .Unclear}}<p class="finding"><span class="tag tag-disclosed">{{.Unclear}}</span> said {{.FoundBy}}: “{{.Finding}}”</p>{{end}}{{if $note.Blocked}}<p class="finding blocked-note"><a href="{{$note.Change}}">{{template "words" $note.Blocked}}</a></p>{{end}}</td>
       <td><span class="tag tag-{{stateClass .State}}">{{.State}}</span></td>
       <td>{{if .Reviewer}}{{.Reviewer}}{{else}}<span class="muted">—</span>{{end}}{{if $note.Review}} <a href="{{$note.Review}}">Open the review</a>{{end}}</td>
       <td>{{range $i, $x := .Commits}}{{if $i}}, {{end}}<a href="{{$.V.CommitLink $x}}"><code>{{short $x}}</code></a>{{else}}<span class="muted">no commit yet</span>{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
-  {{if .FixedForward}}<p class="muted">Fixed forward: {{range $i, $x := .FixedForward}}{{if $i}}, {{end}}<a href="{{$.V.CommitLink $x}}"><code>{{short $x}}</code></a>{{end}}. A later review of the whole change covered {{if eq (len .FixedForward) 1}}this commit{{else}}these commits{{end}}; their own reviews stay in the record.</p>{{end}}
+  {{if .FixedForward}}<p class="muted ff-note">Fixed forward: {{range $i, $x := .FixedForward}}{{if $i}}, {{end}}<a href="{{$.V.CommitLink $x}}"><code>{{short $x}}</code></a>{{end}}. A later review of the whole change covered {{if eq (len .FixedForward) 1}}this commit{{else}}these commits{{end}}; their own reviews stay in the record.</p>{{end}}
 </section>
 {{end}}
 <p class="note-small page-note">States: proven (an independent review found the code keeps it), changed after proof (its words changed after that review), not kept, inconclusive, claimed but not reviewed, not claimed. "Unclear" is the reviewer's finding about the words themselves: fix the words, then ask for a re-review.</p>

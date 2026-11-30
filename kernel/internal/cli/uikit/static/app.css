@@ -320,3 +320,5 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(
   .page { max-width: none; }
 }
 .grid th.n { white-space: normal; }
+.why-h.why-ok { color: var(--pass); }
+.ff-note { margin-top: 10px; }
