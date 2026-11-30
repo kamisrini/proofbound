@@ -254,15 +254,24 @@ func initializedRepo(ctx context.Context, root string) bool {
 	return strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD:"+profilePath)) != ""
 }
 
-// ignoredPath reports whether git ignores rel (never a tracked file), counted only while the working
-// tree's .gitignore is HEAD's, so an agent's own uncommitted ignore rule opens nothing (CLI-INV-99).
+// ignoredPath reports whether git ignores rel (never a tracked file), counted only while no
+// .gitignore at any depth is added, changed or untracked (git's clean filter, so line endings
+// core.autocrlf rewrites do not count), so an agent's own uncommitted ignore rule opens nothing; a
+// global excludes file never counts, nor does a name holding a pathspec pattern character
+// (CLI-INV-99, code review F2, F3).
 func ignoredPath(ctx context.Context, root, rel string) bool {
-	work, werr := os.ReadFile(filepath.Join(root, ".gitignore"))
-	head, herr := gitBytes(ctx, root, "show", "HEAD:.gitignore")
-	if (werr == nil) != (herr == nil) || !bytes.Equal(work, head) {
+	status := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain", "-uall", "--", ":(glob)**/.gitignore")
+	status.Env = repositoryGitEnv()
+	out, err := status.Output()
+	if err != nil || len(bytes.TrimSpace(out)) > 0 {
 		return false
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--", rel)
+	// check-ignore reads its paths as pathspecs and supports no literal magic: a name holding a
+	// pattern character is never exempted (fail closed).
+	if strings.ContainsAny(rel, "*?[\\:") {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "-c", "core.excludesFile=", "check-ignore", "-q", "--", rel)
 	cmd.Env = repositoryGitEnv()
 	return cmd.Run() == nil
 }
@@ -307,9 +316,9 @@ func taskHint(root, again string) string {
 		if len(shown) > 5 {
 			shown, more = shown[:5], fmt.Sprintf(" (+%d more)", len(names)-5)
 		}
-		return fmt.Sprintf("Changes with a spec: %s%s. Ask the person which change this work is for, then run `proofbound task start <name>`.", strings.Join(shown, ", "), more)
+		return fmt.Sprintf("Changes with a spec: %s%s. Ask the person which change this work is for, then run `proofbound task start <name>`, then %s.", strings.Join(shown, ", "), more, again)
 	}
-	return "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`."
+	return "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then " + again + "."
 }
 
 // windowsName drops what Win32 ignores at the end of a name: an alternate data stream (`:$DATA`) and

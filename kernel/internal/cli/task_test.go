@@ -216,7 +216,10 @@ func TestTaskHint(t *testing.T) {
 		}
 	}
 	uiWrite(t, root, "specs/README.md", "not a change\n")
-	if got, want := taskHint(root, "edit again"), "Changes with a spec: 001-a, 002-b. Ask the person which change this work is for, then run `proofbound task start <name>`."; got != want {
+	if got, want := taskHint(root, "edit again"), "Changes with a spec: 001-a, 002-b. Ask the person which change this work is for, then run `proofbound task start <name>`, then edit again."; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
+	}
+	if got, want := taskHint(root, "commit again"), "Changes with a spec: 001-a, 002-b. Ask the person which change this work is for, then run `proofbound task start <name>`, then commit again."; got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
 	if !changeExists(root, "2026-01-01-x") {
@@ -224,6 +227,9 @@ func TestTaskHint(t *testing.T) {
 	}
 	if err := os.RemoveAll(filepath.Join(root, "openspec", "changes", "002-b")); err != nil {
 		t.Fatal(err)
+	}
+	if got, want := taskHint(t.TempDir(), "commit again"), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then commit again."; got != want {
+		t.Errorf("hint = %q, want %q", got, want)
 	}
 	if got, want := taskHint(root, "commit again"), "Run `proofbound task start 001-a`, then commit again; commits that change code then claim it for you."; got != want {
 		t.Errorf("hint = %q, want %q", got, want)

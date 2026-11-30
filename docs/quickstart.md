@@ -163,7 +163,7 @@ echo test > scratch.sh && git add scratch.sh && git commit -m "quick fix"
 
 ```text
 proofbound: this commit changes code (scratch.sh) but claims no spec.
-  No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`.
+  No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then commit again.
   Specs, docs, gates, review records and other Markdown need no claim; a coding agent's instructions (CLAUDE.md, AGENTS.md, .claude/) do.
 ```
 

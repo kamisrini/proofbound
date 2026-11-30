@@ -52,8 +52,10 @@ hook. The guard on `guardFiles` (`perimeter.go:113`) applies only while a task f
          rule would open the path;
      - **the path isn't covered by a waiver at HEAD:** matched as `stagedWaived` (`waiver.go:444`)
        matches it, for this one path and today's date.
-       - A waiver counts when it names the configured author, or any co-author or agent identity
-         or key that the commit hook's subject matching accepts (`waiverSubject`, `waiver.go:144-150`).
+       - A waiver counts when its signer is independent of the configured author, as the commit
+         hook's independence check decides (`waiverSubject`, `waiver.go:144-150`: not the author by
+         name, e-mail local part or declared key). The message's co-authors are unknown at edit time
+         and could only remove waivers from that set.
        - Matching more than the eventual commit is safe, because `commit-msg` and `check` judge the
          commit again.
 
@@ -104,6 +106,11 @@ hook. The guard on `guardFiles` (`perimeter.go:113`) applies only while a task f
 | Existing tenant whose `.claude/settings.json` predates the hook | none until added: `init` prints the line to add (`perimeter.go:311-333`) | git hooks if installed | Enforced |
 | Any agent, rule 2 (task file and settings guard) | **Advisory:** an empty spec folder plus `task start` gives any scope; Bash can write the files | — | the claimed change is reviewed (C10) |
 | Any agent, trust configuration with no task (`.proofbound/`, `gates/`, the workflow) | **Open by choice (F6):** the reviewer edits drafts there | housekeeping, no claim | C6 lists every change |
+
+The settings guard refuses when any repository of the session (the edited file's, the cwd's or the
+project directory's) is initialized, so a nested uninitialized repository's settings are refused too;
+and in an initialized repository a person cannot approve a settings edit through Claude Code's
+permission prompt (the hook's deny overrides it, and update-config fails): edit the file in an editor.
 
 The only trust boundary is the server-side check. Everything in the agent's environment is guidance
 and early feedback, as the deferral row's principle says.
@@ -220,17 +227,19 @@ third round.**
 | — | LOW | the settings refusal's words | "Edit this file yourself in an editor; an agent's file tool may not." (rule 2) |
 | N1 | LOW | the gitignore exemption is open to an uncommitted `.gitignore` | skipped while `.gitignore` differs from HEAD; test and control |
 | N2 | LOW | "never staged" is wrong (`git add -f`) | reworded (rule 1) |
-| N3 | LOW | waiver matching narrower than the commit hook | matches author, co-author or agent identity and key, as `waiverSubject` does |
+| N3 | LOW | waiver matching narrower than the commit hook | a waiver counts when its signer is independent of the configured author, by `waiverSubject`'s check (name, e-mail local part, declared key); co-authors could only narrow it |
 | N4 | LOW | hint vs `changeExists` | `changeExists` minus the archive, names filtered by `taskNameRE`; tests |
 | N5 | LOW | CLI-INV-84 contradicts rule 2 | CLI-INV-84 amended ("except `.proofbound/task`"); D7 says so |
 | N6 | LOW | missing controls | positive controls for the waiver exemption and the malformed-task refusal |
 
 ## Build notes (2026-11-30, `CI-agent-native-intent-dsiqur`)
 
-- The one-change hint ends `then edit again` in the hook and `then commit again` in `commit-msg`; the
-  several and none wordings are the same in both (CLI-INV-100).
-- "`.gitignore` differs from HEAD" is a byte comparison of the working file with `HEAD:.gitignore`, so
-  a `.gitignore` created when HEAD has none also counts as changed (`git diff HEAD` would not show it).
+- Every hint wording ends `then edit again` in the hook and `then commit again` in `commit-msg`
+  (CLI-INV-100).
 - A malformed task file refuses a code edit in every repository, not only initialized ones (CLI-INV-34).
-- The waiver exemption matches the configured author only: the message's co-authors are unknown at
-  edit time, and they could only narrow what a waiver covers.
+- The waiver exemption checks the signer's independence of the configured author only: the message's
+  co-authors are unknown at edit time, and they could only narrow what a waiver covers.
+- Code review (2026-11-30): the `.gitignore` exemption applies only while
+  `git status --porcelain -- ':(glob)**/.gitignore'` is empty (no added, changed or untracked
+  `.gitignore` at any depth; git's clean filter, so `core.autocrlf` line endings do not count), and
+  `check-ignore` runs with `core.excludesFile` emptied and literal pathspecs.

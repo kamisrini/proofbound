@@ -432,14 +432,14 @@ func TestPerimeterNoTaskRefusesCode(t *testing.T) {
 		for _, n := range []string{"002-b", "003-c", "004-d", "005-e", "006-f", "007-g"} {
 			uiWrite(t, many, "specs/"+n+"/spec.md", "# x\n")
 		}
-		noTask(t, call(many, "Write", filepath.Join(many, "src/a.sh")), "Changes with a spec: 001-a, 002-b, 003-c, 004-d, 005-e (+2 more). Ask the person which change this work is for, then run `proofbound task start <name>`.")
+		noTask(t, call(many, "Write", filepath.Join(many, "src/a.sh")), "Changes with a spec: 001-a, 002-b, 003-c, 004-d, 005-e (+2 more). Ask the person which change this work is for, then run `proofbound task start <name>`, then edit again.")
 		if _, why := perimeterDecision(ctx, call(many, "Write", filepath.Join(many, "src/a.sh"))); strings.Contains(why, "006-f") {
 			t.Errorf("more than 5 named: %q", why)
 		}
 		none := taskRepo(t)
 		uiWrite(t, none, profilePath, "{}\n")
 		uiCommit(t, none, "owner", "setup")
-		noTask(t, call(none, "Write", filepath.Join(none, "src/a.sh")), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`.")
+		noTask(t, call(none, "Write", filepath.Join(none, "src/a.sh")), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then edit again.")
 	})
 	t.Run("housekeeping, a review draft, unparseable input", func(t *testing.T) {
 		for _, f := range []string{"specs/001-a/spec.md", "docs/x.md", ".proofbound/drafts/abc/draft.json"} {
@@ -511,6 +511,41 @@ func TestPerimeterNoTaskRefusesCode(t *testing.T) {
 		uiCommit(t, bare, "owner", "setup")
 		uiWrite(t, bare, ".gitignore", "src/\n")
 		noTask(t, call(bare, "Write", filepath.Join(bare, "src/a.sh")), "001-a")
+	})
+	t.Run("line endings autocrlf rewrites do not count; a changed nested .gitignore does (code review F2)", func(t *testing.T) {
+		crlf := initRepo(t)
+		uiGit(t, crlf, "config", "core.autocrlf", "true")
+		// A checkout under autocrlf, as on Windows: the working copy has CRLF, HEAD's blob LF.
+		if err := os.Remove(filepath.Join(crlf, ".gitignore")); err != nil {
+			t.Fatal(err)
+		}
+		uiGit(t, crlf, "checkout", "--", ".gitignore")
+		if raw, _ := os.ReadFile(filepath.Join(crlf, ".gitignore")); string(raw) != "build/\r\n" {
+			t.Fatalf("not a CRLF checkout: %q", raw)
+		}
+		allowed(t, call(crlf, "Write", filepath.Join(crlf, "build/out.js")))
+		nested := initRepo(t)
+		uiWrite(t, nested, "lib/.gitignore", "*.gen\n")
+		uiCommit(t, nested, "owner", "nested ignore")
+		allowed(t, call(nested, "Write", filepath.Join(nested, "lib/x.gen")))
+		uiWrite(t, nested, "lib/.gitignore", "*.gen\n*.sh\n")
+		noTask(t, call(nested, "Write", filepath.Join(nested, "lib/x.sh")), "001-a")
+		noTask(t, call(nested, "Write", filepath.Join(nested, "build/out.js")), "001-a")
+		fresh := initRepo(t)
+		uiWrite(t, fresh, "new/dir/.gitignore", "*.sh\n")
+		noTask(t, call(fresh, "Write", filepath.Join(fresh, "new/dir/x.sh")), "001-a")
+	})
+	t.Run("a global excludes file opens nothing (code review F3)", func(t *testing.T) {
+		g := initRepo(t)
+		excl := filepath.Join(t.TempDir(), "ignore")
+		if err := os.WriteFile(excl, []byte("src/\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		uiGit(t, g, "config", "core.excludesFile", excl)
+		noTask(t, call(g, "Write", filepath.Join(g, "src/a.sh")), "001-a")
+		allowed(t, call(g, "Write", filepath.Join(g, "build/out.js")))
+		// check-ignore reads a pathspec: a name holding a pattern character is never exempted.
+		noTask(t, call(g, "Write", filepath.Join(g, "build/*")), "001-a")
 	})
 	t.Run("a path a waiver at HEAD covers is allowed; an expired waiver does not count", func(t *testing.T) {
 		w, _, key := waiverRepo(t)
