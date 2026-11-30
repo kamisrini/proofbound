@@ -9,17 +9,19 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** the UI pass (`docs/plans/ui-functional-spec.md`) is being built (a build agent,
-uncommitted in the tree as of writing); then its non-author code review, `make check`, commit. After it:
-items 9 (agent-native intent), 10 (first-start crash), 11 (`report week`) each need a short spec; item 7
-(the "Your first warranty" walkthrough) once the rules are final; item 12 launch material; item 13 the
-final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig` BEFORE pushing `install.sh`, push, re-run the
-fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`), clean-machine install.
-DONE 2026-11-29: signed reviews `7dfd57e` (CLI-INV-98); fix-forward `cbb6b88`, `70e1f55`, `9ac65e0`,
-`f5032a4` (CLI-INV-95..97, W-INV-14; item 3 folded in; four non-author review rounds; `make check` green
-at `f5032a4`); release signing `e9ffe8b` (not pushed). Restage + regenerate route-matrix/task2 pins before
-`make check`; commit within 90 minutes of the tree going dirty (commit-cadence). Owner, 2026-11-29:
-release key backed up offline; contact email as is; lawyer review deferred until the owner raises it.
+**Exact next action:** build, one at a time (tests share port 55432; the full suite takes ~25 min),
+each against its accepted spec with one non-author code review: item 10
+`docs/plans/first-start-crash-spec.md` (store INV-53/54, INV-33 implemented); item 11
+`docs/plans/report-week-spec.md` (P-INV-36); item 9 `docs/plans/agent-native-intent-spec.md`
+(CLI-INV-99/100). Then item 7 (the "Your first warranty" walkthrough), item 12 launch material, item 13
+the final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig` BEFORE pushing `install.sh`, push, re-run
+the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`), clean-machine install.
+DONE 2026-11-29 (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
+`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9` (CLI-INV-86..94); release signing
+`e9ffe8b` (not pushed). Restage + regenerate route-matrix/task2 pins before `make check`; commit within 90
+minutes of the tree going dirty (commit-cadence); `make check` overlapping an agent's edits fails at the
+pins, so commit first. Owner, 2026-11-29: release key backed up offline; contact email as is; lawyer
+review deferred until the owner raises it.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
@@ -30,7 +32,7 @@ release key backed up offline; contact email as is; lawyer review deferred until
   all, so the deferral `DEF-KEY-ADDED-IN-RANGE-001` was the narrow case); 3. `DEF-WARRANTY-CITES-AREA-TESTS-001` (folded into fix-forward §12); 4. signed release archives (VD-release-signing-ssh-keygen-he4a5k;
   built, uncommitted at time of writing, key `~/.config/proofbound/release-key`; push ONLY with the
   v0.3.2 republish carrying `SHA256SUMS.sig`, since `install.sh` refuses an unsigned release).
-- **UI does the job:** 5. UI functional pass 1a-1i (`docs/plans/ui-functional-spec.md`), its next step
+- **UI does the job:** 5. DONE `1347cf9` UI functional pass 1a-1i (`docs/plans/ui-functional-spec.md`), its next step
   is item 1's flow.
 - **A stranger reaches a PASS:** 6. quick-start fixes + `keys init` reuses the machine key (CLI-INV-85)
   + one-command-per-line usage + workflow comment (`CI-launch-setup-polish-a2hl8o`, built, uncommitted);
