@@ -9,19 +9,22 @@ As of: 2026-11-29
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** build item 9 (`docs/plans/agent-native-intent-spec.md`, accepted; CLI-INV-99/100)
-with one non-author code review and `make check`. Then item 7 (the "Your first warranty" walkthrough, real
-output), item 12 launch material, item 13 the final gate: rebuild v0.3.2 signed, upload `SHA256SUMS.sig`
-BEFORE pushing `install.sh`, push, re-run the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`),
-clean-machine install.
-DONE (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
-`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9`; first-start crash `0c9c6dd`,
-`b592a16` (INV-53/54, INV-33 implemented, INV-27 lock-path refusal added); report week `a09ff61`
-(P-INV-36; green at `a09ff61`); release signing `e9ffe8b` (not pushed). New deferral
-`DEF-PROJ-INTEGRATION-TRUNCATE-001` (integration-tagged projections suites broken since 2026-08-25).
-Restage + regenerate route-matrix/task2 pins before `make check`; commit within 90 minutes of the tree going
-dirty; agents must not edit kernel/ while `make check` runs. Owner, 2026-11-29: release key backed up
-offline; contact email as is; lawyer review deferred until the owner raises it.
+**Exact next action:** item 7 ("Your first warranty" rewritten as a typed walkthrough with real output)
+and the v0.3.2 release-notes entries for the UI pass and agent-native intent are being written (an agent,
+uncommitted as of writing). Then item 13, the final gate, in this order: `make check` green; rebuild v0.3.2
+signed (`scripts/release-build.sh v0.3.2` with `~/.config/proofbound/release-key`); delete and recreate the
+v0.3.2 GitHub release at HEAD with the archives, `SHA256SUMS` AND `SHA256SUMS.sig`, BEFORE pushing `main`
+(the new `install.sh` refuses an unsigned release); push `main`; verify `curl … install.sh | sh` from a clean
+HOME installs and verifies; re-run the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof`); then the
+owner posts the launch drafts (`~/projects/proofbound-commercial/gtm/launch-post.md`) on 2026-12-06.
+ALL CODE ITEMS DONE (each with non-author review, `make check` green): signed reviews `7dfd57e`; fix-forward
+`cbb6b88`..`f5032a4` (item 3 folded in); UI pass `bd9c1b0`, `1347cf9`; first-start crash `0c9c6dd`, `b592a16`;
+report week `a09ff61`; agent-native intent `394c68e`, `ba3e8b0` (green at `ba3e8b0`); release signing
+`e9ffe8b`; setup fixes `c6383ee`. Local `main` is far ahead of origin; nothing pushed since 2026-11-27.
+Deferrals added: `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-PERIMETER-REQ-REVISION-001`. Watch for orphaned
+test postgres processes (`pgrep -fa "postgres -D"`) after interrupted test runs: they starve later suites.
+Owner, 2026-11-29: release key backed up offline; contact email as is; lawyer review deferred until the owner
+raises it.
 
 **Launch scope, judged on merit not timeline (owner 2026-11-29: "dont have timeline influence",
 "yes to all"). All of it ships in v0.3.2:**
@@ -38,7 +41,7 @@ offline; contact email as is; lawyer review deferred until the owner raises it.
   + one-command-per-line usage + workflow comment (`CI-launch-setup-polish-a2hl8o`, built, uncommitted);
   7. "Your first warranty" as a typed walkthrough, incl. fix-forward; 8. PR check proven on a brand-new
   GitHub repo (DONE 2026-11-29: private `kamisrini/proofbound-pr-check-proof` PR #1, v0.3.2 Action red NO REVIEW
-  then green WARRANTED after a signed review; re-run it after the republish); 9. `DEF-AGENT-NATIVE-INTENT-001`.
+  then green WARRANTED after a signed review; re-run it after the republish); 9. DONE `ba3e8b0` (CLI-INV-99/100) `DEF-AGENT-NATIVE-INTENT-001`.
 - **Reliability:** 10. DONE `b592a16` `DEF-FIRST-START-CRASH-001`; 11. DONE `a09ff61` `DEF-REPORT-WEEK-V2-001` (fix, not hide).
 - **Launch + commercial:** 12. commercial README, pilot@proofbound.app two-way test, launch post,
   first three outreach emails, demo-repo decision, lawyer review of pilot terms; 13. final gate.
