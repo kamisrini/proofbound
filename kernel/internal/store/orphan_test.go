@@ -402,6 +402,42 @@ func TestOpen_FinishesAKilledFirstStart(t *testing.T) {
 		if got, err := os.ReadFile(filepath.Join(data, identityMarkerName)); err != nil || string(got) != proofboundEmbeddedIdentity.marker+"\n" {
 			t.Fatalf("marker=%q err=%v", got, err)
 		}
+		// An unchanged marker is not rewritten, so the leftover is still there, untouched.
+		// (The temp-file-plus-rename write itself has no kill test: a rename is atomic.)
+		if got, err := os.ReadFile(tmp); err != nil || string(got) != "garbage" {
+			t.Fatalf("the marker was rewritten although it was unchanged: tmp=%q err=%v", got, err)
+		}
+	})
+
+	// A half-made cluster reached through a symlinked data directory: RemoveAll would take only
+	// the link, so Open refuses, naming the real directory, and removes nothing.
+	t.Run("a half-made cluster behind a symlinked data directory is refused, not removed", func(t *testing.T) {
+		root, port := t.TempDir(), freePort(t)
+		data := filepath.Join(root, "db")
+		killedChildAt(t, root, port, "migrated")
+		if err := exec.Command(filepath.Join(root, "pgbin", "bin", "pg_ctl"), "stop", "-w", "-m", "immediate", "-D", data).Run(); err != nil {
+			t.Fatal(err)
+		}
+		real := filepath.Join(t.TempDir(), "moved-db")
+		if err := os.Rename(data, real); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(real, data); err != nil {
+			t.Skipf("cannot create a symlink here: %v", err)
+		}
+		s, err := Open(ctx, Config{Root: root, Port: port})
+		if s != nil {
+			_ = s.Close()
+		}
+		if !errors.Is(err, ErrConfig) || !strings.Contains(err.Error(), "is a symbolic link to "+real) {
+			t.Fatalf("want the symlink refusal naming %s, got %v", real, err)
+		}
+		if info, err := os.Lstat(data); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("the link was replaced: %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(real, "PG_VERSION")); err != nil {
+			t.Fatalf("the real directory was touched: %v", err)
+		}
 	})
 }
 

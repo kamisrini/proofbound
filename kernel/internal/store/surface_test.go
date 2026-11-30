@@ -344,6 +344,27 @@ func TestOpen_FirstStartSentinelFailsClosed(t *testing.T) {
 		}
 	})
 
+	t.Run("a sentinel that is not a regular file fails Open and removes nothing", func(t *testing.T) {
+		root := t.TempDir()
+		data := filepath.Join(root, "db")
+		if err := os.MkdirAll(sentinelPath(data), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(data, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		canary := writeCanary(t, data)
+		s, err := Open(ctx, Config{Root: root, Port: freePort(t)})
+		if s != nil {
+			_ = s.Close()
+		}
+		assertCanary(t, canary)
+		if !errors.Is(err, ErrMigrate) || !strings.Contains(err.Error(), "is not a regular file") {
+			t.Fatalf("store=%v error=%v", s, err)
+		}
+		assertLockAvailable(t, Config{Root: root})
+	})
+
 	t.Run("a DatabaseURL Open leaves no sentinel", func(t *testing.T) {
 		rootA, portA := t.TempDir(), freePort(t)
 		a, err := Open(ctx, Config{Root: rootA, Port: portA})
@@ -364,4 +385,22 @@ func TestOpen_FirstStartSentinelFailsClosed(t *testing.T) {
 			t.Fatalf("DatabaseURL mode wrote a sentinel: %v", err)
 		}
 	})
+}
+
+// INV-27, INV-42: a RuntimeDir that is, or lies inside, the lock or the first-start sentinel is refused,
+// because the library's RemoveAll(runtimePath) would take it on every start.
+func TestOpen_RejectsUnsafeConfig(t *testing.T) {
+	root := t.TempDir()
+	data := filepath.Join(root, "db")
+	for name, cfg := range map[string]Config{
+		"RuntimeDir IS the derived lock path":        {Root: root, DataDir: data, RuntimeDir: data + ".lock"},
+		"RuntimeDir inside the first-start sentinel": {Root: root, DataDir: data, RuntimeDir: filepath.Join(data+".first-start", "run")},
+		"LockPath that is not this DataDir's lock":   {Root: root, DataDir: data, LockPath: filepath.Join(root, "other.lock")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := cfg.normalized(); !errors.Is(err, ErrConfig) {
+				t.Fatalf("%+v was accepted: %v", cfg, err)
+			}
+		})
+	}
 }

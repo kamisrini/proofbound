@@ -103,6 +103,9 @@ func Open(ctx context.Context, cfg Config) (*Store, error) {
 		// INV-53: a first start that never finished is removed and redone.
 		if err = recoverFirstStart(ctx, cfg); err != nil {
 			_ = lock.close()
+			if errors.Is(err, ErrConfig) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%w: finish a first start that was stopped (server log: %s): %v", ErrMigrate, serverLogPath(cfg.DataDir), err)
 		}
 		identity, err = embeddedIdentityFor(cfg.DataDir)

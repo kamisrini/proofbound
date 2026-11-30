@@ -19,7 +19,8 @@ mv .vera .proofbound
 If both paths exist, stop and resolve which ledger is authoritative; never merge or delete either
 directory automatically. The directory is local derived/runtime state and remains gitignored. The
 store lock remains derived from the data directory, so moving the root does not weaken lock
-ownership.
+ownership. Remove `db.first-start` (beside `db`) before putting a `db` in place: it marks an
+unfinished first start, and a cluster newer than it with no identity marker is removed and redone.
 
 An already-initialized embedded PostgreSQL cluster retains its legacy internal database/user name so
 the directory move does not destroy access to its ledger. Per

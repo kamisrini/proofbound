@@ -644,6 +644,9 @@ never reused and never renumbered: it is cited from code comments, tests, and re
     lock timing left to get wrong. **AMENDED (2026-11-29, INV-53):** the first-start sentinel
     `<DataDir>.first-start` joins the lock-path clause: a `RuntimeDir` that IS the sentinel path
     is refused with `ErrConfig`, because the library's `RemoveAll(runtimePath)` would take it.
+    Both clauses refuse a `RuntimeDir` that is the path or lies inside it (`nested`). The
+    lock-path clause above was stated but not implemented until this amendment; the test it
+    names now exists.
 28. **INV-28 — Orphan adoption and its limit.** When a live postmaster already serves this
     `DataDir`, `Open` adopts it instead of starting a second one, and `Close` shuts it down
     (self-healing after a crash) — unless this Store lost its lock, in which case the server
@@ -935,10 +938,13 @@ above is thematic (see the note at the top of this section).
     torn one (a strict prefix of a known marker) is absent; anything else keeps the
     unrecognized-marker refusal. On the next `Open`, a sentinel with an absent marker and a
     `PG_VERSION` absent or not older than the sentinel is a first start that never finished:
-    the orphan is stopped (INV-28), `DataDir` is removed, `<DataDir>.log` records it, and the
+    the orphan is stopped (INV-28), the marker is re-read, `DataDir` is removed, `<DataDir>.log` records it, and the
     start continues as a fresh one. A sentinel with a recognized marker is removed and `Open`
     continues. A cluster with no sentinel and no marker cannot be told from a legacy cluster: it
-    is never removed, and a health-check timeout is reported with the stuck-cluster advice.
+    is never removed, and a health-check timeout is reported with the stuck-cluster advice. A
+    sentinel that is not a regular file fails `Open`, and a half-made `DataDir` that is a
+    symbolic link is refused with `ErrConfig` naming the real directory (`RemoveAll` would take
+    only the link, and the orphan could not be stopped).
     *Before this, a first start killed between `initdb` and the marker write failed every later
     run forever (`DEF-FIRST-START-CRASH-001`; `docs/plans/first-start-crash-spec.md`).*
 54. **INV-54 — Open's own recovery never removes a real ledger.** INV-53's first case is the only
@@ -1534,7 +1540,7 @@ to an invariant about a different subject). P1 Task 9 adds the remaining mechani
 | INV-41 | A lock lost to an unlinked or replaced path is caught before the NEXT operation — including when the path is simply GONE (the ENOENT branch) | lock_test.go::TestLock_ExclusiveAndPathBound |
 | INV-41 | An append merely QUEUED behind appendMu when the lock is lost is refused; at most the one already in flight lands | lock_test.go::TestLock_ExclusiveAndPathBound |
 | INV-42 | The lock is derived from DataDir: a second Store on one data directory with a different LockPath is refused with ErrConfig | lock_test.go::TestLock_ExclusiveAndPathBound |
-| INV-42 | A LockPath that is not this DataDir's lock, and a RuntimeDir that IS the derived lock path, are both refused | surface_test.go::TestOpen_FailureRoutesReleaseTheLock |
+| INV-42 | A LockPath that is not this DataDir's lock, and a RuntimeDir that IS the derived lock path, are both refused | surface_test.go::TestOpen_RejectsUnsafeConfig |
 | INV-44 | Every comparison between two configured paths compares FILES, not spellings: all go through `normalize`, which resolves the longest existing prefix through symlinks | lock_test.go::TestLock_ExclusiveAndPathBound |
 | INV-44 | The lock-inside-RuntimeDir guard fires even when the two paths reach the same directory by different routes (resolved lock vs unresolved RuntimeDir) | surface_test.go::TestOpen_FailureRoutesReleaseTheLock |
 | INV-45 | The pre-initdb port guard retries a transiently-bound port rather than returning on the first probe | lock_test.go::TestLock_ExclusiveAndPathBound |
@@ -1565,6 +1571,9 @@ to an invariant about a different subject). P1 Task 9 adds the remaining mechani
 | INV-53 | A kill between the marker rename and the sentinel removal keeps its event and removes the sentinel; an unknown marker beside a sentinel is refused and its canary survives; a leftover marker temp file is ignored | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
 | INV-53 | An unwritable sentinel fails Open before Start (no PG_VERSION is created) and releases the lock | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
 | INV-27 | A RuntimeDir that IS the first-start sentinel path is refused with ErrConfig | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
+| INV-27 | A RuntimeDir that IS the derived lock path, or lies inside the first-start sentinel path, is refused with ErrConfig | surface_test.go::TestOpen_RejectsUnsafeConfig |
+| INV-53 | A sentinel that is not a regular file fails Open and removes nothing | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
+| INV-54 | A half-made cluster behind a symlinked DataDir is refused with ErrConfig naming the real directory; the link and the real directory are untouched | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
 | INV-54 | A cluster older than a planted sentinel, its marker removed, is never removed: Open fails with the stuck-cluster advice, and after the marker is restored its event is still at its seq | orphan_test.go::TestOpen_FinishesAKilledFirstStart |
 | INV-54 | A DatabaseURL Open reads and writes no sentinel | surface_test.go::TestOpen_FirstStartSentinelFailsClosed |
 

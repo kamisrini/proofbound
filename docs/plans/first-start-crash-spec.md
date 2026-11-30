@@ -93,7 +93,7 @@ never held an event. The fix needs a reliable signal that Proofbound initialized
    `PG_VERSION` and no recognized marker. That directory is treated as empty, as it is today, and
    the library wipes and initializes it.
 7. **Config guard.** `normalized()` refuses a `RuntimeDir` that is the sentinel path, as INV-27 already
-   refuses the `.lock` path (`lock.go:34`), because the library's `RemoveAll(runtimePath)` would take
+   refuses the `.lock` path (`normalized` in `lock.go`; that refusal was missing and was added with this build), because the library's `RemoveAll(runtimePath)` would take
    the sentinel.
 
 ## 2. Deterministic kill-mid-start (test seam)

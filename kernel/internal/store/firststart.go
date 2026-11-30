@@ -96,6 +96,9 @@ func recoverFirstStart(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	if !sentinel.Mode().IsRegular() {
+		return fmt.Errorf("the first-start sentinel %s is not a regular file", sentinelPath(cfg.DataDir))
+	}
 	state, err := readMarker(cfg.DataDir)
 	if err != nil {
 		return err
@@ -107,7 +110,19 @@ func recoverFirstStart(ctx context.Context, cfg Config) error {
 	if state == markerAbsent && !older {
 		// A first start that never finished. The sentinel is kept until the end of this Open,
 		// so a RemoveAll that fails partway is retried by the next start.
+		// Through a symlink, RemoveAll would take only the link and the orphan could not be
+		// stopped (the lock is not beside the real directory), so nothing is removed.
+		if info, err := os.Lstat(cfg.DataDir); err != nil {
+			return err
+		} else if info.Mode()&os.ModeSymlink != 0 {
+			real, _ := filepath.EvalSymlinks(cfg.DataDir)
+			return fmt.Errorf("%w: %s is a symbolic link to %s, left half-made by a proofbound stopped during its first start; it holds no events, but Open does not remove a directory through a link: remove %s and %s and run again", ErrConfig, cfg.DataDir, real, real, sentinelPath(cfg.DataDir))
+		}
 		if err = stopOrphan(ctx, cfg, proofboundEmbeddedIdentity); err != nil {
+			return err
+		}
+		// Re-read: never remove a directory whose marker appeared meanwhile.
+		if state, err = readMarker(cfg.DataDir); err != nil || state != markerAbsent {
 			return err
 		}
 		if err = os.RemoveAll(cfg.DataDir); err != nil {
