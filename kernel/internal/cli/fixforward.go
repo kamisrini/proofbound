@@ -506,6 +506,11 @@ type fixfwdEnv struct {
 	// reviewer is the declared reviewer of C's verdicts; pass is whether C itself passes.
 	reviewer func(c string) string
 	pass     func(c string) bool
+	// state is `check`'s state of a claiming commit of the range ("" outside it); nil for `warranty
+	// verify`, which has no ledger and judges a covered commit's own signed review instead.
+	state func(commit string) string
+	// lines are check's claims, to recompute the covered set (code review M2); nil for verify.
+	lines []checkLine
 }
 
 // headBlob is the bytes at path in head, nil when absent or not a regular file.
@@ -600,6 +605,24 @@ func (e *fixfwdEnv) recordsProblem(ctx context.Context, r fixfwdRecord) string {
 	return ""
 }
 
+// coversProblem is code review M2 for check: the record's covers must be exactly the claiming commits
+// of its change in base..C (within the range) that check finds not PASS; "" for verify (no lines).
+func (e *fixfwdEnv) coversProblem(ctx context.Context, r fixfwdRecord) string {
+	if e.lines == nil {
+		return ""
+	}
+	var inBase []checkLine
+	for _, l := range e.lines {
+		if l.commit != r.base && isAncestor(ctx, e.root, r.base, l.commit) {
+			inBase = append(inBase, l)
+		}
+	}
+	if got := coveredSet(ctx, e.root, r.commit, r.change, inBase); strings.Join(got, ",") != strings.Join(r.covers, ",") {
+		return "it covers [" + shortJoin(r.covers) + "], but the commits of sdd:" + printableUnit(r.change) + " in its range that did not pass are [" + shortJoin(got) + "]"
+	}
+	return ""
+}
+
 // coveredProblem is CLI-INV-97's per-commit rule for a covered commit a: "" when the record may fix
 // it forward.
 func (e *fixfwdEnv) coveredProblem(ctx context.Context, r fixfwdRecord, a string) string {
@@ -618,7 +641,39 @@ func (e *fixfwdEnv) coveredProblem(ctx context.Context, r fixfwdRecord, a string
 	if why := coverIndependence(ctx, e.root, e.sigs, declaredKeys(ctx, e.root, e.head), r.by, a, e.owners(a)); why != "" {
 		return "the review is not independent: " + why
 	}
+	// A commit that passes on its own is never covered (code review M2): its edits would be skipped
+	// by the intervening-commit rule while it judged none of them.
+	if e.state != nil && e.state(a) == checkPass || e.state == nil && ownSignedPass(ctx, e.root, e.head, a) {
+		return short(a, 12) + " passes on its own review, so a review of the whole change may not list it"
+	}
 	return ""
+}
+
+// ownSignedPass reports, with no ledger, whether commit a passes on its own review: it has verdicts at
+// HEAD, every one ACCEPTABLE, each signed (its .sig verifying) by its declared reviewer's key at HEAD.
+func ownSignedPass(ctx context.Context, root, head, a string) bool {
+	keys := declaredKeys(ctx, root, head)
+	found := false
+	for _, p := range strings.Split(gitOutput(ctx, root, "ls-tree", "--name-only", head, "--", verdictsDir), "\n") {
+		p = strings.TrimSpace(p)
+		if !strings.HasPrefix(p, verdictsDir+"OV-"+a[:12]+"-") || !strings.HasSuffix(p, ".md") {
+			continue
+		}
+		data := headBlob(ctx, root, head, p)
+		v, err := connectorreviews.ParseObligationVerdict(p, data)
+		if err != nil || v.ReviewedCommit != a {
+			continue
+		}
+		if v.Status != "ACCEPTABLE" {
+			return false
+		}
+		pub, err := pbwarranty.CheckArtifactSig(data, headBlob(ctx, root, head, p+".sig"))
+		if k := keys[pbwarranty.KeyName(v.DeclaredReviewer)]; err != nil || k == nil || !k.Equal(pub) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // fixedForward is the one function that decides FIXED FORWARD (CLI-INV-97), for `check`, the Audit
@@ -661,6 +716,9 @@ func (e *fixfwdEnv) judgeAll(ctx context.Context) fixedForward {
 				bad = why
 				break
 			}
+		}
+		if bad == "" {
+			bad = e.coversProblem(ctx, r) // after the per-commit reasons, which name the commit
 		}
 		if bad != "" {
 			for _, a := range r.covers {
@@ -747,19 +805,33 @@ func interveningProblem(ctx context.Context, root, base, c string, covers []stri
 	if len(paths) == 0 {
 		return ""
 	}
+	inP := map[string]bool{}
+	for _, p := range paths {
+		inP[p] = true
+	}
 	skip := map[string]bool{c: true}
 	for _, a := range covers {
 		skip[a] = true
 	}
-	for _, m := range strings.Fields(gitOutput(ctx, root, "rev-list", base+".."+c, "--")) {
+	// Fail closed (Law 3): a git error is a refusal, never "no intervening commit"; the diff takes no
+	// pathspec, so no size of P can overflow the command line, and is intersected with P here.
+	list, err := gitBytes(ctx, root, "rev-list", base+".."+c, "--")
+	if err != nil {
+		return "cannot list the commits between the base " + short(base, 12) + " and " + short(c, 12)
+	}
+	for _, m := range strings.Fields(string(list)) {
 		if skip[m] {
 			continue
 		}
 		from := oneCommitUnit(ctx, root, m).From
-		changed := strings.TrimSpace(gitOutput(ctx, root, append([]string{"--literal-pathspecs", "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", from, m, "--"}, paths...)...))
-		if changed != "" {
-			first := strings.SplitN(changed, "\n", 2)[0]
-			return short(m, 12) + ", not a commit this review covers, changed " + printableUnit(first) + " between the base " + short(base, 12) + " and " + short(c, 12) + "; review each commit on its own, or base the review after that change"
+		names, err := gitBytes(ctx, root, "diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-only", "-z", from, m, "--")
+		if err != nil {
+			return "cannot read what " + short(m, 12) + " changed"
+		}
+		for _, p := range strings.Split(string(names), "\x00") {
+			if inP[p] {
+				return short(m, 12) + ", not a commit this review covers, changed " + printableUnit(p) + " between the base " + short(base, 12) + " and " + short(c, 12) + "; review each commit on its own, or base the review after that change"
+			}
 		}
 	}
 	return ""
@@ -788,7 +860,9 @@ func checkFixfwdEnv(ctx context.Context, root, base string, lines []checkLine, o
 		reviewer: func(c string) string {
 			return verdictReviewerAtHead(ctx, root, head, c)
 		},
-		pass: func(c string) bool { return state[c] == checkPass },
+		pass:  func(c string) bool { return state[c] == checkPass },
+		state: func(c string) string { return state[c] },
+		lines: lines,
 	}, nil
 }
 

@@ -721,6 +721,16 @@ func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 		!strings.Contains(check.String(), "FIXFWD-"+b[:12]+".json does not list it (its base "+a1[:12]+" is not before it)") {
 		t.Fatalf("check:\n%s", check.String())
 	}
+	// Code review M2: a record whose covers leave out a commit of the change in its range that did not
+	// pass (here A1, from the base) fixes nothing: check recomputes the covered set.
+	f.reforge(t, r, "alice", func(m map[string]any) { m["base"] = base })
+	ffCommit(t, r, "alice", "a FIXFWD record that leaves A1 out")
+	syncFixture(t, r, ledger)
+	check.Reset()
+	_ = checkRange(ctx, r, ledger, base, false, false, &check)
+	if strings.Contains(check.String(), ffLine(a2, "sdd:001-export", checkFixedForward)) || !strings.Contains(check.String(), "it covers ["+a2[:12]+"], but the commits of sdd:001-export in its range that did not pass are [") {
+		t.Fatalf("a record that leaves A1 out:\n%s", check.String())
+	}
 	// The FIXFWD record lists the accepted drop.
 	rec := headBlob(ctx, r, "HEAD", fixfwdRecordPath(b))
 	if !strings.Contains(string(rec), `\"obligation\":\"O-SC-001\"`) {
@@ -816,6 +826,72 @@ func TestFixForwardOlderBaseHidesNothing(t *testing.T) {
 	ffCommit(t, r, "alice", "review B from X")
 	syncFixture(t, r, ledger)
 	f.ffBlockedEverywhere(t, ledger, a, b, d, d, x)
+	// Code review L1: warranty verify's own check of a v2 body names the culprit, not only export.
+	body, err := warrantyBody(context.Background(), ledger, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := warrantyV2Fields(context.Background(), r, b, &body); err != nil {
+		t.Fatal(err)
+	}
+	if why := warrantyV2Problem(context.Background(), r, body); !strings.Contains(why, d[:12]+", not a commit this review covers, changed src/f.sh") {
+		t.Fatalf("warrantyV2Problem: %q", why)
+	}
+}
+
+// TestFixForwardMayNotListAPassingCommit is code review M2: B, a passing commit of the change, removes
+// L; A adds L back; a record that lists B too would skip B's edit in the intervening-commit rule.
+// check recomputes the covered set and refuses a PASS commit listed; verify refuses one that passes
+// on its own signed review.
+func TestFixForwardMayNotListAPassingCommit(t *testing.T) {
+	ctx := context.Background()
+	f, x := ffSmall(t)
+	r := f.root
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\n"))
+	bPass := ffCommit(t, r, "owner-a", "B0: remove L\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	if out, err := ffDraft(t, r, ledger, bPass, "", ffDecide("alice", "SATISFIED", "accept")); err != nil {
+		t.Fatalf("draft B0: %v\n%s", err, out)
+	}
+	if out, err := f.ffSeal(t, ledger, bPass, "alice"); err != nil {
+		t.Fatalf("seal B0: %v\n%s", err, out)
+	}
+	ffCommit(t, r, "alice", "review B0")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\n"))
+	a := ffCommit(t, r, "owner-a", "A: L again\n\nIntent: sdd:001-export")
+	fixtureWrite(t, r, "src/g.sh", []byte("g\n"))
+	c := ffCommit(t, r, "owner-a", "C\n\nIntent: sdd:001-export")
+	syncFixture(t, r, ledger)
+	f.ffSealRound(t, ledger, c, x) // covers A only: honest, but B0 intervenes
+	ffCommit(t, r, "alice", "review C")
+	f.b = c
+	f.reforge(t, r, "alice", func(m map[string]any) { m["covers"] = coversJSON(sortedPair(a, bPass)...) })
+	ffCommit(t, r, "alice", "a FIXFWD record that lists B0 too")
+	syncFixture(t, r, ledger)
+	var out bytes.Buffer
+	_ = checkRange(ctx, r, ledger, x, false, false, &out)
+	if strings.Contains(out.String(), ffLine(a, "sdd:001-export", checkFixedForward)) || !strings.Contains(out.String(), "fixes nothing forward: "+bPass[:12]+" passes on its own review") {
+		t.Fatalf("check:\n%s", out.String())
+	}
+	body, err := warrantyBody(ctx, ledger, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := warrantyV2Fields(ctx, r, c, &body); err != nil {
+		t.Fatal(err)
+	}
+	if why := warrantyV2Problem(ctx, r, body); !strings.Contains(why, bPass[:12]+" passes on its own review") {
+		t.Fatalf("warrantyV2Problem: %q", why)
+	}
+	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
+	var w bytes.Buffer
+	if err := warrantyExport(ctx, r, ledger, c, filepath.Join(t.TempDir(), "w.json"), x, &w); err == nil || !strings.Contains(err.Error(), "passes on its own review") {
+		t.Fatalf("export: %v", err)
+	}
 }
 
 // TestFixForwardMergedMainHidesNothing is code review H1 (b): the branch forks at X with A0, merges

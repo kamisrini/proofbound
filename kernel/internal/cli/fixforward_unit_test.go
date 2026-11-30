@@ -596,3 +596,20 @@ func TestV2WarrantyBrowserProof(t *testing.T) {
 		t.Fatalf("the browser proof of a v2 warranty does not verify (tag %q)", proof.Tag)
 	}
 }
+
+// TestInterveningRuleFailsClosed is code review M1 (Law 3): when git cannot list the commits between
+// the base and C, the rule refuses rather than reading the silence as "no intervening commit".
+func TestInterveningRuleFailsClosed(t *testing.T) {
+	ctx := context.Background()
+	root, base := ffRepo(t)
+	uiWrite(t, root, "src/cart/a.go", "a\nA\n")
+	a := uiCommit(t, root, "owner", claim("A", "cart"))
+	uiWrite(t, root, "src/cart/a.go", "a\nB\n")
+	b := uiCommit(t, root, "owner", claim("B", "cart"))
+	if why := interveningProblem(ctx, root, base, b, []string{a}); why != "" {
+		t.Fatalf("calibration: a clean unit refused: %s", why)
+	}
+	if why := interveningProblem(ctx, root, strings.Repeat("deadbeef", 5), b, []string{a}); !strings.Contains(why, "cannot list the commits") {
+		t.Fatalf("a base git cannot read: %q", why)
+	}
+}

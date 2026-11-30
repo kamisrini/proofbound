@@ -274,6 +274,9 @@ A FIXFWD record whose `base` fails either test fixes nothing forward. Its covere
 blocking, and the reason says so. The key-at-base rule and C8 use the record's `base`, so `check`
 and `bundle` agree even when their own ranges differ (N7).
 - **Tests:** a planted non-ancestor base (a cherry-pick of A on a side branch); a base after A.
+- **Known blind spot (code review L2, 2026-11-29):** an unclaimed housekeeping commit that drops a
+  requirement before A is not surfaced: dropped promises compare each covered commit's revision with
+  C's, never the base's. It is the same blind spot a per-commit review has.
 
 **N2 (MED), the paths close over moves.** P starts as the paths X's commits touched. Then, until it
 stops growing: any commit in `base..C` that deletes a path in P, or removes lines from one, adds every
