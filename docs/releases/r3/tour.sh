@@ -18,7 +18,7 @@
 #   9. a portable signed warranty: VALID from a fresh clone, no database; edits and wrong keys fail
 #  10. release proof: a bundle with signed files, a verification page, an index and a badge
 #  11. drift: the spec changes after verification, and Proofbound says exactly which promise
-#  12. the trust record is reproducible: rebuild every view, and get the same answers
+#  12. the trust record is reproducible: rebuild every view, and get the same answers; the week's digest
 # The demo plays both the spec owner and the reviewer, and says so; in real use the reviewer is a
 # different person or a review agent with its own key. Needs git, jq, Go (unless PROOFBOUND_BIN is
 # set) and the embedded database's port 55432. Nothing is fetched or pushed.
@@ -169,6 +169,8 @@ chapter "12. the trust record is reproducible"
 run rebuild
 echo "-- every view was dropped and re-derived from git and the event log; the same question gets the same answer:"
 run_may_fail check "$base"
+echo "-- the week's record as a digest: commits, checks, review findings, and each NEEDS_WORK review with the commits after it:"
+run report week
 
 chapter "13. agents: the claim is added for them, and unclaimed code fails the check"
 mid=$(git rev-parse HEAD)

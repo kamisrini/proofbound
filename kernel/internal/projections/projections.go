@@ -460,9 +460,34 @@ func reduceReview(ctx context.Context, tx *store.Tx, r store.Record) error {
 	}
 }
 
-func reduceObligationVerdict(ctx context.Context, tx *store.Tx, r store.Record, v connectorreviews.ObligationVerdict) error {
-	if v.Schema != "proofbound.obligation-verdict.v2" || v.VerdictID != r.Event.NativeID || !gitPattern.MatchString(v.ReviewedCommit) || (v.Status != "ACCEPTABLE" && v.Status != "NEEDS_WORK") || v.DeclaredReviewer == "" || !hexPattern.MatchString(v.ArtifactSHA256) {
+// checkV2Envelope holds every check on a v2 obligation verdict that needs no database. It is the one
+// home of those checks (Law 2, P-INV-36): reduceObligationVerdict and the week report's verdictMarker
+// both call it, so the two readers cannot drift apart.
+func checkV2Envelope(v connectorreviews.ObligationVerdict, nativeID string) error {
+	if v.Schema != "proofbound.obligation-verdict.v2" || v.VerdictID != nativeID || !gitPattern.MatchString(v.ReviewedCommit) || (v.Status != "ACCEPTABLE" && v.Status != "NEEDS_WORK") || v.DeclaredReviewer == "" || !hexPattern.MatchString(v.ArtifactSHA256) {
 		return errors.New("invalid v2 verdict envelope")
+	}
+	if !strings.HasPrefix(v.ChangeIntent.Source, "intent.") {
+		return errors.New("v2 verdict change intent source is invalid")
+	}
+	allSatisfied := true
+	for _, outcome := range v.Obligations {
+		if outcome.Outcome != "SATISFIED" && outcome.Outcome != "NOT_SATISFIED" && outcome.Outcome != "INCONCLUSIVE" {
+			return errors.New("v2 verdict outcome is invalid")
+		}
+		if outcome.Outcome != "SATISFIED" {
+			allSatisfied = false
+		}
+	}
+	if v.Status == "ACCEPTABLE" && !allSatisfied {
+		return errors.New("ACCEPTABLE v2 verdict contains non-satisfied outcome")
+	}
+	return nil
+}
+
+func reduceObligationVerdict(ctx context.Context, tx *store.Tx, r store.Record, v connectorreviews.ObligationVerdict) error {
+	if err := checkV2Envelope(v, r.Event.NativeID); err != nil {
+		return err
 	}
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commits_view WHERE sha=$1)`, v.ReviewedCommit).Scan(&exists); err != nil {
@@ -471,10 +496,7 @@ func reduceObligationVerdict(ctx context.Context, tx *store.Tx, r store.Record, 
 	if !exists {
 		return errors.New("v2 verdict reviewed commit is dangling")
 	}
-	provider := strings.TrimPrefix(v.ChangeIntent.Source, "intent.")
-	if provider == v.ChangeIntent.Source {
-		return errors.New("v2 verdict change intent source is invalid")
-	}
+	provider := strings.TrimPrefix(v.ChangeIntent.Source, "intent.") // checkV2Envelope checked the prefix
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM commit_intents_view WHERE commit_sha=$1 AND provider=$2 AND intent_id=$3 AND intent_artifact_sha256=$4)`, v.ReviewedCommit, provider, v.ChangeIntent.RecordID, v.ChangeIntent.ArtifactSHA256).Scan(&exists); err != nil {
 		return err
 	}
@@ -513,17 +535,10 @@ func reduceObligationVerdict(ctx context.Context, tx *store.Tx, r store.Record, 
 	if len(targets) != len(v.Obligations) {
 		return errors.New("v2 verdict does not cover every targeted obligation exactly once")
 	}
-	allSatisfied := true
 	for _, outcome := range v.Obligations {
 		requirementKey := outcome.Source + "\x00" + outcome.RequirementID + "\x00" + outcome.ArtifactSHA256
 		if !requirements[requirementKey] || !targets[requirementKey+"\x00"+outcome.ObligationID] {
 			return errors.New("v2 verdict outcome is not an exact CI target")
-		}
-		if outcome.Outcome != "SATISFIED" {
-			allSatisfied = false
-		}
-		if outcome.Outcome != "SATISFIED" && outcome.Outcome != "NOT_SATISFIED" && outcome.Outcome != "INCONCLUSIVE" {
-			return errors.New("v2 verdict outcome is invalid")
 		}
 		for _, eventID := range outcome.EvidenceEventIDs {
 			var evidenceSeq int64
@@ -563,9 +578,6 @@ func reduceObligationVerdict(ctx context.Context, tx *store.Tx, r store.Record, 
 		if _, err := tx.Exec(ctx, `INSERT INTO obligation_verdicts_view(verdict_id,commit_sha,intent_source,intent_id,intent_artifact_sha256,requirement_source,requirement_id,requirement_artifact_sha256,obligation_id,outcome,evidence_event_ids,event_id,seq,verdict_status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT(verdict_id,requirement_source,requirement_id,requirement_artifact_sha256,obligation_id) DO UPDATE SET outcome=EXCLUDED.outcome,verdict_status=EXCLUDED.verdict_status,evidence_event_ids=EXCLUDED.evidence_event_ids,event_id=EXCLUDED.event_id,seq=EXCLUDED.seq WHERE obligation_verdicts_view.seq < EXCLUDED.seq`, v.VerdictID, v.ReviewedCommit, v.ChangeIntent.Source, v.ChangeIntent.RecordID, v.ChangeIntent.ArtifactSHA256, outcome.Source, outcome.RequirementID, outcome.ArtifactSHA256, outcome.ObligationID, outcome.Outcome, evidence, r.Event.ID.String(), r.Seq, v.Status); err != nil {
 			return err
 		}
-	}
-	if v.Status == "ACCEPTABLE" && !allSatisfied {
-		return errors.New("ACCEPTABLE v2 verdict contains non-satisfied outcome")
 	}
 	for _, finding := range v.Findings {
 		if _, err := tx.Exec(ctx, `INSERT INTO reviews_view(finding_id,verdict_id,event_id,seq,status,severity,reviewed_commit,defect_commit,artifact_path,artifact_sha) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(finding_id) DO UPDATE SET verdict_id=EXCLUDED.verdict_id,event_id=EXCLUDED.event_id,seq=EXCLUDED.seq,status=EXCLUDED.status,severity=EXCLUDED.severity,reviewed_commit=EXCLUDED.reviewed_commit,defect_commit=EXCLUDED.defect_commit,artifact_path=EXCLUDED.artifact_path,artifact_sha=EXCLUDED.artifact_sha WHERE reviews_view.seq < EXCLUDED.seq`, finding.FindingID, v.VerdictID, r.Event.ID.String(), r.Seq, v.Status, finding.Severity, v.ReviewedCommit, nullString(finding.DefectCommit), v.ArtifactPath, v.ArtifactSHA256); err != nil {

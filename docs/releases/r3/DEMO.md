@@ -286,6 +286,24 @@ Proofbound: NOT WARRANTED (1 of 2 claiming commits verified)
 `rebuild` drops every derived view and replays the append-only ledger; the answers are the same. On a
 fresh clone, `sync all` rebuilds the same answers from git alone, which is what CI does.
 
+```
+$ proofbound report week
+week 2026-11-23 to 2026-11-30
+commits count=8
+- 9237b63e65b2500321a570be70612032c186bcdb add proofbound files=6 decisions= proof=01M8NK3T40V8BG7XECSMQ819P8
+…
+- 64813dacb087866d9619b49e0b4e509ba3e1337e review b7a422ad3655 files=6 decisions= proof=01M8NK4KZWXFEFW7CCS687EJXW
+…
+checks count=0
+sessions count=0
+reviews count=0
+red_verdict_chains count=0
+```
+
+`report week` is the week's record as a digest, each line with the ledger event that proves it. A sealed
+review records its decisions per promise, not as findings, so `reviews` counts none here; a NEEDS_WORK
+review would be listed under `red_verdict_chains` with the commits after it and the next review.
+
 **Why it matters:** the record is derived from git, not a database someone could edit, so it holds up
 to scrutiny.
 

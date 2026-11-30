@@ -256,6 +256,7 @@ and never uses `sudo`. Quickstart:
 
 ## Changes in behaviour
 
+- **`proofbound report week` works on Spec Kit and OpenSpec projects** (v0.3.2, [spec](../../plans/report-week-spec.md), P-INV-36): it no longer fails with `invalid or missing review field` when the week holds a sealed review (a `proofbound.obligation-verdict.v2` verdict); a NEEDS_WORK review, the commits after it and the next review are listed under `red_verdict_chains`, and reports on v1 reviews are unchanged.
 - **A NEEDS_WORK change is fixed forward** (v0.3.2, [`VD-needs-work-fix-forward-kkb4sf`](../../decisions/VD-needs-work-fix-forward-kkb4sf.md),
   [spec](../../plans/fix-forward-spec.md), CLI-INV-95..97, W-INV-14). The author fixes a rejected commit
   in a new commit that claims the same spec. When an earlier commit of that change did not pass, `review

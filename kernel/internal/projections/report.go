@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	connectorreviews "github.com/kamisrini/proofbound/kernel/internal/connector/reviews"
 	"github.com/kamisrini/proofbound/kernel/internal/core"
 	"github.com/kamisrini/proofbound/kernel/internal/store"
 )
@@ -320,29 +321,74 @@ type chainMarker struct {
 func readRedVerdictChains(ctx context.Context, s *store.Store, start, end time.Time) ([]redVerdictChain, error) {
 	var markers []chainMarker
 	if err := s.ReadEvents(ctx, store.Filter{}, func(record store.Record) error {
-		if record.Event.Source == core.SourceReviews && record.Event.Kind == core.KindReviewVerdict {
-			if record.Event.OccurredAt.Before(start) || !record.Event.OccurredAt.Before(end) {
-				return nil
-			}
-			var payload reviewPayload
-			if err := json.Unmarshal(record.Event.Payload, &payload); err != nil {
-				return fmt.Errorf("review event %s: %w", record.Event.ID, err)
-			}
-			if err := payload.validate(); err != nil {
-				return fmt.Errorf("review event %s: %w", record.Event.ID, err)
-			}
-			markers = append(markers, chainMarker{record.Seq, record.Event.ID.String(), "review", payload.ReviewedCommit, payload.Status == "NEEDS_WORK", record.Event.OccurredAt})
-		} else if record.Event.Source == core.SourceGit && record.Event.Kind == core.KindCommitRecorded {
-			var payload commitPayload
-			if err := json.Unmarshal(record.Event.Payload, &payload); err != nil {
-				return err
-			}
-			markers = append(markers, chainMarker{record.Seq, record.Event.ID.String(), "commit", payload.SHA, false, record.Event.OccurredAt})
-		}
-		return nil
+		var err error
+		markers, err = appendChainMarker(markers, record, start, end)
+		return err
 	}); err != nil {
 		return nil, err
 	}
+	return redVerdictChains(markers), nil
+}
+
+// appendChainMarker appends record's marker: a review verdict inside the window, or any commit.
+func appendChainMarker(markers []chainMarker, record store.Record, start, end time.Time) ([]chainMarker, error) {
+	if record.Event.Source == core.SourceReviews && record.Event.Kind == core.KindReviewVerdict {
+		if record.Event.OccurredAt.Before(start) || !record.Event.OccurredAt.Before(end) {
+			return markers, nil
+		}
+		status, reviewedCommit, err := verdictMarker(record.Event)
+		if err != nil {
+			return markers, fmt.Errorf("review event %s: %w", record.Event.ID, err)
+		}
+		markers = append(markers, chainMarker{record.Seq, record.Event.ID.String(), "review", reviewedCommit, status == "NEEDS_WORK", record.Event.OccurredAt})
+	} else if record.Event.Source == core.SourceGit && record.Event.Kind == core.KindCommitRecorded {
+		var payload commitPayload
+		if err := json.Unmarshal(record.Event.Payload, &payload); err != nil {
+			return markers, err
+		}
+		markers = append(markers, chainMarker{record.Seq, record.Event.ID.String(), "commit", payload.SHA, false, record.Event.OccurredAt})
+	}
+	return markers, nil
+}
+
+// verdictMarker reads a review verdict event's chain fields by its schema, as reduceReview does
+// (P-INV-36). It runs only after the projection applied every event, so each one already passed the
+// reducer's database checks. v1 keeps its lenient read, so v1 output cannot move; v2 is decoded
+// strictly and checked by checkV2Envelope, the reducer's own database-free checks; any other schema
+// fails closed (P-INV-10).
+func verdictMarker(e core.Event) (status, reviewedCommit string, err error) {
+	var probe struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(e.Payload, &probe); err != nil {
+		return "", "", err
+	}
+	switch probe.Schema {
+	case "vera.verdict.v1":
+		var payload reviewPayload
+		if err := json.Unmarshal(e.Payload, &payload); err != nil {
+			return "", "", err
+		}
+		if err := payload.validate(); err != nil {
+			return "", "", err
+		}
+		return payload.Status, payload.ReviewedCommit, nil
+	case "proofbound.obligation-verdict.v2":
+		var v connectorreviews.ObligationVerdict
+		if err := decode(e.Payload, &v); err != nil {
+			return "", "", err
+		}
+		if err := checkV2Envelope(v, e.NativeID); err != nil {
+			return "", "", err
+		}
+		return v.Status, v.ReviewedCommit, nil
+	default:
+		return "", "", fmt.Errorf("unknown schema %q", probe.Schema)
+	}
+}
+
+// redVerdictChains: each red verdict, then at least one commit, then the next verdict.
+func redVerdictChains(markers []chainMarker) []redVerdictChain {
 	sort.Slice(markers, func(i, j int) bool { return markers[i].seq < markers[j].seq })
 	var chains []redVerdictChain
 	for i, marker := range markers {
@@ -361,7 +407,7 @@ func readRedVerdictChains(ctx context.Context, s *store.Store, start, end time.T
 			break
 		}
 	}
-	return chains, nil
+	return chains
 }
 
 func renderWeekReport(output io.Writer, start, end time.Time, report weekReport) error {

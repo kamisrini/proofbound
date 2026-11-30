@@ -82,10 +82,13 @@ func openFixtureLedger(t *testing.T) *store.Store {
 	return nil
 }
 
-// portTaken reports whether a store failed to start because its port was already in use.
+// portTaken reports whether a store failed to start because its port was taken, including the race
+// where another process binds the ephemeral port between the pick and pg_ctl's start (reported as
+// "could not start postgres"). Each retry uses a fresh directory and a fresh port.
 func portTaken(err error) bool {
 	msg := err.Error()
-	return strings.Contains(msg, "already listening on port") || strings.Contains(msg, "address already in use")
+	return strings.Contains(msg, "already listening on port") || strings.Contains(msg, "address already in use") ||
+		strings.Contains(msg, "could not start postgres")
 }
 
 // syncFixture is `sync all`'s steps that a review needs: specs, git, reviews.
