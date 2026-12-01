@@ -6,12 +6,12 @@ As of: 2026-12-01
 
 ## Resume — 2026-12-01
 
-**Exact next action:** promise slices built (`CI-promise-slices-k3v8pd`, `VD-promise-unit-of-claim-68jqbw`;
-`task start <change> --promises … --as <slice>`, strict Spec Kit reading, coverage on `/promises`,
-docs home `docs/promises.md`); review NEEDS_WORK fixed (H1, M1-M3). Next: republish v0.3.2 with it,
-ONLY when the owner says so (the owner moves the tag: the hook blocks force pushes for agents); then
-ScentBid PR 2 can claim `001-scentbid-v1 --promises FR-001,FR-002,FR-003 --as us1`. ScentBid caveat
-still open: its git `user.name` is `kamisrini`, the reviewer key's name. Launch Sunday 2026-12-06.
+**Exact next action:** nothing in flight. v0.3.2 republished signed at `fe5934a` with promise slices
+(`VD-promise-unit-of-claim-68jqbw`, `CI-promise-slices-k3v8pd`; clean-HOME install IDENTICAL,
+`--promises` verified). The owner continues ScentBid: reinstall, then PR 2 on a branch with
+`proofbound task start 001-scentbid-v1 --promises <US1's FRs> --as us1`, the list committed before the
+code; ScentBid's git `user.name` is now `scentbid-dev` (reviewer key `kamisrini`). Moving a release
+tag needs the owner (the hook blocks it for agents). Launch Sunday 2026-12-06.
 
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
