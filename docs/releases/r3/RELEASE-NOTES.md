@@ -293,6 +293,18 @@ and never uses `sudo`. Quickstart:
   `warranty verify --repo` checks every cited record against the clone. Fixing forward is refused when another change edited the same files in between (then review
   each commit on its own, or base the review after that change). A change with one commit is
   reviewed exactly as before.
+- **The UI is fast, and the Review bench reviews a change, not each task commit** (v0.3.2,
+  [spec](../../plans/ui-speed-bench-change-spec.md), CLI-INV-101..103). A page used to take 4-8 s: each
+  click synced and started the embedded PostgreSQL up to three times. Now a click opens it at most once,
+  and a click on an unchanged repository is served from the last result (about 0.2 s on the demo
+  repository); a new commit, review, key, draft or session log makes the next click recompute, and no
+  result is older than 5 minutes. The `check` gate never reads this cache. A change built in several
+  commits (Spec Kit tasks T001…T006) is listed once in the bench, as its latest commit: "Reviews the
+  whole change: also covers …". Its review judges every promise against the whole change and covers
+  the earlier commits; one is listed alone when you may not review the change as a whole, or when such
+  a review would be refused. Each Spec Kit promise card links to the lines that name its key
+  (`FR-003`), outside Markdown and the spec folder. Lock files such as `package-lock.json` show as
+  one summary line.
 - **`proofbound check` counts only signed, independent reviews by keys declared at the base**
   (v0.3.2, [`VD-warranted-needs-signed-reviews-m2oz8o`](../../decisions/VD-warranted-needs-signed-reviews-m2oz8o.md),
   CLI-INV-98). After the gate passes, each review it counted must be committed at HEAD byte for byte,

@@ -9,16 +9,25 @@ As of: 2026-11-30
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** nothing in flight until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up. v0.3.2 is republished at `d98c479` (2026-11-30), signed
-(`SHA256SUMS.sig`), `main` pushed; the one-line install from a clean HOME verified the signature and
-installed the new build; the fresh-repo PR check (`kamisrini/proofbound-pr-check-proof` PR #1) re-ran
-green on it (WARRANTED 1 of 1). Launch is Sunday 2026-12-06: the owner posts the drafts in
+**Exact next action:** republish v0.3.2 at the UI-speed commit (procedure in the roll-into-v0.3.2
+memory; install.sh unchanged, so no old-SUMS signing step), verify install + the fresh-repo PR check;
+then nothing in flight until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up.
+**2026-11-30 afternoon:** the owner ran ScentBid (an independent Spec Kit project whose agent adopted
+Proofbound from the public docs), found the UI slow and the bench asking every promise of each task
+commit; fixed in `bd0fdf0`/`cbf0048` (spec `docs/plans/ui-speed-bench-change-spec.md`, CLI-INV-101..103,
+two spec rounds + one code round, HIGH/MED fixed, LOWs in `DEF-UI-CACHE-LOWS-001`; repeat page loads
+0.2 s, were 4-8 s). `VD-needs-work-fix-forward-kkb4sf` amended: it still said fix-forward was unshipped
+and misled ScentBid's agent. The owner deleted ScentBid; its 22 findings are preserved in
+`notes/journal/2026-11-30.md`. Next round: a clean ScentBid with a Proofbound-free prompt; the owner
+follows `docs/quickstart.md` by hand. Candidate fixes from the findings (offer, don't nag): F-020/F-022
+(a "Not kept" carries no reason; a random review seals like a real one), F-004, F-014, F-018.
+Earlier: v0.3.2 republished at `d98c479`, signed; install and the fresh-repo PR check verified. Launch is Sunday 2026-12-06: the owner posts the drafts in
 `~/projects/proofbound-commercial/gtm/launch-post.md` (post only what the v0.3.2 notes say). Keep folding
 any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first if install.sh changes; a
 CDN may serve the previous assets for about a minute after a swap).
 After launch (open deferrals, dormant until the owner names them): `DEF-PERIMETER-REQ-REVISION-001`,
 `DEF-SPECKIT-TASKS-UNBOUND-MSG-001`, `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-AGENT-NATIVE-INTENT-001`
-(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`; plus the roadmap features
+(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`; plus the roadmap features
 (more agents, own PostgreSQL build, team features, #2b, Governor, Twin, Trust Engine).
 DONE 2026-11-29/30 (each with non-author review, `make check` green at `d98c479`): signed reviews; fix-forward
 (+ warranty cites AREA/TESTS); UI pass; first-start crash (+ INV-33, INV-27 lock path); report week; agent
