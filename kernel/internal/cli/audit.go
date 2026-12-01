@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strings"
 
+	intentsdd "github.com/kamisrini/proofbound/kernel/internal/connector/intent/sdd"
 	"github.com/kamisrini/proofbound/kernel/internal/core"
 	"github.com/kamisrini/proofbound/kernel/internal/store"
 	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
@@ -632,10 +633,26 @@ func trustPaths(ctx context.Context, root, sha string) ([]string, error) {
 	return out, nil
 }
 
-// specInParent reports whether change name's spec folder is in sha's first parent (C7).
+// specInParent reports whether change name's spec folder is in sha's first parent (C7). For a promise
+// slice the slice's list must be there too: what the work promises is on record before the code
+// (promise-unit-spec.md §3, CLI-INV-107, review M1).
 func specInParent(ctx context.Context, root, sha, name string) bool {
 	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
-	return len(parent) == 40 && len(specDirsAt(ctx, root, parent, name)) > 0
+	if len(parent) != 40 {
+		return false
+	}
+	dirs := specDirsAt(ctx, root, parent, name)
+	_, slice, isSlice := intentsdd.SplitSlice(name)
+	if !isSlice {
+		return len(dirs) > 0
+	}
+	for _, dir := range dirs {
+		list := dir + "/" + intentsdd.PromisesDir + "/" + slice + ".txt"
+		if strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "--name-only", parent, "--", list)) == list {
+			return true
+		}
+	}
+	return false
 }
 
 // reviewedBy reports whether name (a key name) reviewed the warranty body's change.

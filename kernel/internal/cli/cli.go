@@ -42,6 +42,7 @@ import (
 var usage = "usage: " + strings.Join([]string{
 	"proofbound version",
 	"proofbound task [start <change>|stop]",
+	"proofbound task start <change> --promises <id,id,...> --as <slice>   # claim only these promises (docs/promises.md)",
 	"proofbound ui [--base <ref>] [--port <n>] [--open] [--agent-review]",
 	"proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open]",
 	"proofbound check <base> [--markdown] [--require-claims]",
@@ -501,9 +502,8 @@ func (r *commitIntentResolver) resolveSDD(ctx context.Context, commitSHA, name s
 	case err != nil:
 		return connectorgit.IntentRef{}, err
 	}
-	segment := path.Base(revision.ArtifactPath)
 	if revision.Source != core.SourceIntentSDD || revision.Kind != core.KindChangeIntent ||
-		connectorintent.ValidateRevision(revision) != nil || !segmentNamesChange(segment, name) {
+		connectorintent.ValidateRevision(revision) != nil || !artifactNamesChange(revision.ArtifactPath, name) {
 		return connectorgit.IntentRef{}, fmt.Errorf("sdd resolver returned a revision that does not name change %q", name)
 	}
 	if r.ledgered == nil {
@@ -517,6 +517,18 @@ func (r *commitIntentResolver) resolveSDD(ctx context.Context, commitSHA, name s
 		return connectorgit.IntentRef{}, &connectorgit.ClaimUnboundError{Cause: "not-ledgered"}
 	}
 	return connectorgit.IntentRef{Provider: "sdd", RecordID: revision.NativeID, ArtifactSHA256: revision.ArtifactSHA256}, nil
+}
+
+// artifactNamesChange reports whether a change intent's artifact path names the claimed change: its
+// folder's last segment, or for a promise slice `<change>--<slice>` the list
+// `<change folder>/promises/<slice>.txt` (promise-unit-spec.md §1; defence in depth only).
+func artifactNamesChange(artifactPath, name string) bool {
+	if change, slice, ok := intentsdd.SplitSlice(name); ok {
+		dir := path.Dir(artifactPath)
+		return path.Base(dir) == intentsdd.PromisesDir && path.Base(artifactPath) == slice+".txt" &&
+			segmentNamesChange(path.Base(path.Dir(dir)), change)
+	}
+	return segmentNamesChange(path.Base(artifactPath), name)
 }
 
 // segmentNamesChange reports whether an artifact path's last segment names the claimed change: the
@@ -986,8 +998,8 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		id, paths, reason, expires, _ := parseWaiverSign(args)
 		return waiverSign(ctx, root, id, paths, reason, expires, time.Now(), output)
 	case commandTask:
-		sub, name, _ := parseTask(args)
-		return runTask(root, sub, name, output)
+		ta, _ := parseTaskArgs(args)
+		return runTaskArgs(root, ta, output)
 	case commandWarrantyExport:
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {

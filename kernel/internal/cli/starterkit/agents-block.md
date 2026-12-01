@@ -10,6 +10,11 @@ or [Spec Kit](https://github.com/github/spec-kit)) and uses Proofbound to warran
   While the task is active, every commit that changes code gets `Intent: sdd:<name>` added for you.
   Run `proofbound task stop` when the change is done, and `proofbound task` to see the active one.
   With Claude Code, an edit before `task start` is refused and says which task to start.
+- **When the work delivers only some of the spec's promises** (one user story of a larger spec),
+  claim only those: `proofbound task start <name> --promises FR-001,FR-002 --as <slice>`. It writes
+  `promises/<slice>.txt` in the spec's folder; commit that file before the code. The review then
+  decides whether the code keeps those promises only, and the rest stay open. Ask the person which
+  promises the work is for.
 - **A commit that changes code without claiming a change is refused** here, and fails the pull-request
   check. Commits that only touch specs, docs, `gates/`, review records or Markdown need no claim.
 - **Stay inside the spec's area.** When a change's folder has a `scope.paths`, edit only the files it

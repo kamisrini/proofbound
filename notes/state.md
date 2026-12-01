@@ -6,22 +6,12 @@ As of: 2026-12-01
 
 ## Resume — 2026-12-01
 
-**Exact next action:** build `VD-promise-unit-of-claim-68jqbw` TODAY, before launch, in v0.3.2
-(owner 2026-12-01: "We will run all the findings later today not after launch"): a spec first (Law 6)
-covering `DEF-PARTIAL-FEATURE-DELIVERY-001` (a change claims the promises it delivers; review judges
-only those; open promises and per-spec coverage visible), `DEF-SPECKIT-LABELLED-IDS-001` and
-`DEF-SPECKIT-WRAPPED-STATEMENT-001` (strict promise reading). ScentBid is the acceptance repo (PR 2 =
-US1). v0.3.2 republished signed at `8fac627` (the init linked-AGENTS fix; install verified); the
-owner's ScentBid setup is done (`c829bb5`; owner `scentbid-owner`, reviewer key `kamisrini`, which is
-also ScentBid's git `user.name`). Moving a release tag needs the owner (the hook blocks it for agents).
-**2026-12-01:** ScentBid round 2 (`kamisrini/scentbid`, Proofbound-free genesis prompt, AI price
-search product). The owner followed `docs/quickstart.md` exactly and hit R2-F1..F4 (journal
-2026-12-01): setup on an open branch with unclaimed commits, `init` writing through a linked
-`AGENTS.md` into `CLAUDE.md`, an unmerged settings.json, and no path for a solo owner-reviewer. Fixed
-in `45ea545` (`CI-init-linked-agents-h7v2nq`, CLI-INV-104..105, one non-author review ACCEPTABLE,
-LOWs in `DEF-INIT-LINK-LOWS-001`). ScentBid itself still needs its setup redone on `main` after PR 1
-merges (steps given to the owner; the two unpushed setup commits on `pr1-setup-catalog` are to be
-dropped). Meta's RADAR paper reviewed for "match approval to the change": the owner decided no change.
+**Exact next action:** promise slices built (`CI-promise-slices-k3v8pd`, `VD-promise-unit-of-claim-68jqbw`;
+`task start <change> --promises … --as <slice>`, strict Spec Kit reading, coverage on `/promises`,
+docs home `docs/promises.md`); review NEEDS_WORK fixed (H1, M1-M3). Next: republish v0.3.2 with it,
+ONLY when the owner says so (the owner moves the tag: the hook blocks force pushes for agents); then
+ScentBid PR 2 can claim `001-scentbid-v1 --promises FR-001,FR-002,FR-003 --as us1`. ScentBid caveat
+still open: its git `user.name` is `kamisrini`, the reviewer key's name. Launch Sunday 2026-12-06.
 
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
@@ -47,7 +37,7 @@ any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first i
 CDN may serve the previous assets for about a minute after a swap).
 After launch (open deferrals, dormant until the owner names them): `DEF-PERIMETER-REQ-REVISION-001`,
 `DEF-SPECKIT-TASKS-UNBOUND-MSG-001`, `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-AGENT-NATIVE-INTENT-001`
-(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`, `DEF-INIT-LINK-LOWS-001`, `DEF-PARTIAL-FEATURE-DELIVERY-001`, `DEF-SPECKIT-LABELLED-IDS-001`, `DEF-SPECKIT-WRAPPED-STATEMENT-001` (ScentBid round 2, journal 2026-12-01); plus the roadmap features
+(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`, `DEF-INIT-LINK-LOWS-001`, `DEF-PROMISE-SLICE-LOWS-001`; plus the roadmap features
 (more agents, own PostgreSQL build, team features, #2b, Governor, Twin, Trust Engine).
 DONE 2026-11-29/30 (each with non-author review, `make check` green at `d98c479`): signed reviews; fix-forward
 (+ warranty cites AREA/TESTS); UI pass; first-start crash (+ INV-33, INV-27 lock path); report week; agent

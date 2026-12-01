@@ -337,6 +337,8 @@ func (p *Provider) mapState(arts []Artifact) (*stateResult, error) {
 			cause = "name-reuse"
 		case !utf8.ValidString(n):
 			cause = "invalid-utf8"
+		case strings.Contains(n, SliceSep):
+			cause = "name-reserved" // "--" names a promise slice (SDD-INV-74, review M2)
 		}
 		if cause == "" {
 			if _, err := slug(n); err != nil {
@@ -369,12 +371,24 @@ func (p *Provider) mapState(arts []Artifact) (*stateResult, error) {
 			cause = c
 			cr.rev = rev
 		}
+		if cause == "name-reserved" {
+			st.skips = append(st.skips, unitSkip{"change " + n, cause, unitDigest(all)})
+			if st.changes[n] == cr {
+				delete(st.changes, n) // never shadows the slice of that name, whatever the order
+			}
+			continue
+		}
 		if cause != "" {
 			cr.skip, cr.rev = cause, nil
 			st.skips = append(st.skips, unitSkip{"change " + n, cause, unitDigest(all)})
-			continue
+		} else {
+			st.revisions = append(st.revisions, *cr.rev)
 		}
-		st.revisions = append(st.revisions, *cr.rev)
+		// Promise slices (SDD-INV-73): only of the change's one entry; a name reused across entries
+		// has no single folder, so its slices cascade with it.
+		if err := p.addSlices(st, n, all[0].Path, under(all[0].Path), es.active != nil, prof, profLine, pr, recordsOf[n], cause); err != nil {
+			return nil, err
+		}
 	}
 	return finishState(st), nil
 }

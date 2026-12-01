@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -106,7 +107,14 @@ func realChangeIntent(t *testing.T, dir string) connectorintent.Revision {
 	m := &m3Tenant{t: t, root: t.TempDir()}
 	m.git("init", "-q", "-b", "main")
 	m.write(intentsdd.ProfilePath, m3Profile)
-	m.write(dir+"/specs/core/spec.md", "## ADDED Requirements\n\n### Requirement: Login\nThe system SHALL authenticate users.\n")
+	if path.Base(path.Dir(dir)) != intentsdd.PromisesDir {
+		m.write(dir+"/specs/core/spec.md", "## ADDED Requirements\n\n### Requirement: Login\nThe system SHALL authenticate users.\n")
+	} else {
+		// A promise slice: its change, with the list at dir (promise-unit-spec.md §1).
+		change := path.Dir(path.Dir(dir))
+		m.write(change+"/specs/core/spec.md", "## ADDED Requirements\n\n### Requirement: Login\nThe system SHALL authenticate users.\n")
+		m.write(dir, "O-ADD-LOGIN\n")
+	}
 	m.commit("one change")
 	repo, err := gitcmd.New(m.root)
 	if err != nil {
@@ -158,6 +166,21 @@ func TestSDDResolverChecksAndCauses(t *testing.T) {
 	}
 	if _, err := resolve(archived, nil, inL(archived)); err != nil {
 		t.Fatalf("a genuine dated archive segment was refused: %v", err)
+	}
+	// A promise slice's change intent names its list (promise-unit-spec.md §1, review H1).
+	slice := realChangeIntent(t, "openspec/changes/shop/promises/us1.txt")
+	resolveAs := func(rev connectorintent.Revision, name string) error {
+		r := &commitIntentResolver{sdd: fakeSDDClaims{rev: rev}, ledgered: inL(rev)}
+		_, err := r.Resolve(context.Background(), "abc", "sdd", name)
+		return err
+	}
+	if err := resolveAs(slice, "shop--us1"); err != nil {
+		t.Fatalf("a genuine slice was refused: %v", err)
+	}
+	for _, name := range []string{"shop--us2", "shop", "other--us1", "us1"} {
+		if err := resolveAs(slice, name); err == nil || errors.Is(err, connectorgit.ErrClaimUnbound) {
+			t.Errorf("slice revision accepted for claim %q: %v", name, err)
+		}
 	}
 	spoofs := map[string]connectorintent.Revision{}
 	for name, mutate := range map[string]func(*connectorintent.Revision){

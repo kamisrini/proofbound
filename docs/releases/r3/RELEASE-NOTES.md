@@ -246,6 +246,26 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   a review would be refused. Each Spec Kit promise card links to the lines that name its key
   (`FR-003`), outside Markdown and the spec folder. Lock files such as `package-lock.json` show as
   one summary line.
+- **A pull request can claim only the promises it delivers** (v0.3.2,
+  [Promises](../../promises.md), [spec](../../plans/promise-unit-spec.md), SDD-INV-73..76,
+  CLI-INV-106..107). A promise (an id and one statement, such as `FR-001`) is now what a change claims
+  and what a review judges, whatever spec tool wrote it
+  ([VD-promise-unit-of-claim-68jqbw](../../decisions/VD-promise-unit-of-claim-68jqbw.md)).
+  `proofbound task start <change> --promises FR-001,FR-002 --as us1` writes the list to
+  `promises/us1.txt` in the spec's folder and claims `sdd:<change>--us1`; its review decides whether the code keeps
+  those promises only (whether every promise is clear enough to check is still asked of the whole spec), and the spec's others stay open on the **Promises** page, marked by the slice that
+  proved each one. Before, a review was asked every promise of the spec, so a story-sized pull request
+  could never honestly pass.
+- **Fixed:** Spec Kit promises are read whole and strictly. A labelled id (`- **FR-020 (R1)**: …`) was
+  skipped without a word, and a wrapped promise was cut at its first line. Now both are read (the label
+  stays in the statement), and a line that looks like a promise but can't be read is named:
+  `proofbound task start` refuses with its line number. Upgrading: a spec with a promise-shaped
+  line Proofbound can't read (for example an indented `  - **FR-005**`, ignored before) now stops its
+  claims from binding until the line is fixed; a wrapped or labelled promise gets its full statement,
+  so a promise proven before reads CHANGED AFTER PROOF and drift reads STALE until it is reviewed again;
+  and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
+  names a slice. A warranty sealed earlier on a spec with such
+  lines no longer verifies, because its promises now read differently.
 - **Fixed:** `init` no longer writes through a linked `AGENTS.md` (v0.3.2,
   [spec](../../plans/init-linked-agents-spec.md), CLI-INV-104..105). Where `AGENTS.md` links to
   `CLAUDE.md`, the agent section used to land in `CLAUDE.md` unseen; now `init` leaves the link and

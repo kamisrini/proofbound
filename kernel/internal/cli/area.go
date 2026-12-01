@@ -15,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kamisrini/proofbound/kernel/internal/connector/intent/sdd"
 	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 )
 
@@ -155,6 +156,9 @@ func matchStar(pat, s string) bool {
 
 // specDirsAt are the spec folders of change name at rev, in the order C7 looks for them.
 func specDirsAt(ctx context.Context, root, rev, name string) []string {
+	if c, _, ok := sdd.SplitSlice(name); ok {
+		name = c // a promise slice lives in its change's folder (promise-unit-spec.md §3)
+	}
 	var out []string
 	for _, dir := range []string{"openspec/changes/" + name, "specs/" + name, "openspec/changes/archive/" + name} {
 		if strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "-d", "--name-only", rev, "--", dir)) != "" {
@@ -179,6 +183,9 @@ func areaCandidates(ctx context.Context, root, rev string, names []string) []str
 	seen := map[string]bool{}
 	var out []string
 	for _, name := range names {
+		if c, _, ok := sdd.SplitSlice(name); ok {
+			name = c
+		}
 		dirs := []string{"openspec/changes/" + name, "specs/" + name, "openspec/changes/archive/" + name}
 		if rev != "" {
 			dirs = append(dirs, specDirsAt(ctx, root, rev, name)...)

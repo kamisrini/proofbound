@@ -165,7 +165,20 @@ var newSDDStateProvider = func(root string, now time.Time) (interface {
 
 // changeName is the native change name of a change intent revision's directory: the base name,
 // without the archive's date prefix.
+// slicePath reports whether artifactPath is a promise slice's list, <change folder>/promises/<slice>.txt,
+// and gives its change's name and the slice (promise-unit-spec.md §1).
+func slicePath(artifactPath string) (change, slice string, ok bool) {
+	dir := path.Dir(artifactPath)
+	if path.Base(dir) != intentsdd.PromisesDir || !strings.HasSuffix(artifactPath, ".txt") {
+		return "", "", false
+	}
+	return changeName(path.Dir(dir)), strings.TrimSuffix(path.Base(artifactPath), ".txt"), true
+}
+
 func changeName(artifactPath string) string {
+	if parent, slice, ok := slicePath(artifactPath); ok {
+		return parent + intentsdd.SliceSep + slice
+	}
 	base := path.Base(artifactPath)
 	if sddDatedRE.MatchString(base) {
 		return base[len("YYYY-MM-DD-"):]

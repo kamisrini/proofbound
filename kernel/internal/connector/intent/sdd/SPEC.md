@@ -501,10 +501,13 @@ binding, reference shape, and the record-id regex (the §4.3 slug always yields 
 | two keys minting one record id at one state | `record-id-collision` |
 | a name both active and archived, or archived twice | `name-reuse` |
 | `core.Event.Validate`: canonical payload over `core.MaxPayloadBytes` | `payload-too-large` |
-| a change intent whose target record is skipped | `cascade` |
+| a change intent whose target record is skipped; a promise slice of a change that is skipped | `cascade` |
+| *(Spec Kit)* a promise-shaped line (a bullet whose bold part starts with FR, SC or NFR) that is not a promise line (`docs/plans/promise-unit-spec.md` §2) | `promise-unparsed` |
+| *(promise slices, §2 of `docs/plans/promise-unit-spec.md`)* a slice file name outside `[a-z0-9]` with single hyphens / a slice change name already taken / a line that is not a promise id / a repeated id / no id / an id the change's records do not declare | `slice-bad-name` / `slice-name-collision` / `slice-unparsed-line` / `slice-duplicate-promise` / `slice-empty` / `slice-unknown-promise` |
+| *(promise slices)* a change or feature name containing `--`, which names a slice | `name-reserved` |
 
 - **Other files** in a change directory, such as images or binaries, are neither parsed nor
-  carried in a payload. They enter the unit's manifest as raw bytes and raw path bytes, and are never
+  carried in a payload (except `promises/<slice>.txt`, a promise slice: `docs/plans/promise-unit-spec.md`). They enter the unit's manifest as raw bytes and raw path bytes, and are never
   a cause (round-6 F3).
 - Each unit with a listed cause contributes **no revision** and **one `Skip`**.
   - Skips are **de-duplicated by `(Unit, Cause, unit digest)`**. The **unit digest** (round-8 F6) is
@@ -634,6 +637,10 @@ keeps the reason, and it is re-issued under a new number.**
 70. **SDD-INV-70 — The Spec Kit profile is strict, and the kit decides which shape is valid.**
 71. **SDD-INV-71 — Resolve on Spec Kit is total; OpenSpec ids are unchanged by the kit-aware suffix.**
 72. **SDD-INV-72 — StateRecords returns StateRevision's change intent plus exactly its targeted requirement revisions, byte-identical to the ledgered ones.**
+73. **SDD-INV-73 — A promise slice is a change of exactly its promises.** (`docs/plans/promise-unit-spec.md` §1, `VD-promise-unit-of-claim-68jqbw`.) Each `<change folder>/promises/<slice>.txt` of a change is the change `<change>--<slice>`, whose change intent targets exactly the listed obligations of the change's records, with the slice file as its artifact path and the change folder's files as its manifest; the change's own intent is unchanged.
+74. **SDD-INV-74 — Every slice defect is a named cause.** A change or feature whose own name contains `--` is `name-reserved` (so no real change can take or impersonate a slice name). A bad name, a taken name, an unreadable line, a repeated, missing or unknown id, and a skipped parent are each one Skip with their §7 cause; none is dropped silently.
+75. **SDD-INV-75 — A slice resolves like any change.** `Resolve`, `StateRevision` and `StateRecords` treat `<change>--<slice>` as a change name, so a claim, its review, the gate, the warranty and drift work on the slice unchanged.
+76. **SDD-INV-76 — Spec Kit promises are read whole and strictly.** (Amends SDD-INV-69.) A promise line is a top-level `-` or `*` bullet whose bold part is the id, optionally with a parenthesised label (kept in the statement as `(<label>) `) and a colon inside or after the bold; its statement continues over every following indented, non-blank line that is not promise-shaped. A promise-shaped line that is not a promise line makes the record `promise-unparsed`.
 
 Each proving test names **the wrong implementation it kills**. Where it matters, it also names **a
 neutral change that must survive**. Retired invariants have no row.
@@ -683,6 +690,10 @@ neutral change that must survive**. Retired invariants have no row.
 | SDD-INV-70 | A speckit profile with wrong `requirements.paths`, a non-literal `root`, a `sibling` with a slash, an `archive` key, mode `delta-sections`, or no `sibling` is `profile-invalid`; an openspec profile with a `sibling` key is too | speckit_test.go::TestSpecKitProfileIsStrict | kills: a kit-agnostic parser that accepts either shape for either kit |
 | SDD-INV-71 | Spec Kit Resolve: a planned feature gives its revision, a feature without `tasks.md` gives `ErrNoChangeIntent`, a missing one `ErrUnknownChange`; `ErrArchivedEarlier` never arises; Spec Kit and OpenSpec ids for the same name differ, and every pinned OpenSpec id vector is unchanged | speckit_test.go::TestSpecKitResolveAndIDs | kills: a suffix that ignores the kit, or one that changes OpenSpec ids |
 | SDD-INV-72 | `StateRecords(commit, name)` (R3 slice 1, `CI-warranty-slice1-7t4iok`) has StateRevision's outcome and change-intent bytes on every fixture row, and returns exactly the requirement revisions its targets name, each byte-identical to the revision a full `Revisions` walk emits for that (id, digest); mapping, ids and digests are unchanged. It lets a warranty verifier re-derive a change's promise from git alone | state_records_test.go::TestStateRecordsMatchesTheLedgeredRevisions | kills: a requirement taken from another state, or a missing target |
+| SDD-INV-73 | `specs/001-shop/promises/us1.txt` listing `FR-002` and `O-FR-003` (with a comment and a blank line) maps `001-shop--us1` targeting exactly `O-FR-002,O-FR-003` with the list as its artifact path, and the whole change still targets all four; the same for an OpenSpec change (`cart--first` targets `O-ADD-ALPHA` only) | promise_slices_test.go::TestPromiseSlicesAreChangesOfTheirPromises |
+| SDD-INV-74 | One fixture state holds an unknown id, a repeated id, an empty list, an unreadable line, an upper-case file name and a slice of a change whose spec is skipped: each is exactly its cause (`slice-unknown-promise`, `slice-duplicate-promise`, `slice-empty`, `slice-unparsed-line`, `slice-bad-name`, `cascade`); a `.md` file in `promises/` is not a slice; a feature or OpenSpec change named `<x>--<y>` is `name-reserved` and never shadows the slice of that name, whatever the map order (also proven by TestPromiseSlicesOpenSpec and TestSliceNamesAreReserved) | promise_slices_test.go::TestPromiseSlicesAreChangesOfTheirPromises |
+| SDD-INV-75 | `Resolve` and `StateRevision` of `001-shop--us1` agree and give the slice's change intent; a slice with a cause does not resolve; end to end, a commit claiming `sdd:001-shop--us1` is reviewed on its two promises only, passes `check` (2 of 2) and its warranty verifies VALID from a clone (also proven by promise_slice_e2e_test.go::TestPromiseSliceEndToEnd) | promise_slices_test.go::TestPromiseSlicesAreChangesOfTheirPromises |
+| SDD-INV-76 | A wrapped FR-002 is read whole; `**FR-020 (R1)**` gives `O-FR-020` with statement `(R1) …`; `**SC-001:**` and a `*` bullet are read; the next promise line ends a statement; `**FR-1a**`, `**fr-001**`, an indented promise bullet and `**FR-006 [R2]**` are `promise-unparsed` and named by `SpecKitUnparsed`; prose naming an id and fenced examples are not judged | promise_slices_test.go::TestSpecKitPromiseLinesAreReadWholeAndStrictly |
 
 ## 10. Decisions this draft settles or withdraws
 

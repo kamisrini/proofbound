@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path"
 	"regexp"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/kamisrini/proofbound/kernel/internal/connector/intent"
@@ -13,10 +14,50 @@ import (
 // directly under the profile's root; its spec.md is one requirement record; the feature has a
 // change intent once its sibling (tasks.md) exists. There is no archive.
 
-var specKitObligationRE = regexp.MustCompile(`^- \*\*((?:FR|SC|NFR)-[0-9]+)\*\*:? (.+)$`)
+// A promise line is a top-level bullet whose bold part is the id, optionally with a parenthesised
+// label and a colon inside or after the bold: `- **FR-001**: …`, `* **FR-020 (R1)**: …`,
+// `- **SC-002:** …`. The label stays in the statement. (SDD-INV-69, amended by
+// docs/plans/promise-unit-spec.md §2.)
+var (
+	specKitObligationRE = regexp.MustCompile(`^[-*] \*\*((?:FR|SC|NFR)-[0-9]+)(?: \(([^()*]+)\))?:?\*\*:? (.+)$`)
+	// specKitShapeRE is any line that looks like a promise: a bullet (any indent) whose bold part
+	// starts with FR, SC or NFR and a number, in any case (`**SC Account**` or `**NFR**s` is not one). One that specKitObligationRE does not read is named
+	// (promise-unparsed), never dropped.
+	specKitShapeRE = regexp.MustCompile(`(?i)^\s*[-*+]\s+\*\*\s*(?:FR|SC|NFR)\s*[-_ ]?\s*[0-9]`)
+)
 
-// parseSpecKit reads the obligation lines of a feature spec outside code fences. unit is false
-// when the spec has no obligation line (it is then not a record unit); cause is a §7 cause or "".
+// SpecKitUnparsed returns the 1-based numbers of the lines that look like promises but are not read
+// as one (for `task start`, which names them before any work starts).
+func SpecKitUnparsed(text string) []int {
+	lines := splitLines(text)
+	mask := fenceMask(lines)
+	var out []int
+	for i, line := range lines {
+		if !mask[i] && specKitShapeRE.MatchString(line) && !specKitObligationRE.MatchString(line) {
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// SpecKitPromiseIDs returns the obligation ids a feature spec declares, in file order, or the §7
+// cause that keeps it from being a record.
+func SpecKitPromiseIDs(text string) ([]string, string) {
+	obls, cause, unit := parseSpecKit(text)
+	if !unit {
+		return nil, "no-promises"
+	}
+	var ids []string
+	for _, o := range obls {
+		ids = append(ids, o.ID)
+	}
+	return ids, cause
+}
+
+// parseSpecKit reads the obligation lines of a feature spec outside code fences. A promise's
+// statement is its line plus every following indented, non-blank line that is not itself
+// promise-shaped (a wrapped requirement is read whole). unit is false when the spec has no
+// obligation line (it is then not a record unit); cause is a §7 cause or "".
 func parseSpecKit(text string) (obls []intent.Obligation, cause string, unit bool) {
 	lines := splitLines(text)
 	mask := fenceMask(lines)
@@ -27,10 +68,24 @@ func parseSpecKit(text string) (obls []intent.Obligation, cause string, unit boo
 		}
 		m := specKitObligationRE.FindStringSubmatch(line)
 		if m == nil {
+			if specKitShapeRE.MatchString(line) {
+				return nil, "promise-unparsed", true
+			}
 			continue
 		}
 		unit = true
-		statement := jsTrim(m[2])
+		parts := []string{jsTrim(m[3])}
+		for j := i + 1; j < len(lines) && !mask[j]; j++ {
+			next := lines[j]
+			if strings.TrimSpace(next) == "" || (next[0] != ' ' && next[0] != '\t') || specKitShapeRE.MatchString(next) {
+				break
+			}
+			parts = append(parts, jsTrim(next))
+		}
+		statement := strings.Join(parts, " ")
+		if m[2] != "" && !blank(parts[0]) {
+			statement = "(" + jsTrim(m[2]) + ") " + statement
+		}
 		id := "O-" + m[1]
 		switch {
 		case blank(statement):
@@ -94,6 +149,11 @@ func (p *Provider) mapSpecKit(st *stateResult, arts []Artifact, prof Artifact, p
 			fail("invalid-utf8")
 			continue
 		}
+		if strings.Contains(name, SliceSep) {
+			fail("name-reserved") // "--" names a promise slice (SDD-INV-74, review M2)
+			delete(st.changes, name) // never shadows the slice of that name, whatever the order
+			continue
+		}
 		if fe.Mode != "040000" {
 			fail("non-regular-file")
 			continue
@@ -142,6 +202,9 @@ func (p *Provider) mapSpecKit(st *stateResult, arts []Artifact, prof Artifact, p
 			continue
 		case rec.skip != "":
 			fail("cascade")
+			if err := p.addSlices(st, name, fe.Path, under(fe.Path), true, prof, profLine, pr, nil, "cascade"); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		rev, cause, err := p.buildChange(name, fe, true, under(fe.Path), prof, pr, []*record{rec})
@@ -150,10 +213,13 @@ func (p *Provider) mapSpecKit(st *stateResult, arts []Artifact, prof Artifact, p
 		}
 		if cause != "" {
 			fail(cause)
-			continue
+		} else {
+			cr.rev = rev
+			st.revisions = append(st.revisions, *rev)
 		}
-		cr.rev = rev
-		st.revisions = append(st.revisions, *rev)
+		if err := p.addSlices(st, name, fe.Path, under(fe.Path), true, prof, profLine, pr, []*record{rec}, cause); err != nil {
+			return nil, err
+		}
 	}
 	return finishState(st), nil
 }

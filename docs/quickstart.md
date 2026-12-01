@@ -70,7 +70,9 @@ proofbound init speckit
 ```
 
 Proofbound reads your features from `specs/<feature>/spec.md`. A task name is the feature's folder
-name, for example `001-csv-export`.
+name, for example `001-csv-export`. Proofbound warrants each **promise** in a spec (each `FR-`, `SC-`
+or `NFR-` line); how it reads them, and how a piece of work claims only some, is in
+[Promises](promises.md).
 
 ### What `init` writes (both tools)
 

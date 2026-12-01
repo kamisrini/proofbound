@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/kamisrini/proofbound/kernel/internal/connector/git/gitcmd"
+	"github.com/kamisrini/proofbound/kernel/internal/connector/intent/sdd"
 )
 
 // Agent-native intent binding (CLI-INV-34..36, CI-mvp-agent-intent-…): an agent names the change it is
@@ -22,6 +24,9 @@ import (
 
 const taskFile = ".proofbound/task"
 
+// sddClaimRE is the git connector's claim grammar (connector.go sddValueRE, git INV-31).
+var sddClaimRE = regexp.MustCompile(`^sdd:[a-z0-9][a-z0-9-]{1,99}$`)
+
 var (
 	taskNameRE   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
 	trailerRE    = regexp.MustCompile(`^([A-Za-z0-9-]+): (.+)$`) // the kernel's trailer grammar (gitcmd)
@@ -30,15 +35,151 @@ var (
 )
 
 func parseTask(args []string) (sub, name string, ok bool) {
+	ta, ok := parseTaskArgs(args)
+	return ta.sub, ta.name, ok
+}
+
+// taskArgs is a parsed `task` command. promises and slice are set only by
+// `task start <change> --promises <ids> --as <slice>` (CLI-INV-106, promise-unit-spec.md §3).
+type taskArgs struct{ sub, name, promises, slice string }
+
+func parseTaskArgs(args []string) (taskArgs, bool) {
 	switch {
 	case len(args) == 1 && args[0] == "task":
-		return "show", "", true
+		return taskArgs{sub: "show"}, true
 	case len(args) == 2 && args[0] == "task" && args[1] == "stop":
-		return "stop", "", true
+		return taskArgs{sub: "stop"}, true
 	case len(args) == 3 && args[0] == "task" && args[1] == "start" && args[2] != "":
-		return "start", args[2], true
+		return taskArgs{sub: "start", name: args[2]}, true
+	case len(args) == 7 && args[0] == "task" && args[1] == "start" && args[2] != "":
+		ta := taskArgs{sub: "start", name: args[2]}
+		for i := 3; i < 7; i += 2 {
+			switch {
+			case args[i] == "--promises" && ta.promises == "" && args[i+1] != "":
+				ta.promises = args[i+1]
+			case args[i] == "--as" && ta.slice == "" && args[i+1] != "":
+				ta.slice = args[i+1]
+			default:
+				return taskArgs{}, false
+			}
+		}
+		return ta, true
 	}
-	return "", "", false
+	return taskArgs{}, false
+}
+
+// startSlice writes (or checks) <change folder>/promises/<slice>.txt for `task start <change>
+// --promises <ids> --as <slice>` and returns the slice's change name. Every id must be a promise the
+// change's spec declares (checked here for Spec Kit; the sdd connector checks every kit).
+func startSlice(root, change, list, slice string, output io.Writer) (string, error) {
+	if !sdd.ValidSliceName(slice) {
+		return "", fmt.Errorf("task: %q is not a slice name (lower-case letters, digits and single hyphens, for example us1)", slice)
+	}
+	if strings.Contains(change, sdd.SliceSep) {
+		return "", fmt.Errorf("task: %q is not a change: \"--\" names a promise slice; give the change's own folder name", change)
+	}
+	if claim := "sdd:" + change + sdd.SliceSep + slice; !sddClaimRE.MatchString(claim) {
+		return "", fmt.Errorf("task: the claim %q would not bind (a claim is lower-case letters, digits and hyphens, at most 100 after sdd:); use a shorter --as name", claim)
+	}
+	dir := changeDir(root, change)
+	if dir == "" {
+		return "", fmt.Errorf("task: no change %q: write the spec first (openspec/changes/%s/ or specs/%s/), then start the task", change, change, change)
+	}
+	var ids []string
+	for _, raw := range strings.Split(list, ",") {
+		if id := strings.TrimSpace(raw); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	content := "# Promises this piece of work delivers; written by `proofbound task start`. One id per line.\n" + strings.Join(ids, "\n") + "\n"
+	want, cause := sdd.ParsePromiseList(content)
+	if cause != "" {
+		return "", fmt.Errorf("task: --promises %q: %s (give promise ids such as FR-001,FR-002)", list, cause)
+	}
+	if spec, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), "spec.md")); err == nil && strings.HasPrefix(dir, "specs/") {
+		have, _ := sdd.SpecKitPromiseIDs(string(spec))
+		known := map[string]bool{}
+		for _, id := range have {
+			known[id] = true
+		}
+		for _, id := range want {
+			if !known[id] {
+				return "", fmt.Errorf("task: %s/spec.md declares no promise %s (it declares %s)", dir, strings.TrimPrefix(id, "O-"), strings.Join(trimO(have), ", "))
+			}
+		}
+	}
+	rel := dir + "/" + sdd.PromisesDir + "/" + slice + ".txt"
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	if existing, err := os.ReadFile(path); err == nil {
+		got, c := sdd.ParsePromiseList(string(existing))
+		if c != "" || strings.Join(sortedCopy(got), ",") != strings.Join(sortedCopy(want), ",") {
+			return "", fmt.Errorf("task: %s already lists other promises; edit it, or choose another --as name", rel)
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			return "", err
+		}
+		noun := "promises"
+		if len(want) == 1 {
+			noun = "promise"
+		}
+		if _, err := fmt.Fprintf(output, "wrote %s (%d %s): commit it before the code, for example `git add %s && git commit -m \"promises: %s\"`\n", rel, len(want), noun, rel, slice); err != nil {
+			return "", err
+		}
+	}
+	return change + sdd.SliceSep + slice, nil
+}
+
+func trimO(ids []string) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = strings.TrimPrefix(id, "O-")
+	}
+	return out
+}
+
+func sortedCopy(in []string) []string {
+	out := append([]string(nil), in...)
+	sort.Strings(out)
+	return out
+}
+
+// changeDir is the working-tree folder of change name (a slice resolves to its change's folder), or "".
+func changeDir(root, name string) string {
+	if c, _, ok := sdd.SplitSlice(name); ok {
+		name = c
+	}
+	for _, dir := range []string{"openspec/changes/" + name, "specs/" + name, "openspec/changes/archive/" + name} {
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir))); err == nil && info.IsDir() {
+			return dir
+		}
+	}
+	return ""
+}
+
+// unparsedPromises names the promise-shaped lines a Spec Kit change's spec.md has that Proofbound
+// does not read, so `task start` refuses before any work starts (promise-unit-spec.md §2).
+func unparsedPromises(root, name string) error {
+	dir := changeDir(root, name)
+	if !strings.HasPrefix(dir, "specs/") {
+		return nil
+	}
+	spec, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(dir), "spec.md"))
+	if err != nil {
+		return nil
+	}
+	lines := sdd.SpecKitUnparsed(string(spec))
+	if len(lines) == 0 {
+		return nil
+	}
+	nums := make([]string, len(lines))
+	for i, n := range lines {
+		nums[i] = fmt.Sprint(n)
+	}
+	return fmt.Errorf("task: %s/spec.md line %s looks like a promise but is not one Proofbound can read; write it as `- **FR-001**: The system MUST …` (an optional label goes inside the bold: `**FR-020 (R1)**`), then start the task", dir, strings.Join(nums, ", "))
 }
 
 // parseHook accepts `hook commit-msg <file>` and `hook prepare-commit-msg <file> [<source> [<sha>]]`,
@@ -66,11 +207,33 @@ func parseHook(args []string) (hook, file, source string, ok bool) {
 }
 
 func runTask(root, sub, name string, output io.Writer) error {
+	return runTaskArgs(root, taskArgs{sub: sub, name: name}, output)
+}
+
+func runTaskArgs(root string, ta taskArgs, output io.Writer) error {
+	sub, name := ta.sub, ta.name
 	path := filepath.Join(root, filepath.FromSlash(taskFile))
 	switch sub {
 	case "start":
 		if !taskNameRE.MatchString(name) {
 			return fmt.Errorf("task: %q is not a change name (the folder name under openspec/changes/ or specs/)", name)
+		}
+		// Named before anything is written (a slice list included), so nothing is left behind.
+		if err := unparsedPromises(root, name); err != nil {
+			return err
+		}
+		if ta.promises != "" {
+			slice, err := startSlice(root, name, ta.promises, ta.slice, output)
+			if err != nil {
+				return err
+			}
+			name = slice
+		}
+		if _, _, ok := sdd.SplitSlice(name); !ok && strings.Contains(name, sdd.SliceSep) {
+			return fmt.Errorf("task: %q: \"--\" is reserved for promise slices (<change>--<slice>, the slice in lower-case letters, digits and single hyphens)", name)
+		}
+		if c, slice, ok := sdd.SplitSlice(name); ok && !changeExists(root, name) {
+			return fmt.Errorf("task: no slice %q of change %q: list its promises first (proofbound task start %s --promises FR-001,FR-002 --as %s)", slice, c, c, slice)
 		}
 		if !changeExists(root, name) {
 			return fmt.Errorf("task: no change %q: write the spec first (openspec/changes/%s/ or specs/%s/), then start the task", name, name, name)
@@ -104,6 +267,14 @@ func runTask(root, sub, name string, output io.Writer) error {
 }
 
 func changeExists(root, name string) bool {
+	if c, slice, ok := sdd.SplitSlice(name); ok {
+		dir := changeDir(root, c)
+		if dir == "" {
+			return false
+		}
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), sdd.PromisesDir, slice+".txt"))
+		return err == nil && info.Mode().IsRegular()
+	}
 	for _, dir := range []string{"openspec/changes/" + name, "openspec/changes/archive/" + name, "specs/" + name} {
 		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir))); err == nil && info.IsDir() {
 			return true

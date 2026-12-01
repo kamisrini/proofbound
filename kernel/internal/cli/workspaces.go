@@ -38,6 +38,10 @@ type promiseView struct {
 	Finding   string   `json:"finding,omitempty"`
 	FoundBy   string   `json:"found_by,omitempty"`
 	Commits   []string `json:"commits"`
+	// Via names the promise slice whose review decided this promise of the whole change
+	// (promise-unit-spec.md §4): a change's row is then its per-spec coverage.
+	Via string `json:"via,omitempty"`
+	seq int64 // the ledger position of the verdict that decided State; 0 when none did
 }
 
 type promiseChange struct {
@@ -80,9 +84,15 @@ func computePromises(events []promiseEvent) []promiseChange {
 	sort.Slice(events, func(i, j int) bool { return events[i].seq < events[j].seq })
 	latest := map[string]connectorintent.ChangeIntent{}
 	requirements := map[string]connectorintent.Requirement{}
-	type decided struct{ outcome, reviewer string }
+	type decided struct {
+		outcome, reviewer string
+		seq               int64
+	}
 	verdicts := map[string]decided{} // requirement source/id/sha + obligation -> latest outcome
-	type proof struct{ reqKey, outcome, reviewer string }
+	type proof struct {
+		reqKey, outcome, reviewer string
+		seq                       int64
+	}
 	latestAny := map[string]proof{}   // change intent + obligation -> its latest verdict, on any revision
 	reviewsOf := map[string]decided{} // requirement source/id/sha + obligation -> review outcome
 	findings := map[string]string{}   // same key -> finding
@@ -107,8 +117,8 @@ func computePromises(events []promiseEvent) []promiseChange {
 			// A verdict belongs to one change intent: it never proves another change's promise.
 			ci := v.ChangeIntent.RecordID
 			for _, o := range v.Obligations {
-				verdicts[ci+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decided{o.Outcome, v.DeclaredReviewer}
-				latestAny[ci+"\x00"+o.ObligationID] = proof{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome, v.DeclaredReviewer}
+				verdicts[ci+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decided{o.Outcome, v.DeclaredReviewer, ev.seq}
+				latestAny[ci+"\x00"+o.ObligationID] = proof{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome, v.DeclaredReviewer, ev.seq}
 			}
 		case core.KindRequirementReview:
 			var r connectorreviews.RequirementReview
@@ -117,7 +127,7 @@ func computePromises(events []promiseEvent) []promiseChange {
 			}
 			for _, o := range r.Outcomes {
 				k := r.Requirement.Source + "\x00" + r.Requirement.RecordID + "\x00" + r.Requirement.ArtifactSHA256 + "\x00" + o.ObligationID
-				reviewsOf[k] = decided{o.Outcome, r.DeclaredReviewer}
+				reviewsOf[k] = decided{o.Outcome, r.DeclaredReviewer, ev.seq}
 				findings[k] = o.Finding
 			}
 		case core.KindCommitRecorded:
@@ -155,16 +165,17 @@ func computePromises(events []promiseEvent) []promiseChange {
 				p := promiseView{ID: oid, Statement: printableUnit(statements[oid]), Commits: append([]string{}, claims[id]...)}
 				switch v, ok := verdicts[id+"\x00"+k]; {
 				case ok && v.outcome == "SATISFIED":
-					p.State, p.Reviewer = promiseProven, printableUnit(v.reviewer)
+					p.State, p.Reviewer, p.seq = promiseProven, printableUnit(v.reviewer), v.seq
 				case ok && v.outcome == "NOT_SATISFIED":
-					p.State, p.Reviewer = promiseNotKept, printableUnit(v.reviewer)
+					p.State, p.Reviewer, p.seq = promiseNotKept, printableUnit(v.reviewer), v.seq
 				case ok:
-					p.State, p.Reviewer = promiseUnsure, printableUnit(v.reviewer)
+					p.State, p.Reviewer, p.seq = promiseUnsure, printableUnit(v.reviewer), v.seq
 				case latestAny[id+"\x00"+oid].outcome != "":
 					// Reviewed on an earlier revision (a spec edit gives the requirement a new id and digest).
 					// Only the latest verdict counts (review ui-u2-review-20261122 F4): with the same words it
 					// still stands; with other words a proof is stale and anything else is unreviewed.
 					last := latestAny[id+"\x00"+oid]
+					p.seq = last.seq
 					same := false
 					for _, o := range requirements[last.reqKey].Obligations {
 						same = same || (o.ID == oid && o.Statement == statements[oid])
@@ -195,6 +206,48 @@ func computePromises(events []promiseEvent) []promiseChange {
 			}
 		}
 		out = append(out, pc)
+	}
+	return withSliceCoverage(out, latest)
+}
+
+// withSliceCoverage shows on each change's row what its promise slices decided (promise-unit-spec.md
+// §4): a promise the change's own verdicts left NOT CLAIMED or CLAIMED, NOT REVIEWED takes the state
+// its slices' rows computed (so a proof survives a spec edit as those rows' own rule allows, and words
+// changed after a proof read CHANGED AFTER PROOF), the latest decision winning, marked Via the slice.
+// A slice is recognised by its list's path, never by its name; another change's verdict never shows.
+func withSliceCoverage(out []promiseChange, latest map[string]connectorintent.ChangeIntent) []promiseChange {
+	type candidate struct {
+		p     promiseView
+		slice string
+	}
+	best := map[string]candidate{} // change name + obligation id
+	for _, pc := range out {
+		parent, slice, ok := slicePath(latest[pc.IntentID].ArtifactPath)
+		if !ok {
+			continue
+		}
+		for _, p := range pc.Promises {
+			if p.seq == 0 {
+				continue
+			}
+			if b, seen := best[parent+"\x00"+p.ID]; !seen || p.seq > b.p.seq {
+				best[parent+"\x00"+p.ID] = candidate{p, slice}
+			}
+		}
+	}
+	for i := range out {
+		if _, _, ok := slicePath(latest[out[i].IntentID].ArtifactPath); ok {
+			continue
+		}
+		for j := range out[i].Promises {
+			p := &out[i].Promises[j]
+			if p.State != promiseUnclaimed && p.State != promiseUnreviewed {
+				continue
+			}
+			if b, ok := best[out[i].Change+"\x00"+p.ID]; ok {
+				p.State, p.Reviewer, p.Via = b.p.State, b.p.Reviewer, b.slice
+			}
+		}
 	}
 	return out
 }

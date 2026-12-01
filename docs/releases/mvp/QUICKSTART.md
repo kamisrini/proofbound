@@ -579,6 +579,80 @@ deny: proofbound: .claude/settings.json holds this agent's hooks. Edit this file
 All of this is early feedback: an agent can get around it through a shell command, so review still
 judges every committed line (controls C10 and C12), and the pull-request check is what enforces.
 
+### Claim part of a spec: promise slices
+
+**What you're doing.** A bigger spec, delivered over several pull requests: more export formats, where
+this pull request delivers only semicolon-separated output (FR-001) and leaves tab-separated (FR-002)
+for later. sam claims only FR-001, as a slice named `semicolon`, and commits the slice's list before
+the code. ([Promises](../../promises.md) has the rules.)
+
+```bash
+git checkout -qb csv-formats
+mkdir -p specs/003-csv-formats
+cat > specs/003-csv-formats/spec.md <<'EOF'
+# Feature Specification: More export formats
+**Status**: Draft
+## Requirements
+### Functional Requirements
+- **FR-001**: System MUST export with semicolons when asked.
+- **FR-002**: System MUST export with tabs when asked.
+EOF
+printf -- '- [ ] T001 Semicolons\n- [ ] T002 Tabs\n' > specs/003-csv-formats/tasks.md
+proofbound task start 003-csv-formats --promises FR-001 --as semicolon
+git add specs
+git commit -qm "spec: 003-csv-formats, slice semicolon"
+printf '#!/bin/sh\nsep=","; [ "$1" = ";" ] && sep=";"\nprintf "item${sep}count\\napples${sep}3\\npears${sep}5\\ntotal${sep}8\\n"\n' > src/export.sh
+git commit -qam "CSV export: semicolons"
+proofbound task stop
+proofbound sync all > /dev/null
+proofbound review draft csv-formats
+```
+
+```text
+wrote specs/003-csv-formats/promises/semicolon.txt (1 promise): commit it before the code, for example `git add specs/003-csv-formats/promises/semicolon.txt && git commit -m "promises: semicolon"`
+task sdd:003-csv-formats--semicolon: commits that change code now end with `Intent: sdd:003-csv-formats--semicolon`; `proofbound task stop` when done
+no task
+obligation CI-003-csv-formats-semicolon-x5r9qn O-FR-001: System MUST export with semicolons when asked.
+area: not declared by 003-csv-formats--semicolon
+provenance src/export.sh: 0 by a session, 2 with no recorded agent edit (lines 2, 3), 0 common
+provenance warning: no session logs here, so nothing can be traced (they are local to the machine the agent ran on)
+provenance: docs, Markdown and records are not traced; lines moved by a shell or rewritten by a formatter show as no recorded agent edit
+draft /home/you/projects/first-warranty/shop/.proofbound/drafts/779cf2d308a294eaa353b15a6ea880da39c792b5/draft.json
+```
+
+**What just happened.** The review asks whether the code keeps FR-001 only: FR-002 was not claimed,
+so nobody has to answer for it yet. (It still asks whether each promise in the spec is clear enough to
+check: that is about the spec, not this work.) ana checks, seals, and the check passes on the one promise claimed:
+
+```bash
+sh src/export.sh ";"
+draft=.proofbound/drafts/$(git rev-parse csv-formats)/draft.json
+jq '.declared_reviewer = "ana" | .reviews[].obligations[].outcome = "VERIFIABLE" | .verdicts[].obligations[].outcome = "SATISFIED"' "$draft" > "$draft.tmp" && mv "$draft.tmp" "$draft"
+PROOFBOUND_KEY="$W/ana.key" proofbound review seal "$draft" > /dev/null
+git add docs/verification/verdicts gates
+git -c user.name=ana -c user.email=ana@example.invalid commit -qm "review 003-csv-formats--semicolon"
+proofbound sync all > /dev/null
+proofbound check main
+```
+
+```text
+item;count
+apples;3
+pears;5
+total;8
+Proofbound: WARRANTED (1 of 1 claiming commits verified)
+  779cf2d308a2 sdd:003-csv-formats--semicolon PASS  1 of 1 obligations verified SATISFIED; 1 of 1 requirement reviews VERIFIABLE
+Drift:
+  drift change=CI-001-csv-export-184wxu state=CURRENT verified_commit=14c6e4d36bb4 verdict=OV-14c6e4d36bb4-1 current_revision=c3d944dc
+  drift change=CI-002-csv-total-ig3n0i state=CURRENT verified_commit=40cbceaae6ab verdict=OV-40cbceaae6ab-1 current_revision=86b80040
+  drift change=CI-003-csv-formats-semicolon-x5r9qn state=CURRENT verified_commit=779cf2d308a2 verdict=OV-779cf2d308a2-1 current_revision=57f84c0b
+  summary warranted=3 current=3 stale=0 other=0
+```
+
+**Why it matters.** A pull request is warranted for what it delivers, not blocked by what a later one
+will. FR-002 stays open: `proofbound ui` → **Promises** shows FR-001 proven "(slice semicolon)" and
+FR-002 NOT CLAIMED on the spec's row, until a later slice claims and delivers it.
+
 ### Tests that can fail (optional)
 
 **What you're doing.** Declaring how to run the project's tests, so a review can check that they

@@ -27,6 +27,20 @@ Yes. `init` does not install or set up the spec tool; the word only tells Proofb
 use and where your specs live (`specs/<feature>/spec.md` for Spec Kit). It leaves `.specify/`, your
 specs and your spec tool's commands alone. See [quick start step 2](quickstart.md#2-set-up-your-repository).
 
+## Can a pull request deliver only part of a spec?
+
+Yes. A *promise* (an id and one statement, such as `FR-001`) is what a change claims and what a
+review judges, whatever spec tool wrote it. Claim only the promises the pull request delivers:
+
+```bash
+proofbound task start 001-shop --promises FR-001,FR-002 --as us1
+```
+
+Its review decides whether the code keeps those promises only (it still asks whether every promise in
+the spec is clear enough to check), and the spec's other promises stay open, shown on the **Promises**
+page until a later pull request delivers them. How: [Promises](promises.md). Decision:
+[VD-promise-unit-of-claim-68jqbw](decisions/VD-promise-unit-of-claim-68jqbw.md).
+
 ## I work alone. Who reviews?
 
 The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
