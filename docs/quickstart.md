@@ -156,9 +156,19 @@ reused`). The fingerprint is the same in every repository.
 ## 5. Turn on the pull-request check
 
 1. Push. The workflow runs on every pull request.
-2. In GitHub, go to **Settings → Branches**. Add a branch protection rule for your main branch and turn
-   on **Require status checks to pass**, then pick **proofbound**. If you skip this, a red check can
-   still be merged.
+2. Make the check required. If you skip this, a red check can still be merged. In GitHub, go to
+   **Settings → Rules → Rulesets → New ruleset → New branch ruleset** (newer repositories land here;
+   on the older **Settings → Branches** page, add a branch protection rule for your main branch with
+   the same tick box):
+   - **Enforcement status:** Active.
+   - **Target branches:** Add target → **Include default branch**.
+   - Tick **Require status checks to pass**, click **Add checks** and type `proofbound` (the job name
+     in the workflow). It is listed only after the check has run once; if it isn't listed yet, type
+     the name and add it anyway.
+   - Click **Create**.
+
+   From then on every change to your main branch goes through a pull request whose check passes:
+   pushing straight to it is refused.
 3. Optional: in `.github/workflows/proofbound.yml`, change `kamisrini/proofbound@main` to
    `kamisrini/proofbound@v0.3.2` to pin a release.
 
