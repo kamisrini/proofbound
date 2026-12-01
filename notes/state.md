@@ -21,7 +21,9 @@ and misled ScentBid's agent. The owner deleted ScentBid; its 22 findings are pre
 `notes/journal/2026-11-30.md`. Next round: a clean ScentBid with a Proofbound-free prompt; the owner
 follows `docs/quickstart.md` by hand. Candidate fixes from the findings (offer, don't nag): F-020/F-022
 (a "Not kept" carries no reason; a random review seals like a real one), F-004, F-014, F-018.
-Earlier: v0.3.2 republished at `d98c479`, signed; install and the fresh-repo PR check verified. Launch is Sunday 2026-12-06: the owner posts the drafts in
+Earlier: v0.3.2 republished at `d98c479`, signed; install and the fresh-repo PR check verified.
+Lessons logged 2026-11-30 (journal): `decision-record-stale-after-ship` (amend a VD in the commit that
+ships it) and `evaluation-prompt-names-tool-under-test` (a tool evaluation prompt never names the tool). Launch is Sunday 2026-12-06: the owner posts the drafts in
 `~/projects/proofbound-commercial/gtm/launch-post.md` (post only what the v0.3.2 notes say). Keep folding
 any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first if install.sh changes; a
 CDN may serve the previous assets for about a minute after a swap).
