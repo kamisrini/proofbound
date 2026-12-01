@@ -26,6 +26,7 @@
   <a class="q-item{{if $.Commit}}{{if eq .Commit.Commit $.Commit.Commit}} q-on{{end}}{{end}}" href="{{$.V.Link "/review" "commit" .Commit.Commit}}">
     <code>{{short .Commit.Commit}}</code> {{.Commit.Subject}}
     <span class="muted">{{.Promises}} promise(s){{if .OutOfArea}} · {{.OutOfArea}} outside the area{{end}}{{if .Tests}} · {{.Tests}}{{end}} · {{.Commit.Author}}{{range .Commit.Agents}} · {{.}}{{end}}</span>
+    {{if .AlsoCovers}}<span class="muted also-covers">Reviews the whole change: also covers {{range $i, $c := .AlsoCovers}}{{if $i}}, {{end}}<code>{{short $c.Commit}}</code> {{$c.Subject}}{{end}}</span>{{end}}
   </a>
   {{end}}
   {{if .Reviewed}}
@@ -73,6 +74,7 @@
 {{end}}
 {{else if .Commit}}
   <div class="card-head"><h2>Review <code>{{short .Commit.Commit}}</code>: {{.Commit.Subject}}</h2>{{if .Saved}}<span class="tag tag-none">Draft loaded</span>{{end}}</div>
+  {{with .Folded}}<p class="ex-outcome folded-note">This judges every promise of {{.Change}} against this commit alone. To review the whole change, open <a href="{{.Link}}"><code>{{.Covering}}</code></a>.</p>{{end}}
   {{if .Refusal}}<p class="ex-outcome bad">{{.Refusal}}</p>{{end}}
   <div class="work-cols">
   <div class="decide">
@@ -106,6 +108,7 @@
       {{range $oi, $o := $v.Obligations}}
       <fieldset class="promise" data-part="verdict" data-group="{{$gi}}" data-index="{{$oi}}" data-obligation="{{$o.ObligationID}}">
         <legend><strong>{{$o.ObligationID}}</strong> {{$o.Statement}}</legend>
+{{template "namedBy" (index $.Named $o.ObligationID)}}
         <p class="muted">Does the code keep this promise?</p>
         <p class="hint">Read the change beside these questions. <b>Kept</b>: the code does what this sentence says. <b>Not kept</b>: it does not, and the review will need work. <b>Inconclusive</b>: you cannot tell from what is here.</p>
 {{template "agentSays" (agentAt $.AgentBy "v-%d-%d" $gi $oi)}}
@@ -119,6 +122,7 @@
       {{range $oi, $o := $r.Obligations}}
       <fieldset class="promise" data-part="review" data-group="{{$gi}}" data-index="{{$oi}}" data-obligation="{{$o.ObligationID}}">
         <legend><strong>{{$o.ObligationID}}</strong> {{$o.Statement}} <span class="muted">· owner {{$r.DeclaredOwner}}</span></legend>
+{{template "namedBy" (index $.Named $o.ObligationID)}}
         <p class="muted">Are the words clear enough to verify?</p>
         <p class="hint">This is about the sentence, not the code: could anyone check it and get a clear yes or no? If not, say what is unclear in the finding; the spec owner rewords it.</p>
 {{template "agentSays" (agentAt $.AgentBy "r-%d-%d" $gi $oi)}}
@@ -207,7 +211,7 @@
   <aside class="evidence" aria-label="The evidence">
   <details class="log" id="the-change" open>
     <summary>The change{{if .Lines}} · flagged lines are marked{{end}}</summary>
-    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}{{if .Keys}} data-keys="{{range $i, $k := .Keys}}{{if $i}} {{end}}{{$k}}{{end}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
 {{end}}</pre>
     {{if .FlaggedPast}}<p class="muted">Flagged lines past the end of this view: {{join .FlaggedPast}}</p>{{end}}
   </details>
@@ -236,3 +240,4 @@
 </body>
 </html>
 {{define "agentSays"}}{{with .}}<div class="agent-says"><p><span class="tag tag-agent">Agent</span> <strong>{{agentWord .Outcome}}</strong>{{if .Reason}}: {{.Reason}}{{end}}</p>{{if .Lines}}<p class="muted small">It relies on {{range $i, $l := .Lines}}{{if $i}}, {{end}}<a href="#the-change" class="jump" data-jump-path="{{$l.Path}}" data-jump-line="{{$l.Line}}">{{$l.Path}} line {{$l.Line}}</a>{{end}}</p>{{end}}</div>{{end}}{{end}}
+{{define "namedBy"}}{{with .}}<p class="hint named-by">{{if .N}}<a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Line}}" data-jump-key="{{.Key}}">Lines that name {{.Key}} ({{.N}})</a>{{else}}No line in this change names {{.Key}}{{end}}</p>{{end}}{{end}}

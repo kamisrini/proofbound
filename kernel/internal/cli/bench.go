@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -153,6 +154,8 @@ type diffLine struct {
 	// (Line 0), so a decision box can show its part in the code (§10.2).
 	Path string `json:"path,omitempty"`
 	Line int    `json:"line,omitempty"`
+	// Keys are the Spec Kit promise keys an added line names (CLI-INV-103).
+	Keys []string `json:"keys,omitempty"`
 }
 
 // lineSpan reads the hunk labels of the area and tests checks: "line 3", "lines 1-39", or a whole-file
@@ -325,8 +328,72 @@ func benchDiffUnit(ctx context.Context, root string, u reviewUnit, flags lineFla
 	var view []diffLine
 	var hidden []string
 	file, n, inHunk := "", 0, false
-	for i, l := range lines {
+	// A lock file is its "diff --git" line and one summary line, outside the 1,500-line view
+	// (CLI-INV-103): lock is its path while its section is read, counted is the view's budget.
+	lock, lockChanged, lockArea, lockTests, counted := "", 0, 0, 0, 0
+	from := u.Base
+	if !u.covering() {
+		from = strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
+	}
+	endLock := func() {
+		if lock == "" {
+			return
+		}
+		read := "git show " + short(sha, 12) + " -- " + lock
+		if from != "" {
+			read = "git diff " + short(from, 12) + " " + short(sha, 12) + " -- " + lock
+		}
+		text := fmt.Sprintf("%d changed lines of a lock file, not shown (%s)", lockChanged, printableUnit(read))
+		var counts []string
+		if lockArea > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", lockArea, flagArea))
+		}
+		if lockTests > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", lockTests, flagTests))
+		}
+		if len(counts) > 0 {
+			text += "; " + strings.Join(counts, ", ")
+		}
+		// Line -1: the summary keeps the file's Path but never takes its header's id.
+		view = append(view, diffLine{Text: text, Kind: "lock", Path: lock, Line: -1})
+		lock, lockChanged, lockArea, lockTests = "", 0, 0, 0
+	}
+	for _, l := range lines {
 		d := diffLine{Text: printableText(l)}
+		if strings.HasPrefix(l, "diff --git ") {
+			endLock()
+			if p := diffGitPath(l); isLockFile(p) {
+				lock, inHunk = p, false
+				view = append(view, diffLine{Text: d.Text, Kind: "file", Path: p})
+				continue
+			}
+		}
+		if lock != "" {
+			switch {
+			case strings.HasPrefix(l, "@@ "):
+				inHunk = true
+				if f := strings.Fields(l); len(f) >= 3 {
+					if start, _, ok := hunkRange(f[2], "+"); ok {
+						n = start
+					}
+				}
+			case inHunk && strings.HasPrefix(l, "+"):
+				lockChanged++
+				fl := flags.at(lock, n)
+				if containsString(fl, flagArea) {
+					lockArea++
+				}
+				if containsString(fl, flagTests) {
+					lockTests++
+				}
+				n++
+			case inHunk && strings.HasPrefix(l, "-"):
+				lockChanged++
+			case inHunk && strings.HasPrefix(l, " "):
+				n++
+			}
+			continue
+		}
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
 			file, inHunk = "", false
@@ -354,14 +421,16 @@ func benchDiffUnit(ctx context.Context, root string, u reviewUnit, flags lineFla
 		case inHunk && strings.HasPrefix(l, " "):
 			n++
 		}
-		if i < 1500 {
+		if counted < 1500 {
 			view = append(view, d)
 		} else if len(d.Flags) > 0 && len(hidden) < 200 {
 			hidden = append(hidden, fmt.Sprintf("%s line %d: %s", printableUnit(file), n-1, strings.Join(d.Flags, ", ")))
 		}
+		counted++
 	}
-	if len(lines) > 1500 {
-		view = append(view, diffLine{Text: fmt.Sprintf("… %d more lines; run `git show %s` to read the rest", len(lines)-1500, short(sha, 12))})
+	endLock()
+	if counted > 1500 {
+		view = append(view, diffLine{Text: fmt.Sprintf("… %d more lines; run `git show %s` to read the rest", counted-1500, short(sha, 12))})
 	}
 	// A flagged path the patch never shows (binary, or not in it) is listed, never silently dropped.
 	shown := map[string]bool{}
@@ -381,6 +450,111 @@ func benchDiffUnit(ctx context.Context, root string, u reviewUnit, flags lineFla
 		hidden = append(hidden, printableUnit(p)+": flagged, not shown in the patch")
 	}
 	return view, hidden
+}
+
+// lockFiles are the base names a review unit summarises instead of showing (CLI-INV-103).
+var lockFiles = map[string]bool{"package-lock.json": true, "yarn.lock": true, "pnpm-lock.yaml": true, "go.sum": true, "Cargo.lock": true, "poetry.lock": true, "Gemfile.lock": true, "composer.lock": true}
+
+func isLockFile(p string) bool { return p != "" && lockFiles[path.Base(p)] }
+
+// promiseLines are the added lines of the view that name one Spec Kit promise's key (CLI-INV-103):
+// display only, never judged or sealed.
+type promiseLines struct {
+	Key  string
+	N    int
+	Path string
+	Line int
+}
+
+// speckitPromiseRE is a Spec Kit promise id (the sdd connector's O-<key>, speckit.go).
+var speckitPromiseRE = regexp.MustCompile(`^O-((?:FR|SC|NFR)-[0-9]+)$`)
+
+// namesKey is whether key occurs in text as a whole token: case-sensitive, and the characters before
+// and after it are not a letter, digit, '_' or '-'.
+func namesKey(text, key string) bool {
+	tokenChar := func(b byte) bool {
+		return b == '_' || b == '-' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+	}
+	for i := 0; ; {
+		j := strings.Index(text[i:], key)
+		if j < 0 {
+			return false
+		}
+		at := i + j
+		end := at + len(key)
+		if (at == 0 || !tokenChar(text[at-1])) && (end == len(text) || !tokenChar(text[end])) {
+			return true
+		}
+		i = at + 1
+	}
+}
+
+// nameLines marks, on the view's added lines outside Markdown files and the change's spec folders,
+// each Spec Kit promise key of the draft they name, and returns each such promise's lines by
+// obligation id; any other promise id has no entry.
+func nameLines(view []diffLine, d draftFile, specDirs []string) map[string]*promiseLines {
+	out := map[string]*promiseLines{}
+	var ids []string
+	add := func(id string) {
+		if m := speckitPromiseRE.FindStringSubmatch(id); m != nil && out[id] == nil {
+			out[id] = &promiseLines{Key: m[1]}
+			ids = append(ids, id)
+		}
+	}
+	for _, v := range d.Verdicts {
+		for _, o := range v.Obligations {
+			add(o.ObligationID)
+		}
+	}
+	for _, r := range d.Reviews {
+		for _, o := range r.Obligations {
+			add(o.ObligationID)
+		}
+	}
+	for i := range view {
+		l := &view[i]
+		if l.Kind != "add" || l.Path == "" || strings.HasSuffix(l.Path, ".md") {
+			continue
+		}
+		inSpec := false
+		for _, dir := range specDirs {
+			inSpec = inSpec || strings.HasPrefix(l.Path, dir+"/")
+		}
+		if inSpec {
+			continue
+		}
+		for _, id := range ids {
+			pl := out[id]
+			if !namesKey(l.Text, pl.Key) {
+				continue
+			}
+			l.Keys = append(l.Keys, pl.Key)
+			if pl.N == 0 {
+				pl.Path, pl.Line = l.Path, l.Line
+			}
+			pl.N++
+		}
+	}
+	return out
+}
+
+// specFolders are the folders of the changes sha claims, at sha: each directory holding a tasks.md
+// named for the change (Spec Kit), and the folders C7 looks in.
+func specFolders(ctx context.Context, root, sha string) []string {
+	names := commitClaims(ctx, root, sha)
+	if len(names) == 0 {
+		return nil
+	}
+	var out []string
+	for _, p := range strings.Split(gitOutput(ctx, root, "-c", "core.quotePath=false", "ls-tree", "-r", "--name-only", sha), "\n") {
+		if path.Base(p) == "tasks.md" && containsString(names, path.Base(path.Dir(p))) && path.Dir(p) != "." {
+			out = append(out, path.Dir(p))
+		}
+	}
+	for _, name := range names {
+		out = append(out, specDirsAt(ctx, root, sha, name)...)
+	}
+	return out
 }
 
 // waitingForReview is whether the period's readiness gate reads NO REVIEW for commit.

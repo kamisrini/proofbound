@@ -279,9 +279,23 @@
       if (change) { change.open = true; }
       document.querySelectorAll(".diff .dl-jump").forEach(function (d) { d.classList.remove("dl-jump"); });
       target.classList.add("dl-jump");
+      // A promise's "Lines that name" link marks every line naming its key (CLI-INV-103).
+      var key = a.getAttribute("data-jump-key");
+      if (key) {
+        document.querySelectorAll(".diff .dl[data-keys]").forEach(function (d) {
+          if (d.getAttribute("data-keys").split(" ").indexOf(key) >= 0) { d.classList.add("dl-jump"); }
+        });
+      }
       target.scrollIntoView({ block: "center", behavior: "smooth" });
     });
   });
+
+  // An anchor into a file the page summarises (a lock file) lands on its header (CLI-INV-103).
+  var anchor = /^#(L[0-9a-f]{12})-[0-9]+$/.exec(window.location.hash);
+  if (anchor && !document.getElementById(anchor[0].slice(1))) {
+    var fileHead = document.getElementById(anchor[1] + "-0");
+    if (fileHead) { fileHead.classList.add("dl-jump"); fileHead.scrollIntoView({ block: "center" }); }
+  }
 
   // Issue the warranty (ui-reviewer-spec §2.2): preview first; the server refuses a partial release.
   var issue = document.querySelector(".issue");

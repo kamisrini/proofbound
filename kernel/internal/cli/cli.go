@@ -1206,71 +1206,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 	case commandTwinReplay:
 		return twinReplay(ctx, ledger, args, output)
 	case commandSyncGit, commandSyncAll:
-		ids, err := newIDs()
-		if err != nil {
-			return err
-		}
-		var intentResult connectorintent.Result
-		var sddErr error
-		if cmd == commandSyncAll {
-			intentResult, err = syncIntentOnStore(ctx, root, "all", ledger, ids)
-			if err != nil {
-				return err
-			}
-			// A project that committed an sdd profile opted in to spec sync, so `sync all` reads
-			// its specs too (CLI-INV-23); without one, nothing sdd is constructed (SDD-INV-56).
-			// A failing spec sync never stops the other steps: they run, and `sync all` then fails
-			// with the spec sync's error joined to theirs (CLI-INV-23).
-			if hasSDDProfile(root) {
-				sddResult, err := syncIntentOnStore(ctx, root, "sdd", ledger, ids)
-				if err != nil {
-					sddErr = fmt.Errorf("sync intent sdd: %w", err)
-					if _, err := fmt.Fprintf(output, "sdd error=%q\n", sddErr.Error()); err != nil {
-						return errors.Join(sddErr, err)
-					}
-				} else {
-					if _, err = fmt.Fprintf(output, "sdd listed=%d appended=%d existing=%d\n", sddResult.Listed, sddResult.Appended, sddResult.Existing); err != nil {
-						return err
-					}
-					if err := writeSkips(output, sddResult); err != nil {
-						return err
-					}
-					intentResult.Appended += sddResult.Appended
-				}
-			}
-		}
-		gitResult, err := syncGit(ctx, root, ledger, ids)
-		if err != nil {
-			return errors.Join(sddErr, err)
-		}
-		switch cmd {
-		case commandSyncGit:
-			if _, err = fmt.Fprintf(output, "listed=%d appended=%d existing=%d\n", gitResult.Listed, gitResult.Appended, gitResult.Existing); err != nil {
-				return err
-			}
-			return printClaimSkips(output, gitResult.ClaimSkips)
-		case commandSyncAll:
-			break
-		}
-		checksResult, err := syncChecksOnStore(ctx, root, ledger, ids)
-		if err != nil {
-			return errors.Join(sddErr, err)
-		}
-		sessionsResult, err := syncSessionsOnStore(ctx, root, ledger, ids)
-		if err != nil {
-			return errors.Join(sddErr, err)
-		}
-		reviewsResult, syncErr := syncReviewsOnStore(ctx, root, ledger, ids)
-		syncErr = errors.Join(sddErr, syncErr)
-		// Reviews is the last step; its counts, claim-skip, held and refused lines are printed before
-		// its error is returned (M3 draft 8 §4.6).
-		if _, err = fmt.Fprintf(output, "intent appended=%d git appended=%d checks appended=%d sessions appended=%d reviews appended=%d\n", intentResult.Appended, gitResult.Appended, checksResult.Appended, sessionsResult.Appended, reviewsResult.Appended); err != nil {
-			return errors.Join(syncErr, err)
-		}
-		if err := printClaimSkips(output, gitResult.ClaimSkips); err != nil {
-			return errors.Join(syncErr, err)
-		}
-		return errors.Join(syncErr, printHolds(output, reviewsResult))
+		return syncOnStore(ctx, root, ledger, cmd, output)
 	case commandVerify:
 		ids, err := newIDs()
 		if err != nil {
@@ -1682,4 +1618,74 @@ func latestLedgerCheckRunID(ctx context.Context, ledger eventReader) (string, er
 		return "", errors.New("verify: no check.run event found")
 	}
 	return latest, nil
+}
+
+// syncOnStore runs `sync git` or `sync all` on an open store; `sync all` and the UI's one store
+// session per request share it (ui-speed-bench-change-spec §1a, CLI-INV-101).
+func syncOnStore(ctx context.Context, root string, ledger *store.Store, cmd command, output io.Writer) error {
+	ids, err := newIDs()
+	if err != nil {
+		return err
+	}
+	var intentResult connectorintent.Result
+	var sddErr error
+	if cmd == commandSyncAll {
+		intentResult, err = syncIntentOnStore(ctx, root, "all", ledger, ids)
+		if err != nil {
+			return err
+		}
+		// A project that committed an sdd profile opted in to spec sync, so `sync all` reads
+		// its specs too (CLI-INV-23); without one, nothing sdd is constructed (SDD-INV-56).
+		// A failing spec sync never stops the other steps: they run, and `sync all` then fails
+		// with the spec sync's error joined to theirs (CLI-INV-23).
+		if hasSDDProfile(root) {
+			sddResult, err := syncIntentOnStore(ctx, root, "sdd", ledger, ids)
+			if err != nil {
+				sddErr = fmt.Errorf("sync intent sdd: %w", err)
+				if _, err := fmt.Fprintf(output, "sdd error=%q\n", sddErr.Error()); err != nil {
+					return errors.Join(sddErr, err)
+				}
+			} else {
+				if _, err = fmt.Fprintf(output, "sdd listed=%d appended=%d existing=%d\n", sddResult.Listed, sddResult.Appended, sddResult.Existing); err != nil {
+					return err
+				}
+				if err := writeSkips(output, sddResult); err != nil {
+					return err
+				}
+				intentResult.Appended += sddResult.Appended
+			}
+		}
+	}
+	gitResult, err := syncGit(ctx, root, ledger, ids)
+	if err != nil {
+		return errors.Join(sddErr, err)
+	}
+	switch cmd {
+	case commandSyncGit:
+		if _, err = fmt.Fprintf(output, "listed=%d appended=%d existing=%d\n", gitResult.Listed, gitResult.Appended, gitResult.Existing); err != nil {
+			return err
+		}
+		return printClaimSkips(output, gitResult.ClaimSkips)
+	case commandSyncAll:
+		break
+	}
+	checksResult, err := syncChecksOnStore(ctx, root, ledger, ids)
+	if err != nil {
+		return errors.Join(sddErr, err)
+	}
+	sessionsResult, err := syncSessionsOnStore(ctx, root, ledger, ids)
+	if err != nil {
+		return errors.Join(sddErr, err)
+	}
+	reviewsResult, syncErr := syncReviewsOnStore(ctx, root, ledger, ids)
+	syncErr = errors.Join(sddErr, syncErr)
+	// Reviews is the last step; its counts, claim-skip, held and refused lines are printed before
+	// its error is returned (M3 draft 8 §4.6).
+	if _, err = fmt.Fprintf(output, "intent appended=%d git appended=%d checks appended=%d sessions appended=%d reviews appended=%d\n", intentResult.Appended, gitResult.Appended, checksResult.Appended, sessionsResult.Appended, reviewsResult.Appended); err != nil {
+		return errors.Join(syncErr, err)
+	}
+	if err := printClaimSkips(output, gitResult.ClaimSkips); err != nil {
+		return errors.Join(syncErr, err)
+	}
+	return errors.Join(syncErr, printHolds(output, reviewsResult))
 }

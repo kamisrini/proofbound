@@ -184,6 +184,8 @@ type uiServer struct {
 	wait time.Duration
 	// compute syncs and computes the audit and the promises of a resolved base; tests replace it.
 	compute func(ctx context.Context, base string) (ledgerView, string, error)
+	// cache keeps compute's output between requests (CLI-INV-101); every POST clears it.
+	cache uiCache
 	// drafts builds the ledger review drafts of commits (one store open); tests replace it.
 	drafts func(ctx context.Context, shas []string) (map[string]draftFile, error)
 	// seal runs `review seal` on a draft folder with an open store, with the caller's fresh test run
@@ -213,6 +215,13 @@ type uiServer struct {
 type ledgerView struct {
 	Report   auditReport
 	Promises []promiseChange
+	// drafts are the ledger drafts read in the same store session, for every claiming commit in
+	// prefetched (each one not PASS); folds are the queue's candidate folds; at is when it was
+	// computed (CLI-INV-101, CLI-INV-102). A test's compute leaves them empty.
+	drafts     map[string]draftFile
+	prefetched map[string]bool
+	folds      map[string]queueFold
+	at         time.Time
 }
 
 // uiCookie names the cookie per port, so this server's token is never offered to another (code
@@ -251,6 +260,10 @@ type uiView struct {
 	RailPoints []railPoint  `json:"-"`
 	// Steps are each change's next step for this viewer (CLI-INV-89), by change name (page only).
 	Steps map[string]personStep `json:"-"`
+	// drafts, prefetched and folds are the compute's (CLI-INV-101, CLI-INV-102).
+	drafts     map[string]draftFile
+	prefetched map[string]bool
+	folds      map[string]queueFold
 }
 
 // withSteps fills each change's next step (the Changes page's rule).
@@ -459,26 +472,8 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 	}
 	s := &uiServer{root: root, databaseURL: databaseURL, defaultBase: base, port: port, token: hex.EncodeToString(token), agentToken: hex.EncodeToString(agentToken), now: time.Now,
 		gate: make(chan struct{}, 1), wait: 2 * time.Minute}
-	s.compute = func(ctx context.Context, base string) (ledgerView, string, error) {
-		syncNote := ""
-		var stderr bytes.Buffer
-		if code := run(ctx, []string{"sync", "all"}, io.Discard, &stderr); code != 0 {
-			syncNote = printableUnit(strings.TrimSpace(stderr.String()))
-		}
-		ledger, err := openStore(ctx, root, databaseURL)
-		if err != nil {
-			return ledgerView{}, syncNote, err
-		}
-		var lv ledgerView
-		lv.Report, err = computeAudit(ctx, root, ledger, base)
-		if err == nil {
-			var events []promiseEvent
-			if events, err = readPromiseEvents(ctx, ledger); err == nil {
-				lv.Promises = computePromises(events)
-			}
-		}
-		return lv, syncNote, errors.Join(err, closeStore(ledger))
-	}
+	// One store session per request, its output cached while the repository stands still (CLI-INV-101).
+	s.compute = s.cachedCompute(s.storeCompute)
 	s.drafts = func(ctx context.Context, shas []string) (map[string]draftFile, error) {
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {
@@ -581,6 +576,8 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "refused: not a request from this page", http.StatusForbidden)
 			return
 		}
+		// Every act may change what the pages show: it never reads a cached compute (CLI-INV-101).
+		s.cache.clear()
 	}
 	if s.bundle != nil {
 		// A bundle page is read-only: no act, no other workspace (CLI-INV-60).
@@ -688,6 +685,7 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 		v.Promises = []promiseChange{}
 	}
 	v.SyncError = syncNote
+	v.drafts, v.prefetched, v.folds = lv.drafts, lv.prefetched, lv.folds
 	if errors.Is(err, store.ErrLocked) {
 		return v, http.StatusServiceUnavailable, errLedgerBusy
 	}
@@ -710,7 +708,15 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 	} else if sha40RE.MatchString(baseRef) {
 		v.BaseLabel = short(baseRef, 12)
 	}
-	v.Generated = s.now().Format("2 Jan 2006, 15:04 MST")
+	generated := lv.at
+	if generated.IsZero() {
+		generated = s.now()
+	}
+	v.Generated = generated.Format("2 Jan 2006, 15:04 MST")
+	if v.folds == nil {
+		// A test's compute: the folds are read here instead (CLI-INV-102).
+		v.folds = queueFolds(ctx, s.root, rep)
+	}
 	v.Summary = summarize(rep)
 	v.Actors = actorRows(rep)
 	v.Track, v.TrackNotes = computeTrack(ctx, s.root, rep), trackNotes

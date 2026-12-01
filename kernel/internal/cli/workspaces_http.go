@@ -153,6 +153,16 @@ type benchItem struct {
 	// OutOfArea and Tests say what needs a decision (ui-reviewer-spec §1.5).
 	OutOfArea int    `json:"out_of_area"`
 	Tests     string `json:"tests,omitempty"`
+	// AlsoCovers are the waiting commits of the same change a review of this one covers, folded
+	// under it in the queue (CLI-INV-102).
+	AlsoCovers []auditCommit `json:"also_covers,omitempty"`
+}
+
+// foldedNote is the note on a folded commit opened directly (CLI-INV-102).
+type foldedNote struct {
+	Change   string `json:"change"`
+	Covering string `json:"covering"`
+	Link     string `json:"link"`
 }
 
 // benchNote is a reviewed commit the gate blocks (§1.9), or the result of a seal (§1.8).
@@ -198,7 +208,11 @@ type reviewPage struct {
 	// Reviewed lists every reviewed claiming commit of the period, passed or needs work, and View is
 	// one of them opened read-only from HEAD's records (CLI-INV-91).
 	Reviewed []reviewedItem `json:"reviewed"`
-	View     *reviewedView  `json:"reviewed_commit,omitempty"`
+	// Folded is set when the open commit is listed under a later one's review (CLI-INV-102); Named
+	// are the lines that name each Spec Kit promise, by obligation id (CLI-INV-103).
+	Folded *foldedNote              `json:"folded,omitempty"`
+	Named  map[string]*promiseLines `json:"-"`
+	View   *reviewedView            `json:"reviewed_commit,omitempty"`
 }
 
 // reviewedItem is one entry of the bench's Reviewed list.
@@ -235,7 +249,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	for sha := range waiting {
 		shas = append(shas, sha)
 	}
-	drafts, err := s.drafts(r.Context(), shas)
+	drafts, err := s.draftsOf(r.Context(), v, shas)
 	if err != nil {
 		s.renderError(w, r, http.StatusInternalServerError, err)
 		return
@@ -304,6 +318,11 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Queue = append(p.Queue, item)
 	}
+	under, err := s.foldQueue(r.Context(), v, &p)
+	if err != nil {
+		s.renderError(w, r, http.StatusInternalServerError, err)
+		return
+	}
 	if sha := r.URL.Query().Get("commit"); sha != "" {
 		var found *auditCommit
 		for i := range v.Report.Commits {
@@ -365,6 +384,9 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			p.ProvError = printableUnit(err.Error())
 		}
 		p.Commit, p.Draft = found, &d
+		if l, ok := under[sha]; ok {
+			p.Folded = &foldedNote{Change: "sdd:" + v.folds[l].Change, Covering: short(l, 12), Link: v.Link("/review", "commit", l)}
+		}
 		if err := reviewerFor(v.Actor, *found, d); err != nil {
 			p.Refusal = err.Error()
 		} else if err := coverReviewerFor(v, unit, coverDrafts); err != nil {
@@ -372,6 +394,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Spec = benchSpec(r.Context(), s.root, sha, area)
 		p.Lines, p.FlaggedPast = benchDiffUnit(r.Context(), s.root, unit, benchFlags(d))
+		p.Named = nameLines(p.Lines, d, specFolders(r.Context(), s.root, sha))
 		if job, ok := s.jobs.snapshot(sha); ok {
 			p.Job = &job
 		}
@@ -977,7 +1000,7 @@ func (s *uiServer) benchCoverage(ctx context.Context, v uiView, d *draftFile) (r
 	if len(covers) == 0 {
 		return oneCommitUnit(ctx, s.root, d.Commit), nil, nil
 	}
-	drafts, err := s.drafts(ctx, covers)
+	drafts, err := s.draftsOf(ctx, v, covers)
 	if err != nil {
 		return reviewUnit{}, nil, err
 	}
@@ -1024,4 +1047,159 @@ func coverReviewerFor(v uiView, u reviewUnit, drafts map[string]draftFile) error
 		}
 	}
 	return nil
+}
+
+// draftsOf serves the ledger drafts of shas from the request's compute and opens the store only for a
+// sha it did not read (CLI-INV-101).
+func (s *uiServer) draftsOf(ctx context.Context, v uiView, shas []string) (map[string]draftFile, error) {
+	out := map[string]draftFile{}
+	var missing []string
+	for _, sha := range shas {
+		if !v.prefetched[sha] {
+			missing = append(missing, sha)
+		} else if d, ok := v.drafts[sha]; ok {
+			out[sha] = d.detached()
+		}
+	}
+	if len(missing) == 0 {
+		return out, nil
+	}
+	more, err := s.drafts(ctx, missing)
+	if err != nil {
+		return nil, err
+	}
+	for sha, d := range more {
+		out[sha] = d
+	}
+	return out, nil
+}
+
+// detached copies the parts of a cached draft a request writes in place (mergeDecisions writes each
+// obligation's outcome and finding; benchCoverage sets the covering fields), so no request changes
+// the cache (CLI-INV-101).
+func (d draftFile) detached() draftFile {
+	d.Reviews = cloneSlice(d.Reviews)
+	for i := range d.Reviews {
+		d.Reviews[i].Obligations = cloneSlice(d.Reviews[i].Obligations)
+	}
+	d.Verdicts = cloneSlice(d.Verdicts)
+	for i := range d.Verdicts {
+		d.Verdicts[i].Obligations = cloneSlice(d.Verdicts[i].Obligations)
+		for j := range d.Verdicts[i].Obligations {
+			d.Verdicts[i].Obligations[j].EvidenceRefs = cloneSlice(d.Verdicts[i].Obligations[j].EvidenceRefs)
+		}
+	}
+	d.OutOfArea, d.Covers, d.Dropped = cloneSlice(d.OutOfArea), cloneSlice(d.Covers), cloneSlice(d.Dropped)
+	return d
+}
+
+// cloneSlice copies a slice, keeping nil nil and empty empty (the JSON twin tells them apart).
+func cloneSlice[T any](xs []T) []T {
+	if xs == nil {
+		return nil
+	}
+	return append(make([]T, 0, len(xs)), xs...)
+}
+
+// queueFold is one change's latest waiting commit, with the covered set a review of it would have
+// (CLI-INV-95) and the waiting commits that fold under it when this person may review the whole.
+type queueFold struct {
+	Change string
+	Covers []string
+	Folded []string
+}
+
+// queueFolds reads, from git once per compute, CLI-INV-102's rules 1 and 2: for each change, its
+// latest waiting commit L (in the period's order) that claims exactly that change and is not a merge,
+// and the other such waiting commits in L's covered set. Keyed by L; never nil.
+func queueFolds(ctx context.Context, root string, rep auditReport) map[string]queueFold {
+	out := map[string]queueFold{}
+	var lines []checkLine
+	waiting := map[string]bool{}
+	for _, c := range rep.Controls {
+		if c.ID != "C1" {
+			continue
+		}
+		for _, e := range c.Evidence {
+			state, reason, _ := strings.Cut(e.Text, ": ")
+			lines = append(lines, checkLine{commit: e.Commit, state: state, reason: reason})
+			if state == checkNoReview {
+				waiting[e.Commit] = true
+			}
+		}
+	}
+	byChange, latest := map[string][]string{}, map[string]string{}
+	for _, c := range rep.Commits {
+		if !waiting[c.Commit] {
+			continue
+		}
+		// Rule 1: exactly one claim, an exact sdd:<change>, and not a merge (coveringChange).
+		if ch := coveringChange(ctx, root, c.Commit); ch != "" {
+			byChange[ch] = append(byChange[ch], c.Commit)
+			latest[ch] = c.Commit
+		}
+	}
+	for ch, l := range latest {
+		if len(byChange[ch]) < 2 {
+			continue
+		}
+		covers := coveredSet(ctx, root, l, ch, lines)
+		// A bench page for L must be able to start the review of the whole change from the period's
+		// base (reviewCoverage): otherwise folding would leave the change with no openable entry.
+		if baseProblem(ctx, root, rep.Base, l, "", covers) != "" || interveningRule(ctx, root, rep.Base, l, covers) != "" {
+			continue
+		}
+		f := queueFold{Change: ch, Covers: covers}
+		for _, w := range byChange[ch] {
+			// Rule 2: W is in the covered set of a review of L.
+			if w != l && containsString(covers, w) {
+				f.Folded = append(f.Folded, w)
+			}
+		}
+		if len(f.Folded) > 0 {
+			out[l] = f
+		}
+	}
+	return out
+}
+
+// foldQueue lists a change once (CLI-INV-102): a waiting commit W folds under L when the compute's
+// rules 1-2 hold, L is itself in this person's queue (rule 3), and this person may review L's whole
+// change (rule 4, coverReviewerFor); otherwise W stays listed. It returns each folded W's L.
+func (s *uiServer) foldQueue(ctx context.Context, v uiView, p *reviewPage) (map[string]string, error) {
+	under := map[string]string{}
+	at := map[string]int{}
+	for i, it := range p.Queue {
+		at[it.Commit.Commit] = i
+	}
+	for l, f := range v.folds {
+		li, listed := at[l]
+		if !listed {
+			continue
+		}
+		drafts, err := s.draftsOf(ctx, v, f.Covers)
+		if err != nil {
+			return nil, err
+		}
+		if v.Actor.Name != "" && coverReviewerFor(v, reviewUnit{Commit: l, Covers: f.Covers}, drafts) != nil {
+			continue
+		}
+		for _, w := range f.Folded {
+			if wi, ok := at[w]; ok {
+				under[w] = l
+				p.Queue[li].AlsoCovers = append(p.Queue[li].AlsoCovers, p.Queue[wi].Commit)
+			}
+		}
+	}
+	if len(under) == 0 {
+		return under, nil
+	}
+	queue := p.Queue[:0]
+	for _, it := range p.Queue {
+		if _, folded := under[it.Commit.Commit]; !folded {
+			queue = append(queue, it)
+		}
+	}
+	p.Queue = queue
+	return under, nil
 }
