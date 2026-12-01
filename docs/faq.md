@@ -1,0 +1,33 @@
+# Frequently asked questions
+
+Short answers, each linking to where the detail lives. Back to the [docs home](README.md).
+
+## Does Proofbound only work on pull requests?
+
+No. The pull-request check is the one place GitHub enforces it; most of Proofbound runs on your own
+machine, on every commit:
+
+| When | What Proofbound does | Where |
+|---|---|---|
+| While your agent edits | Refuses an edit before `proofbound task start`, and an edit outside the spec's area; logs which session wrote which lines | Claude Code hooks in `.claude/settings.json` ([details](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code)) |
+| Every commit, on any branch | Adds the spec claim (`Intent: sdd:<name>`) while a task is active, or refuses a code commit that claims none | git hooks in `.git/hooks/`, written by `init` |
+| Any time | `proofbound check <base>`: the same verdict the pull request will get, before you push | terminal |
+| Reviewing | `review draft` and `review seal`, or the Review bench in `proofbound ui`: record and sign the review | terminal or browser, local ([tour step 15](releases/r3/DEMO-MANUAL.md#step-15--the-audit-room-audit-the-release-in-a-browser-and-close-the-exception)) |
+| Auditing | `proofbound ui` opens the Audit room: who did what, what was reviewed, open exceptions | browser, local |
+| Proving | `warranty verify` checks a signed warranty, with no GitHub needed | terminal |
+| Pull request | The same check runs in GitHub Actions; with the check required, a red one blocks the merge | GitHub ([quick start step 5](quickstart.md#5-turn-on-the-pull-request-check)) |
+
+The local hooks stop problems as they happen, but they live only in your clone and `git commit
+--no-verify` skips the refusal. The required pull-request check is the backstop nobody can skip, which is
+why the quick start makes it required.
+
+## My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?
+
+Yes. `init` does not install or set up the spec tool; the word only tells Proofbound which one you
+use and where your specs live (`specs/<feature>/spec.md` for Spec Kit). It leaves `.specify/`, your
+specs and your spec tool's commands alone. See [quick start step 2](quickstart.md#2-set-up-your-repository).
+
+## I work alone. Who reviews?
+
+The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
+a writer. See [Working alone?](quickstart.md#4-declare-the-reviewers-signing-keys) in the quick start.

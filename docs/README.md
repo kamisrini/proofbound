@@ -15,6 +15,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | **[Your first warranty](releases/mvp/QUICKSTART.md)** | After setup: start a task, let the agent work, review it, get a PASS, a pull-request verdict and a signed warranty. |
 | **[Agent demo](releases/r3/DEMO-AGENT.md)** | An agent goes off-script and Proofbound catches it: about 15 minutes, you type every step. |
 | **[Live agent demo](releases/r3/DEMO-AGENT-LIVE.md)** | The same, with a real Claude Code agent on your own account (about 20 minutes, about $1 of usage). |
+| **[FAQ](faq.md)** | Short answers: does it only work on pull requests, do I run `init` on a Spec Kit project, who reviews when I work alone. |
 
 ## Why it exists
 
