@@ -9,9 +9,9 @@ As of: 2026-11-30
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** republish v0.3.2 at the UI-speed commit (procedure in the roll-into-v0.3.2
-memory; install.sh unchanged, so no old-SUMS signing step), verify install + the fresh-repo PR check;
-then nothing in flight until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up.
+**Exact next action:** nothing in flight. v0.3.2 republished signed at `0dfc2d2` (2026-11-30
+evening, the UI-speed fix): clean-HOME install got the new build; the fresh-repo PR check re-ran
+WARRANTED 1 of 1. Next: nothing until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up.
 **2026-11-30 afternoon:** the owner ran ScentBid (an independent Spec Kit project whose agent adopted
 Proofbound from the public docs), found the UI slow and the bench asking every promise of each task
 commit; fixed in `bd0fdf0`/`cbf0048` (spec `docs/plans/ui-speed-bench-change-spec.md`, CLI-INV-101..103,
