@@ -139,6 +139,11 @@ func (p *Provider) mapSpecKit(st *stateResult, arts []Artifact, prof Artifact, p
 		if !isChangeEntryMode(fe.Mode) || !inDomain(name) {
 			continue // regular files under the root are not features
 		}
+		if strings.Contains(name, SliceSep) {
+			// "--" names a promise slice (SDD-INV-74, review M2); checked before the name is registered.
+			st.skips = append(st.skips, unitSkip{"change " + name, "name-reserved", unitDigest(fe)})
+			continue
+		}
 		cr := &changeResult{}
 		st.changes[name] = cr
 		fail := func(cause string) {
@@ -147,11 +152,6 @@ func (p *Provider) mapSpecKit(st *stateResult, arts []Artifact, prof Artifact, p
 		}
 		if !utf8.ValidString(name) {
 			fail("invalid-utf8")
-			continue
-		}
-		if strings.Contains(name, SliceSep) {
-			fail("name-reserved") // "--" names a promise slice (SDD-INV-74, review M2)
-			delete(st.changes, name) // never shadows the slice of that name, whatever the order
 			continue
 		}
 		if fe.Mode != "040000" {

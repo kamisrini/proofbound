@@ -329,6 +329,12 @@ func (p *Provider) mapState(arts []Artifact) (*stateResult, error) {
 		if es.active != nil {
 			all = append([]Artifact{*es.active}, all...)
 		}
+		if strings.Contains(n, SliceSep) {
+			// "--" names a promise slice (SDD-INV-74, review M2). Checked before the name is
+			// registered, so a look-alike never replaces or removes the slice, whatever the order.
+			st.skips = append(st.skips, unitSkip{"change " + n, "name-reserved", unitDigest(all)})
+			continue
+		}
 		cr := &changeResult{singleArchive: es.active == nil && len(es.archived) == 1}
 		st.changes[n] = cr
 		cause := ""
@@ -337,8 +343,6 @@ func (p *Provider) mapState(arts []Artifact) (*stateResult, error) {
 			cause = "name-reuse"
 		case !utf8.ValidString(n):
 			cause = "invalid-utf8"
-		case strings.Contains(n, SliceSep):
-			cause = "name-reserved" // "--" names a promise slice (SDD-INV-74, review M2)
 		}
 		if cause == "" {
 			if _, err := slug(n); err != nil {
@@ -370,13 +374,6 @@ func (p *Provider) mapState(arts []Artifact) (*stateResult, error) {
 			}
 			cause = c
 			cr.rev = rev
-		}
-		if cause == "name-reserved" {
-			st.skips = append(st.skips, unitSkip{"change " + n, cause, unitDigest(all)})
-			if st.changes[n] == cr {
-				delete(st.changes, n) // never shadows the slice of that name, whatever the order
-			}
-			continue
 		}
 		if cause != "" {
 			cr.skip, cr.rev = cause, nil
