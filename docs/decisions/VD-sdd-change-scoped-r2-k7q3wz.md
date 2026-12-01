@@ -37,3 +37,7 @@ each sync.
 **Revisit when:** the main-spec lifecycle release is scoped (it reopens this deferral); OR an SDD kit
 records its own requirement history in-tree in a form a provider can read without reconstruction; OR
 history-native ingestion proves too slow on a real tenant repository.
+
+**Amended 2026-12-01:** the unit a change is warranted against is now the promises it claims, not every
+requirement its feature or change declares: `VD-promise-unit-of-claim-68jqbw`. History-native reading
+and the main-spec deferral above are unchanged.

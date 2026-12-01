@@ -6,10 +6,14 @@ As of: 2026-12-01
 
 ## Resume — 2026-12-01
 
-**Exact next action:** nothing in flight. v0.3.2 republished signed at `8fac627` (2026-12-01, the
-init linked-AGENTS fix; clean-HOME install IDENTICAL, fix verified from the release). Next: nothing
-until Saturday 2026-12-05. The owner's own `~/.local/bin/proofbound` predates it: reinstall before
-redoing ScentBid's setup. Moving a release tag needs the owner (the hook blocks it for agents).
+**Exact next action:** build `VD-promise-unit-of-claim-68jqbw` TODAY, before launch, in v0.3.2
+(owner 2026-12-01: "We will run all the findings later today not after launch"): a spec first (Law 6)
+covering `DEF-PARTIAL-FEATURE-DELIVERY-001` (a change claims the promises it delivers; review judges
+only those; open promises and per-spec coverage visible), `DEF-SPECKIT-LABELLED-IDS-001` and
+`DEF-SPECKIT-WRAPPED-STATEMENT-001` (strict promise reading). ScentBid is the acceptance repo (PR 2 =
+US1). v0.3.2 republished signed at `8fac627` (the init linked-AGENTS fix; install verified); the
+owner's ScentBid setup is done (`c829bb5`; owner `scentbid-owner`, reviewer key `kamisrini`, which is
+also ScentBid's git `user.name`). Moving a release tag needs the owner (the hook blocks it for agents).
 **2026-12-01:** ScentBid round 2 (`kamisrini/scentbid`, Proofbound-free genesis prompt, AI price
 search product). The owner followed `docs/quickstart.md` exactly and hit R2-F1..F4 (journal
 2026-12-01): setup on an open branch with unclaimed commits, `init` writing through a linked
@@ -43,7 +47,7 @@ any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first i
 CDN may serve the previous assets for about a minute after a swap).
 After launch (open deferrals, dormant until the owner names them): `DEF-PERIMETER-REQ-REVISION-001`,
 `DEF-SPECKIT-TASKS-UNBOUND-MSG-001`, `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-AGENT-NATIVE-INTENT-001`
-(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`, `DEF-INIT-LINK-LOWS-001`; plus the roadmap features
+(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`, `DEF-INIT-LINK-LOWS-001`, `DEF-PARTIAL-FEATURE-DELIVERY-001`, `DEF-SPECKIT-LABELLED-IDS-001`, `DEF-SPECKIT-WRAPPED-STATEMENT-001` (ScentBid round 2, journal 2026-12-01); plus the roadmap features
 (more agents, own PostgreSQL build, team features, #2b, Governor, Twin, Trust Engine).
 DONE 2026-11-29/30 (each with non-author review, `make check` green at `d98c479`): signed reviews; fix-forward
 (+ warranty cites AREA/TESTS); UI pass; first-start crash (+ INV-33, INV-27 lock path); report week; agent
