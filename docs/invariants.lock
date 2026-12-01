@@ -151,6 +151,10 @@ kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-69	Spec Kit: a feature's sp
 kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-70	The Spec Kit profile is strict, and the kit decides which shape is valid.
 kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-71	Resolve on Spec Kit is total; OpenSpec ids are unchanged by the kit-aware suffix.
 kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-72	StateRecords returns StateRevision's change intent plus exactly its targeted requirement revisions, byte-identical to the ledgered ones.
+kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-73	A promise slice is a change of exactly its promises.
+kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-74	Every slice defect is a named cause.
+kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-75	A slice resolves like any change.
+kernel/internal/connector/intent/sdd/SPEC.md	SDD-INV-76	Spec Kit promises are read whole and strictly.
 kernel/internal/connector/reviews/SPEC.md	R-INV-1	Committed-only input:
 kernel/internal/connector/reviews/SPEC.md	R-INV-2	Exact schema:
 kernel/internal/connector/reviews/SPEC.md	R-INV-3	Event mapping:
