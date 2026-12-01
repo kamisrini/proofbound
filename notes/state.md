@@ -2,14 +2,27 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-11-30
+As of: 2026-12-01
 
-## Resume — 2026-11-30
+## Resume — 2026-12-01
+
+**Exact next action:** republish v0.3.2 with `45ea545` (init never writes through a linked
+`AGENTS.md`; the settings.json merge message; quick start: set up on `main`, finish what `init`
+printed, "Working alone?"), ONLY when the owner says so; then nothing until Saturday 2026-12-05.
+**2026-12-01:** ScentBid round 2 (`kamisrini/scentbid`, Proofbound-free genesis prompt, AI price
+search product). The owner followed `docs/quickstart.md` exactly and hit R2-F1..F4 (journal
+2026-12-01): setup on an open branch with unclaimed commits, `init` writing through a linked
+`AGENTS.md` into `CLAUDE.md`, an unmerged settings.json, and no path for a solo owner-reviewer. Fixed
+in `45ea545` (`CI-init-linked-agents-h7v2nq`, CLI-INV-104..105, one non-author review ACCEPTABLE,
+LOWs in `DEF-INIT-LINK-LOWS-001`). ScentBid itself still needs its setup redone on `main` after PR 1
+merges (steps given to the owner; the two unpushed setup commits on `pr1-setup-catalog` are to be
+dropped). Meta's RADAR paper reviewed for "match approval to the change": the owner decided no change.
+
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
 
-**Exact next action:** nothing in flight. v0.3.2 republished signed at `0dfc2d2` (2026-11-30
+**Previous (2026-11-30):** v0.3.2 republished signed at `0dfc2d2` (2026-11-30
 evening, the UI-speed fix): clean-HOME install got the new build; the fresh-repo PR check re-ran
 WARRANTED 1 of 1. Next: nothing until Saturday 2026-12-05, when item 12 (launch + commercial) is picked up.
 **2026-11-30 afternoon:** the owner ran ScentBid (an independent Spec Kit project whose agent adopted
@@ -29,7 +42,7 @@ any fix into v0.3.2 until 2026-12-05 (republish: sign the old SHA256SUMS first i
 CDN may serve the previous assets for about a minute after a swap).
 After launch (open deferrals, dormant until the owner names them): `DEF-PERIMETER-REQ-REVISION-001`,
 `DEF-SPECKIT-TASKS-UNBOUND-MSG-001`, `DEF-PROJ-INTEGRATION-TRUNCATE-001`, `DEF-AGENT-NATIVE-INTENT-001`
-(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`; plus the roadmap features
+(options 1, 4), `DEF-UI-AGENT-REQ-ROUND6-001`, `DEF-AGENT-FILES-LOWS-001`, `DEF-UI-CACHE-LOWS-001`, `DEF-INIT-LINK-LOWS-001`; plus the roadmap features
 (more agents, own PostgreSQL build, team features, #2b, Governor, Twin, Trust Engine).
 DONE 2026-11-29/30 (each with non-author review, `make check` green at `d98c479`): signed reviews; fix-forward
 (+ warranty cites AREA/TESTS); UI pass; first-start crash (+ INV-33, INV-27 lock path); report week; agent
