@@ -6,9 +6,10 @@ As of: 2026-12-01
 
 ## Resume — 2026-12-01
 
-**Exact next action:** republish v0.3.2 with `45ea545` (init never writes through a linked
-`AGENTS.md`; the settings.json merge message; quick start: set up on `main`, finish what `init`
-printed, "Working alone?"), ONLY when the owner says so; then nothing until Saturday 2026-12-05.
+**Exact next action:** nothing in flight. v0.3.2 republished signed at `8fac627` (2026-12-01, the
+init linked-AGENTS fix; clean-HOME install IDENTICAL, fix verified from the release). Next: nothing
+until Saturday 2026-12-05. The owner's own `~/.local/bin/proofbound` predates it: reinstall before
+redoing ScentBid's setup. Moving a release tag needs the owner (the hook blocks it for agents).
 **2026-12-01:** ScentBid round 2 (`kamisrini/scentbid`, Proofbound-free genesis prompt, AI price
 search product). The owner followed `docs/quickstart.md` exactly and hit R2-F1..F4 (journal
 2026-12-01): setup on an open branch with unclaimed commits, `init` writing through a linked
