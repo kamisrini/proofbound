@@ -165,6 +165,20 @@ func appendMissingLines(output io.Writer, root, rel string, lines []string) erro
 
 func appendBlock(output io.Writer, root, rel, block string) error {
 	path := filepath.Join(root, rel)
+	// A linked AGENTS.md (often to CLAUDE.md) is never written through: appending would change the
+	// file it points at, which the project owns (CLI-INV-104, init-linked-agents-spec.md).
+	if info, err := os.Lstat(path); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return err
+		}
+		if resolved, err := os.ReadFile(path); err == nil && strings.Contains(string(resolved), agentsBegin) {
+			_, err = fmt.Fprintf(output, "unchanged %s (a link to %s)\n", rel, target)
+			return err
+		}
+		_, err = fmt.Fprintf(output, "skipped %s: it is a link to %s, so appending would change that file. Paste this section into the file your agents read:\n\n%s\n", rel, target, strings.TrimRight(block, "\n"))
+		return err
+	}
 	existing, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err

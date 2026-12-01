@@ -20,6 +20,10 @@ for both.
 - **Your project already writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
   [Spec Kit](https://github.com/github/spec-kit). If it doesn't yet, set that tool up first.
 - **Port 55432 free**, or your own PostgreSQL (see step 1).
+- **On your main branch, with nothing unmerged.** Do steps 2 to 4 on `main` and push them there
+  before your next pull request. A pull request is checked from `main` forward: code commits made
+  before Proofbound on an open branch claim no spec and fail its check, and a reviewer's key counts
+  only once it is on `main`. Merge or finish any open branch first.
 
 ## 1. Install the CLI
 
@@ -93,12 +97,25 @@ wrote .github/workflows/proofbound.yml
 
 `init` is safe to run again: it leaves existing files alone (`exists`, `unchanged`).
 
+**If `init` printed something instead of writing it, do that now, before step 3:**
+
+- `exists .claude/settings.json without a Proofbound hook`: you already had that file. Add each
+  printed entry to the array of the same name inside its `"hooks"` object. If the file already has a
+  `"PreToolUse"` array, add the entry to that array; a second `"PreToolUse"` key would silently
+  replace your own hooks. Keep every hook you already had.
+- `skipped AGENTS.md: it is a link to CLAUDE.md`: your `AGENTS.md` links to another file, and `init`
+  won't change that file behind your back. Paste the printed section into the file your agents read
+  (for example the end of `CLAUDE.md`), or replace the link with a real `AGENTS.md` that holds it.
+
 ## 3. Commit the setup
 
 ```bash
 git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
 git commit -m "add proofbound"
 ```
+
+If you pasted the section into another file (such as `CLAUDE.md`), `git add` it too, in this same
+commit: a later change to an agent's instructions needs a spec claim.
 
 This commit is the one code-like change that needs no spec claim: it is the commit that first adds
 the profile.
@@ -126,6 +143,11 @@ reviewer must be someone other than the spec's owner and the code's writers (its
 and agents); a git author name is a claim, not a proof, so declare a key for each writer too. An
 unsigned review is recorded but never makes `check` pass. Note your fingerprint (`e37d9330f77e3c5a`
 here): people who check your warranties need it.
+
+**Working alone?** The reviewer can't be the spec's owner (your git `user.name` when you ran
+`init`, unless you passed `--owner`) or anyone who wrote the code, and your coding agent counts as a
+writer. So a solo developer needs a second person to review. Declaring a second name for yourself makes the check pass, but it's
+still you reviewing your own work, and a warranty is only worth what its review was.
 
 **Second project on the same machine?** Run the same command. Your machine keeps one signing key, so
 `keys init` declares that key in this repository too and says so (`this machine's existing key,
@@ -198,7 +220,9 @@ That's it: Proofbound is set up.
 | `proofbound version` prints an old version | An older binary is earlier on your PATH. The installer named it; remove it. The git hooks also call `proofbound` from PATH. |
 | `task: no change "<name>": write the spec first` | Create the change folder (`openspec/changes/<name>/` or `specs/<name>/`) before `proofbound task start <name>`. |
 | A database error, or `process already listening` on 55432 | Another program holds port 55432. Stop it, or set `DATABASE_URL` to your own PostgreSQL. |
-| `init` printed JSON instead of writing `.claude/settings.json` | You already had that file. Add the printed hooks to it and commit it. |
+| `init` printed JSON instead of writing `.claude/settings.json` | You already had that file. Add each printed entry to the existing array of the same name (never a second key), keep your own hooks, and commit it. |
+| `skipped AGENTS.md: it is a link to …` | Paste the printed section into the file your agents read, and commit it with the setup (step 3). |
+| A pull request fails with `UNCOVERED` on commits made before setup | Those commits predate Proofbound. Merge that branch before setting up, or redo the setup on `main` (see *Before you start*). |
 
 ## Next steps
 

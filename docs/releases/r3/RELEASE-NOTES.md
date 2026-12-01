@@ -246,6 +246,14 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   a review would be refused. Each Spec Kit promise card links to the lines that name its key
   (`FR-003`), outside Markdown and the spec folder. Lock files such as `package-lock.json` show as
   one summary line.
+- **Fixed:** `init` no longer writes through a linked `AGENTS.md` (v0.3.2,
+  [spec](../../plans/init-linked-agents-spec.md), CLI-INV-104..105). Where `AGENTS.md` links to
+  `CLAUDE.md`, the agent section used to land in `CLAUDE.md` unseen; now `init` leaves the link and
+  the file alone and prints the section for you to paste. When `.claude/settings.json` already exists,
+  its message now says to add each hook to the existing array of the same name, because a second
+  `"PreToolUse"` key silently replaces the project's own hooks. The [quick start](../../quickstart.md)
+  now says to set up on `main` with nothing unmerged, to finish what `init` printed before committing,
+  and what a person working alone can and can't do about review.
 
 ## v0.3.1 (patch, 2026-11-20): the pull-request check works in CI
 

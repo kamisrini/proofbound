@@ -424,7 +424,7 @@ func writeClaudeSettings(output io.Writer, root string) error {
 			_, err = fmt.Fprintf(output, "exists %s\n", path)
 			return err
 		}
-		_, err = fmt.Fprintf(output, "exists %s without a Proofbound hook; add to its \"hooks\" object:\n  %s\n", path, strings.Join(missing, ",\n  "))
+		_, err = fmt.Fprintf(output, "exists %s without a Proofbound hook; add each entry below to the array of the same name inside its \"hooks\" object (append to the array when it already exists; never add a second key of the same name):\n  %s\n", path, strings.Join(missing, ",\n  "))
 		return err
 	}
 	return writeNew(output, root, ".claude/settings.json", claudeSettings, 0o644)

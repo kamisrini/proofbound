@@ -174,7 +174,8 @@ func TestInitWritesPerimeterHook(t *testing.T) {
 	other := t.TempDir()
 	uiWrite(t, other, ".claude/settings.json", "{}\n")
 	out.Reset()
-	if err := writeClaudeSettings(&out, other); err != nil || !strings.Contains(out.String(), "without a Proofbound hook") || !strings.Contains(out.String(), `"PreToolUse"`) || !strings.Contains(out.String(), `"PostToolUse"`) {
+	// CLI-INV-105: the message says to append to an existing array, never to add a second key.
+	if err := writeClaudeSettings(&out, other); err != nil || !strings.Contains(out.String(), "without a Proofbound hook") || !strings.Contains(out.String(), "append to the array when it already exists") || !strings.Contains(out.String(), "never add a second key") || !strings.Contains(out.String(), `"PreToolUse"`) || !strings.Contains(out.String(), `"PostToolUse"`) {
 		t.Fatalf("%v %s", err, out.String())
 	}
 	if data, _ := os.ReadFile(filepath.Join(other, ".claude", "settings.json")); string(data) != "{}\n" {

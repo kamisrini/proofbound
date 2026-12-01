@@ -76,6 +76,57 @@ func TestInitOpenSpecNeverOverwritesAndIsIdempotent(t *testing.T) {
 	}
 }
 
+// CLI-INV-104: a linked AGENTS.md is never written through (or replaced); init prints the block
+// instead, or says unchanged when the linked file already holds it, and every other step still runs.
+func TestInitLinkedAgentsIsNotWrittenThrough(t *testing.T) {
+	const claude = "# Project rules\nline two\n"
+	for _, tc := range []struct {
+		name, target, content, want string
+		create                      bool
+	}{
+		{"link to a file without the block", "CLAUDE.md", claude, "skipped AGENTS.md: it is a link to CLAUDE.md", true},
+		{"link to a file that holds the block", "CLAUDE.md", claude + "\n" + agentsBlock, "unchanged AGENTS.md (a link to CLAUDE.md)", true},
+		{"dangling link", "MISSING.md", "", "skipped AGENTS.md: it is a link to MISSING.md", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := gitRepo(t)
+			if tc.create {
+				if err := os.WriteFile(filepath.Join(root, tc.target), []byte(tc.content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.Symlink(tc.target, filepath.Join(root, "AGENTS.md")); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err := initKit(context.Background(), root, "speckit", "Alice", &out); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("output lacks %q:\n%s", tc.want, out.String())
+			}
+			if strings.HasPrefix(tc.want, "skipped") && !strings.Contains(out.String(), strings.TrimRight(agentsBlock, "\n")) {
+				t.Fatalf("the skipped block is not printed whole:\n%s", out.String())
+			}
+			if info, err := os.Lstat(filepath.Join(root, "AGENTS.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("AGENTS.md is no longer a link: %v", err)
+			}
+			b, err := os.ReadFile(filepath.Join(root, tc.target))
+			switch {
+			case tc.create && string(b) != tc.content:
+				t.Fatalf("%s was changed through the link:\n%s", tc.target, b)
+			case !tc.create && !errors.Is(err, os.ErrNotExist):
+				t.Fatalf("the dangling link's target was created: %v", err)
+			}
+			for _, rel := range []string{".proofbound/sdd-profile.json", ".gitignore", ".claude/agents/proofbound-reviewer.md", ".github/workflows/proofbound.yml"} {
+				if _, err := os.Stat(filepath.Join(root, rel)); err != nil {
+					t.Fatalf("a later step did not run: %s %v", rel, err)
+				}
+			}
+		})
+	}
+}
+
 // Both hook scripts only hand over to `proofbound hook` (CLI-INV-35/36 live in Go, one home); the
 // commit-msg script fails closed when proofbound is missing, prepare-commit-msg never blocks.
 func TestInitHookScriptsDelegate(t *testing.T) {
