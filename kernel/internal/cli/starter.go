@@ -239,6 +239,11 @@ type draftFile struct {
 	Covers  []string            `json:"covers,omitempty"`
 	Dropped []droppedPromise    `json:"dropped,omitempty"`
 	Touched map[string][]string `json:"touched,omitempty"`
+	// ClarityBase is the base a draft's clarity carry was judged from and ClarityReviewed the
+	// requirement revisions it does not ask again (CLI-INV-111); seal judges from the same base and
+	// takes ClarityReviewed only from its own truth.
+	ClarityBase     string           `json:"clarity_base,omitempty"`
+	ClarityReviewed []clarityCarried `json:"clarity_reviewed,omitempty"`
 }
 
 type draftReview struct {
@@ -393,6 +398,22 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 		return err
 	}
 	draft.Provenance = &prov
+	// CLI-INV-111: from the base this draft is built from, with every covered commit's roles.
+	clarityBase := unit.Base
+	if !unit.covering() {
+		if clarityBase, err = draftBase(ctx, root, baseFlag); err == nil && clarityBase == "" {
+			clarityBase, err = exportBase(ctx, root, sha, "")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	// A carry that cannot be judged asks in full, as before (code review L1); seal stays strict.
+	if carried, err := carriedClarity(ctx, root, ledger, sha, clarityBase, unit.Covers); err == nil {
+		draft = withClarityCarry(draft, clarityBase, carried)
+	} else if _, werr := fmt.Fprintf(output, "note: the clarity questions are all asked (an earlier review could not be checked: %v)\n", err); werr != nil {
+		return werr
+	}
 	dir := draftDir(root, sha)
 	path := filepath.Join(dir, "draft.json")
 	if _, err := os.Lstat(path); err == nil {
@@ -419,6 +440,9 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 				return err
 			}
 		}
+	}
+	if err := printClarity(output, draft); err != nil {
+		return err
 	}
 	if err := writeAreaLinesMarked(output, area, draft.Touched); err != nil {
 		return err
@@ -571,6 +595,15 @@ func reviewSealWith(ctx context.Context, root, dir string, ran *sealTestsRun, fr
 // reviewSealCover is reviewSealWith that can seal a review of the whole change: cover, when given,
 // re-derives the covered set from the draft's base (CLI-INV-95).
 func reviewSealCover(ctx context.Context, root, dir string, ran *sealTestsRun, fresh func(context.Context, string) (draftFile, error), cover coverSource, output io.Writer) error {
+	return reviewSealCarry(ctx, root, dir, ran, fresh, cover, nil, output)
+}
+
+// reviewSealCarry is reviewSealCover with CLI-INV-111's carry: a requirement revision the edited
+// draft does not ask is dropped from the truth only when it still carries, judged from the draft's
+// clarity_base with the roles of the commit and every commit the review covers; a revision the draft
+// asks is sealed as asked (a redundant review, rebuilt from the ledger), so HEAD moving between draft
+// and seal never costs the reviewer their decisions.
+func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, fresh func(context.Context, string) (draftFile, error), cover coverSource, carry clarityCarry, output io.Writer) error {
 	_, edited, err := readSealDraft(dir)
 	if err != nil {
 		return err
@@ -589,6 +622,20 @@ func reviewSealCover(ctx context.Context, root, dir string, ran *sealTestsRun, f
 	if err != nil {
 		return fmt.Errorf("seal: %w", err)
 	}
+	var carried map[string][]clarityRecord
+	if carry != nil && edited.ClarityBase != "" {
+		if !sha40RE.MatchString(edited.ClarityBase) || edited.ClarityBase == edited.Commit || !isAncestor(ctx, root, edited.ClarityBase, edited.Commit) {
+			return errors.New("seal: the draft's clarity_base is not an ancestor of its commit; delete the draft and run `proofbound review draft` again")
+		}
+		var covers []string
+		if sha40RE.MatchString(edited.Base) && len(edited.Covers) > 0 {
+			covers = edited.Covers
+		}
+		if carried, err = carry(ctx, edited.Commit, edited.ClarityBase, covers); err != nil {
+			return fmt.Errorf("seal: %w", err)
+		}
+	}
+	truth = carryAsked(truth, edited, carried)
 	draft, err := mergeDecisions(truth, edited)
 	if err != nil {
 		return err
@@ -668,6 +715,11 @@ func reviewSealCover(ctx context.Context, root, dir string, ran *sealTestsRun, f
 			return nil
 		}
 		return add(path+".sig", []byte(pbwarranty.SignArtifact(data, signer)))
+	}
+	for _, c := range draft.ClarityReviewed {
+		if reviewer == c.DeclaredOwner || pbwarranty.KeyName(reviewer) == pbwarranty.KeyName(c.DeclaredOwner) {
+			return fmt.Errorf("seal: the reviewer %q is the declared owner of %s; a different reviewer must review it", reviewer, c.RequirementID)
+		}
 	}
 	for i, review := range draft.Reviews {
 		if reviewer == review.DeclaredOwner || pbwarranty.KeyName(reviewer) == pbwarranty.KeyName(review.DeclaredOwner) {
@@ -901,6 +953,29 @@ func reviewSigner(root, reviewer string) (ed25519.PrivateKey, error) {
 	return key, nil
 }
 
+// carryAsked drops from the seal's truth each requirement revision the edited draft does not ask at
+// all and that still carries (CLI-INV-111); a revision the draft asks stays, sealed as asked. A
+// revision the draft dropped that no longer carries stays in the truth, so mergeDecisions refuses it.
+func carryAsked(truth, edited draftFile, carried map[string][]clarityRecord) draftFile {
+	asked := map[string]bool{}
+	for _, r := range edited.Reviews {
+		asked[clarityKey(r.Requirement.RecordID, r.Requirement.ArtifactSHA256)] = true
+	}
+	drop := map[string][]clarityRecord{}
+	for _, r := range truth.Reviews {
+		k := clarityKey(r.Requirement.RecordID, r.Requirement.ArtifactSHA256)
+		if recs, ok := carried[k]; ok && !asked[k] {
+			drop[k] = recs
+		}
+	}
+	base := truth.ClarityBase
+	truth = withClarityCarry(truth, edited.ClarityBase, drop)
+	if len(drop) == 0 {
+		truth.ClarityBase = base
+	}
+	return truth
+}
+
 // mergeDecisions copies the reviewer's decisions (outcome, finding) from the edited draft onto the
 // ledger's draft. Every ledger obligation must be decided, and the edited draft may hold nothing
 // the ledger does not (an edited digest, id or extra obligation is a mismatch, not a new fact).
@@ -921,11 +996,28 @@ func mergeDecisions(truth, edited draftFile) (draftFile, error) {
 	mismatch := func(what string) error {
 		return fmt.Errorf("seal: draft.json does not match the ledger (%s); delete the draft and run `proofbound review draft` again", what)
 	}
+	// Decisions for a revision the truth carries are redundant and set aside (CLI-INV-111).
+	for _, c := range truth.ClarityReviewed {
+		for _, r := range edited.Reviews {
+			if r.Requirement.RecordID == c.RequirementID && r.Requirement.ArtifactSHA256 == c.ArtifactSHA256 {
+				for _, o := range r.Obligations {
+					delete(reviews, referenceSortKey(r.Requirement)+"\x00"+o.ObligationID)
+				}
+			}
+		}
+	}
+	dropped := map[string]bool{}
+	for _, c := range edited.ClarityReviewed {
+		dropped[clarityKey(c.RequirementID, c.ArtifactSHA256)] = true
+	}
 	used := 0
 	for i := range truth.Reviews {
 		r := &truth.Reviews[i]
 		for j := range r.Obligations {
 			d, ok := reviews[referenceSortKey(r.Requirement)+"\x00"+r.Obligations[j].ObligationID]
+			if !ok && dropped[clarityKey(r.Requirement.RecordID, r.Requirement.ArtifactSHA256)] {
+				return draftFile{}, fmt.Errorf("seal: the earlier clarity review of %s no longer counts, so it must be asked; delete the draft and run `proofbound review draft` again", printableUnit(r.Requirement.RecordID))
+			}
 			if !ok {
 				return draftFile{}, mismatch("review of " + r.Requirement.RecordID + " " + r.Obligations[j].ObligationID + " is missing")
 			}

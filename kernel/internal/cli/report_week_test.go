@@ -74,7 +74,7 @@ func reportWeekRun(t *testing.T, signed bool) string {
 		fresh := func(ctx context.Context, c string) (draftFile, error) { return ledgerDraft(ctx, ledger, c) }
 		cover := func(ctx context.Context, b string) ([]checkLine, error) { return classifiedRange(ctx, root, ledger, b) }
 		var out bytes.Buffer
-		if err := reviewSealCover(ctx, root, draftDir(root, sha), nil, fresh, cover, &out); err != nil {
+		if err := reviewSealCarry(ctx, root, draftDir(root, sha), nil, fresh, cover, ledgerClarityCarry(root, ledger), &out); err != nil {
 			t.Fatalf("seal %s: %v\n%s", sha[:12], err, out.String())
 		}
 		if strings.Contains(out.String(), "unsigned:") == wantSigned {

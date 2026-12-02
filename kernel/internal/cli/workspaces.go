@@ -386,6 +386,12 @@ func draftOwners(d draftFile) []string {
 			owners = append(owners, r.DeclaredOwner)
 		}
 	}
+	// A carried revision's owner is still an owner of what the commit claims (CLI-INV-111, H1).
+	for _, c := range d.ClarityReviewed {
+		if !containsString(owners, c.DeclaredOwner) {
+			owners = append(owners, c.DeclaredOwner)
+		}
+	}
 	return owners
 }
 

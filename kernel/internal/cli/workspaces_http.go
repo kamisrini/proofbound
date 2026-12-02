@@ -186,6 +186,8 @@ type reviewPage struct {
 	Area string `json:"area,omitempty"`
 	// Covers says when the review is one of the whole change, and what it covers (CLI-INV-95).
 	Covers string `json:"covers,omitempty"`
+	// Clarity says which requirement revisions are not asked again, and why (CLI-INV-111).
+	Clarity []string `json:"clarity,omitempty"`
 	// ui-reviewer-spec R1: who signs, the tests, the spec, the flagged change, the needs-work list,
 	// the result of a seal, and a job still running for this commit.
 	Signer        string      `json:"signer,omitempty"`
@@ -371,6 +373,13 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		if unit.covering() {
 			d.Touched = touchedBy(r.Context(), s.root, unit, area.Hunks)
 		}
+		if d, err = s.benchCarry(r.Context(), v, unit, d); err != nil {
+			s.renderError(w, r, http.StatusInternalServerError, err)
+			return
+		}
+		for _, c := range d.ClarityReviewed {
+			p.Clarity = append(p.Clarity, clarityLine(c))
+		}
 		p.Area = areaNote(area)
 		p.Covers = coverNote(unit, area)
 		if saved, has := localDraft(s.root, sha); has {
@@ -437,8 +446,13 @@ type reviewDecision struct {
 	Group        int    `json:"group"`
 	Index        int    `json:"index"`
 	ObligationID string `json:"obligation_id"`
-	Outcome      string `json:"outcome"`
-	Finding      string `json:"finding,omitempty"`
+	// RequirementID and RequirementSHA bind a review decision to its requirement revision
+	// (CLI-INV-111): a decision for a revision the draft now carries is set aside, one for a revision
+	// neither asked nor carried is refused.
+	RequirementID  string `json:"requirement_id,omitempty"`
+	RequirementSHA string `json:"requirement_sha256,omitempty"`
+	Outcome        string `json:"outcome"`
+	Finding        string `json:"finding,omitempty"`
 	// Path and Lines address an out-of-area entry (part "area"); Outcome is accept or reject and
 	// Finding the reason.
 	Path  string `json:"path,omitempty"`
@@ -454,6 +468,40 @@ type reviewRequest struct {
 	Confirm bool `json:"confirm,omitempty"`
 }
 
+// benchCarry is CLI-INV-111 on the bench: judged from the review's base (the covering unit's, else the
+// period's) with the roles of the commit and every commit the review covers.
+func (s *uiServer) benchCarry(ctx context.Context, v uiView, unit reviewUnit, d draftFile) (draftFile, error) {
+	if s.carry == nil {
+		return d, nil
+	}
+	base := v.Report.Base
+	if unit.covering() {
+		base = unit.Base
+	}
+	if !sha40RE.MatchString(base) {
+		if sha, err := resolveCommit(ctx, s.root, base); err == nil {
+			base = sha
+		}
+	}
+	key := fmt.Sprintf("%x\x00%s\x00%s\x00%s", uiRepoFingerprint(ctx, s.root), d.Commit, base, strings.Join(unit.Covers, ","))
+	s.carryMu.Lock()
+	carried, ok := s.carryMemo[key]
+	s.carryMu.Unlock()
+	if !ok {
+		var err error
+		if carried, err = s.carry(ctx, d.Commit, base, unit.Covers); err != nil {
+			return d, nil // asked in full, as before (code review L1); seal stays strict
+		}
+		s.carryMu.Lock()
+		if s.carryMemo == nil || len(s.carryMemo) > 256 {
+			s.carryMemo = map[string]map[string][]clarityRecord{}
+		}
+		s.carryMemo[key] = carried
+		s.carryMu.Unlock()
+	}
+	return withClarityCarry(d, base, carried), nil
+}
+
 // applyDecisions copies the bench's choices onto the ledger draft and names the reviewer.
 func applyDecisions(d draftFile, reviewer string, decisions []reviewDecision) (draftFile, error) {
 	if d.Tests != nil {
@@ -464,6 +512,25 @@ func applyDecisions(d draftFile, reviewer string, decisions []reviewDecision) (d
 	for _, dec := range decisions {
 		switch dec.Part {
 		case "review":
+			if dec.RequirementID != "" || dec.RequirementSHA != "" {
+				g := -1
+				for i, r := range d.Reviews {
+					if r.Requirement.RecordID == dec.RequirementID && r.Requirement.ArtifactSHA256 == dec.RequirementSHA {
+						g = i
+					}
+				}
+				if g < 0 {
+					carried := false
+					for _, c := range d.ClarityReviewed {
+						carried = carried || (c.RequirementID == dec.RequirementID && c.ArtifactSHA256 == dec.RequirementSHA)
+					}
+					if carried {
+						continue // already reviewed and counting: set aside, the other answers stand
+					}
+					return d, errors.New("the page is out of date; reload it")
+				}
+				dec.Group = g
+			}
 			if dec.Group < 0 || dec.Group >= len(d.Reviews) || dec.Index < 0 || dec.Index >= len(d.Reviews[dec.Group].Obligations) {
 				return d, errors.New("a decision names no obligation of this commit")
 			}
@@ -639,6 +706,10 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		return
 	}
 	if truth, _, err = withUnitArea(r.Context(), s.root, truth, unit); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if truth, err = s.benchCarry(r.Context(), v, unit, truth); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}

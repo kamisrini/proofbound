@@ -122,7 +122,7 @@
     {{end}}
     {{range $gi, $r := .Draft.Reviews}}
       {{range $oi, $o := $r.Obligations}}
-      <fieldset class="promise" data-part="review" data-group="{{$gi}}" data-index="{{$oi}}" data-obligation="{{$o.ObligationID}}">
+      <fieldset class="promise" data-part="review" data-group="{{$gi}}" data-index="{{$oi}}" data-obligation="{{$o.ObligationID}}" data-requirement="{{$r.Requirement.RecordID}}" data-requirement-sha="{{$r.Requirement.ArtifactSHA256}}">
         <legend><strong>{{$o.ObligationID}}</strong> {{$o.Statement}} <span class="muted">· owner {{$r.DeclaredOwner}}</span></legend>
 {{template "namedBy" (index $.Named $o.ObligationID)}}
         <p class="muted">Are the words clear enough to verify?</p>
@@ -137,6 +137,7 @@
       {{end}}
     {{end}}
     {{if .Covers}}<p class="muted area-note">{{.Covers}}</p>{{end}}
+    {{range .Clarity}}<p class="muted area-note">{{.}}</p>{{end}}
     {{range $di, $d := .Draft.Dropped}}
     <fieldset class="promise dropped" data-part="dropped" data-group="0" data-index="{{$di}}" data-obligation="" data-path="{{$d.Requirement}}" data-lines="{{$d.Obligation}}">
       <legend><strong>Promise dropped</strong> <code>{{$d.Requirement}}</code> {{$d.Obligation}}, promised by <code>{{short $d.Commit}}</code></legend>

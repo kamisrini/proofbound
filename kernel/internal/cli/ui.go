@@ -23,6 +23,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -194,6 +195,11 @@ type uiServer struct {
 	wait time.Duration
 	// compute syncs and computes the audit and the promises of a resolved base; tests replace it.
 	compute func(ctx context.Context, base string) (ledgerView, string, error)
+	// carry is CLI-INV-111 for the bench (nil: nothing carried, as in tests that stub the ledger);
+	// carryMemo keeps its results by repository state, commit, base and covers (code review M1).
+	carry     clarityCarry
+	carryMu   sync.Mutex
+	carryMemo map[string]map[string][]clarityRecord
 	// cache keeps compute's output between requests (CLI-INV-101); every POST clears it.
 	cache uiCache
 	// drafts builds the ledger review drafts of commits (one store open); tests replace it.
@@ -497,6 +503,14 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 		}
 		return out, closeStore(ledger)
 	}
+	s.carry = func(ctx context.Context, sha, base string, covers []string) (map[string][]clarityRecord, error) {
+		ledger, err := openStore(ctx, root, databaseURL)
+		if err != nil {
+			return nil, err
+		}
+		carried, err := carriedClarity(ctx, root, ledger, sha, base, covers)
+		return carried, errors.Join(err, closeStore(ledger))
+	}
 	s.asOfMem = map[string]ledgerView{}
 	s.asOf = func(ctx context.Context, base, commit string) (ledgerView, string, error) {
 		return asOfCompute(ctx, root, databaseURL, base, commit)
@@ -510,7 +524,7 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 		cover := func(ctx context.Context, base string) ([]checkLine, error) {
 			return classifiedRange(ctx, root, ledger, base)
 		}
-		return errors.Join(reviewSealCover(ctx, root, dir, ran, fresh, cover, output), closeStore(ledger))
+		return errors.Join(reviewSealCarry(ctx, root, dir, ran, fresh, cover, ledgerClarityCarry(root, ledger), output), closeStore(ledger))
 	}
 	s.runTests = func(ctx context.Context, u reviewUnit, say func(string)) (testsResult, error) {
 		sha := u.Commit

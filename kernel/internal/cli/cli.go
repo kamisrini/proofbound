@@ -988,7 +988,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		cover := func(ctx context.Context, base string) ([]checkLine, error) {
 			return classifiedRange(ctx, root, ledger, base)
 		}
-		return reviewSealCover(ctx, root, args[2], ran, fresh, cover, output)
+		return reviewSealCarry(ctx, root, args[2], ran, fresh, cover, ledgerClarityCarry(root, ledger), output)
 	case commandKeysInit:
 		return keysInit(ctx, root, flagValue(args[2:], "--name"), output)
 	case commandUI:

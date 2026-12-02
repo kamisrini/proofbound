@@ -140,7 +140,7 @@ func (f *ffFixture) ffSeal(t *testing.T, ledger *store.Store, sha, signer string
 		return classifiedRange(ctx, f.root, ledger, base)
 	}
 	var out bytes.Buffer
-	err := reviewSealCover(ctx, f.root, draftDir(f.root, sha), nil, fresh, cover, &out)
+	err := reviewSealCarry(ctx, f.root, draftDir(f.root, sha), nil, fresh, cover, ledgerClarityCarry(f.root, ledger), &out)
 	return out.String(), err
 }
 

@@ -173,6 +173,7 @@
         var finding = f.querySelector("input[name^=f-]");
         if (finding && finding.value.trim()) { d.finding = finding.value.trim(); }
         if (part === "area" || part === "tests" || part === "dropped") { d.path = f.getAttribute("data-path"); d.lines = f.getAttribute("data-lines"); }
+        if (part === "review") { d.requirement_id = f.getAttribute("data-requirement"); d.requirement_sha256 = f.getAttribute("data-requirement-sha"); }
         out.push(d);
       });
       return out;

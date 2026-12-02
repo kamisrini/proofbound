@@ -266,6 +266,12 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **A spec's clarity is asked once** (v0.3.2, [spec](../../plans/clarity-carry-forward-spec.md),
+  CLI-INV-111). Each review asked "Are the words clear enough to verify?" for every promise of the
+  spec, on every pull request (35 questions for a pull request claiming 2 promises). Now a review
+  skips them when the spec, unchanged, already has a signed Verifiable review that `check` counts for
+  this commit (by a reviewer independent of it and of every commit a whole-change review covers), and
+  says so: "Clarity of … already reviewed (…); not asked again." Edit the spec and it is asked again.
 - **The agent reviewer is on by default** (v0.3.2,
   [VD-agent-reviewer-on-by-default-d6238a](../../decisions/VD-agent-reviewer-on-by-default-d6238a.md),
   CLI-INV-80 amended). **Ask the agent reviewer** is on the Review bench with no setup and runs only

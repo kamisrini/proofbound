@@ -714,6 +714,18 @@ func reviewAgent(ctx context.Context, root string, ledger *store.Store, arg stri
 	if err != nil {
 		return err
 	}
+	// The agent is asked what the draft asks (CLI-INV-111), judged as seal will judge it.
+	if local.ClarityBase != "" {
+		var covers []string
+		if sha40RE.MatchString(local.Base) && len(local.Covers) > 0 {
+			covers = local.Covers
+		}
+		carried, err := carriedClarity(ctx, root, ledger, sha, local.ClarityBase, covers)
+		if err != nil {
+			return err
+		}
+		truth = carryAsked(truth, local, carried)
+	}
 	d, _, err := withArea(ctx, root, truth)
 	if err != nil {
 		return err
