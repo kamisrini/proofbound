@@ -195,3 +195,19 @@ func TestBenchDecisionsBindTheirRequirement(t *testing.T) {
 		t.Fatalf("a revision neither asked nor carried: %v", err)
 	}
 }
+
+// TestBenchCarryNeverOpensAStoreForAStub: a view not from the store's compute (a test's stub has no
+// prefetched carries) never calls the carry, which would start embedded Postgres on the default port
+// that the gate's other packages use in parallel (the a030a1d gate's sdd failures).
+func TestBenchCarryNeverOpensAStoreForAStub(t *testing.T) {
+	s := &uiServer{root: t.TempDir()}
+	s.carry = func(context.Context, string, string, []string) (map[string][]clarityRecord, error) {
+		t.Fatal("the carry ran for a stubbed view")
+		return nil, nil
+	}
+	d := draftFile{Commit: strings.Repeat("c", 40), Reviews: []draftReview{{}}}
+	got, err := s.benchCarry(context.Background(), uiView{Report: auditReport{Base: strings.Repeat("b", 40)}}, reviewUnit{}, d)
+	if err != nil || len(got.Reviews) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+}

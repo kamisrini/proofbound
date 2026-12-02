@@ -501,6 +501,11 @@ func (s *uiServer) benchCarry(ctx context.Context, v uiView, unit reviewUnit, d 
 	if c, ok := v.carries[carryKey(d.Commit, base, unit.Covers)]; ok {
 		return withClarityCarry(d, base, c), nil // prefetched in the compute's one store session
 	}
+	// A view not from the store's compute (a test's stub) carries nothing, so it never opens a store
+	// of its own (the gate's packages run in parallel on one embedded-Postgres port).
+	if v.carries == nil {
+		return d, nil
+	}
 	key := fmt.Sprintf("%x\x00%s\x00%s\x00%s", uiRepoFingerprint(ctx, s.root), d.Commit, base, strings.Join(unit.Covers, ","))
 	s.carryMu.Lock()
 	carried, ok := s.carryMemo[key]
