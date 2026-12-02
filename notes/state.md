@@ -2,17 +2,18 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-01
+As of: 2026-12-02
 
-## Resume — 2026-12-01
+## Resume — 2026-12-02
 
-**Exact next action:** nothing in flight. v0.3.2 republished signed at `fe5934a` with promise slices
-(`VD-promise-unit-of-claim-68jqbw`, `CI-promise-slices-k3v8pd`; clean-HOME install IDENTICAL,
-`--promises` verified). The owner continues ScentBid: reinstall, then PR 2 on a branch with
-`proofbound task start 001-scentbid-v1 --promises <US1's FRs> --as us1`, the list committed before the
-code; ScentBid's git `user.name` is now `scentbid-dev` (reviewer key `kamisrini`). Moving a release
-tag needs the owner (the hook blocks it for agents). Launch Sunday 2026-12-06.
-
+**Exact next action:** build the ScentBid round-2 findings batch before the owner resumes the
+ScentBid "Your first warranty" walkthrough (owner stopped it mid-PR 2 to have these fixed first). Order:
+R2-F9, R2-F10, R2-F11, R2-F14 (small), R2-F12, R2-F13 (investigate), R2-F15 (agent reviewer on by
+default), R2-F17 (`DEF-REVIEW-TRIAGE-001`), R2-F16 (`VD-business-acceptance-signoff-z4n8rr`,
+`DEF-BUSINESS-ACCEPTANCE-001`). Findings listed in `notes/journal/2026-12-01.md`. Owner: every
+finding found through 2026-12-04 is pre-launch scope, folded into v0.3.2. ScentBid PR 2
+(`pr2-buyer-requests`, fix `a7461de`) is unsealed; the walkthrough resumes there. Never change
+ScentBid from here. Moving a release tag needs the owner. Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
