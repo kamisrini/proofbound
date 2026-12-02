@@ -42,9 +42,6 @@ type reviewedFile struct {
 
 // reviewedView is the read-only view of a reviewed claiming commit.
 type reviewedView struct {
-	// Triage is never set on a reviewed commit: the page shows its records, not a review to make
-	// (code review H1: review.html reads it for both views).
-	Triage  *benchTriage   `json:"-"`
 	Commit  auditCommit    `json:"commit"`
 	Status  string         `json:"status"`
 	State   string         `json:"state"`

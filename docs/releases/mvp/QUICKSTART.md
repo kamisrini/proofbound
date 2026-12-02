@@ -544,6 +544,11 @@ own: the index points at the fix's warranty. The page, index and badge are unsig
 say so; the warranty files are the proof. Exit 3 means the bundle was written but some claiming commit
 is not VALID.
 
+**Your first bundle** starts at or after the commit that declared your reviewers' keys, as `v0.1.0`
+does here: a key added inside the bundle's range never counts, because a bundle cannot tell one pull
+request from the next (`VD-bundle-keys-at-base-du6uja`). When that is why a commit is not VALID, the
+bundle prints a `note:` naming the commit that declared the key and the command to bundle from it.
+
 **Checking it with nothing installed.** `proofbound-verify.html` from the
 [release page](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2) checks the warranty files
 in a browser, offline, against a key fingerprint the customer got from you separately (SIGNATURE ONLY or

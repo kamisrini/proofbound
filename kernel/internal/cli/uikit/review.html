@@ -65,14 +65,8 @@
   <aside class="evidence" aria-label="The change">
   <details class="log" id="the-change" open>
     <summary>The change · decided lines are marked</summary>
-    {{with .Triage}}<section class="triage">
-      {{if .SizeWarn}}<p class="warn">{{.SizeWarn}}</p>{{end}}
-      {{if .Note}}<p class="muted small">{{.Note}}</p>{{end}}
-      {{if .First}}<h4>Read these first</h4>
-      <ul class="read-first">{{range .First}}<li><a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Jump}}"><code>{{.Path}}</code> {{.Lines}}</a>: {{.Why}}{{if .NotShown}} (not shown in the page: <code>{{.NotShown}}</code>){{end}}</li>{{end}}</ul>{{end}}
-    </section>{{end}}
-    <pre class="diff">{{range .Lines}}{{if .FoldOpen}}<details class="fold"><summary>{{.FoldOpen}}</summary>{{end}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
-{{range .Agent}}<details class="agent-note"><summary>agent</summary>{{.}}</details>{{end}}{{if .FoldClose}}</details>{{end}}{{end}}</pre>
+    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+{{end}}</pre>
     {{if .Past}}<p class="muted">Flagged lines past the end of this view: {{join .Past}}</p>{{end}}
   </details>
   </aside>
@@ -220,8 +214,14 @@
   <aside class="evidence" aria-label="The evidence">
   <details class="log" id="the-change" open>
     <summary>The change{{if .Lines}} · flagged lines are marked{{end}}</summary>
-    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}{{if .Keys}} data-keys="{{range $i, $k := .Keys}}{{if $i}} {{end}}{{$k}}{{end}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
-{{end}}</pre>
+    {{with .Triage}}<section class="triage">
+      {{if .SizeWarn}}<p class="warn">{{.SizeWarn}}</p>{{end}}
+      {{if .Note}}<p class="muted small">{{.Note}}</p>{{end}}
+      {{if .First}}<h4>Read these first</h4>
+      <ul class="read-first">{{range .First}}<li><a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Jump}}"><code>{{.Path}}</code> {{.Lines}}</a>: {{.Why}}{{if .NotShown}} (not shown in the page: <code>{{.NotShown}}</code>){{end}}</li>{{end}}</ul>{{end}}
+    </section>{{end}}
+    <pre class="diff">{{range .Lines}}{{if .FoldOpen}}<details class="fold"><summary>{{.FoldOpen}}</summary>{{end}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}{{if .Keys}} data-keys="{{range $i, $k := .Keys}}{{if $i}} {{end}}{{$k}}{{end}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+{{range .Agent}}<details class="agent-note"><summary>agent</summary>{{.}}</details>{{end}}{{if .FoldClose}}</details>{{end}}{{end}}</pre>
     {{if .FlaggedPast}}<p class="muted">Flagged lines past the end of this view: {{join .FlaggedPast}}</p>{{end}}
   </details>
   {{with .Draft.Provenance}}

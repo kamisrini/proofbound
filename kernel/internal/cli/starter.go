@@ -92,7 +92,7 @@ func initKit(ctx context.Context, root, kit, owner string, output io.Writer) err
 	steps := []func() error{
 		func() error { return writeNew(output, root, ".proofbound/sdd-profile.json", profile, 0o644) },
 		func() error {
-			return appendMissingLines(output, root, ".gitignore", []string{".proofbound/*", "!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath})
+			return appendMissingLines(output, root, ".gitignore", append([]string{".proofbound/*"}, trackedProofbound...))
 		},
 		func() error { return appendBlock(output, root, "AGENTS.md", agentsBlock) },
 		func() error {
@@ -139,6 +139,25 @@ func writeNew(output io.Writer, dir, rel, content string, mode os.FileMode) erro
 	}
 	_, err := fmt.Fprintf(output, "wrote %s\n", path)
 	return err
+}
+
+// trackedProofbound are the .gitignore exceptions for the committed files under .proofbound/, which
+// init ignores as a whole: the profile, keys, waivers and the person-committed settings (R2-F20:
+// acceptance.json was missing, so `git add` refused it).
+var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath}
+
+// gitignoreIgnoresProofbound says whether root's .gitignore has init's `.proofbound/*` line.
+func gitignoreIgnoresProofbound(root string) bool {
+	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == ".proofbound/*" {
+			return true
+		}
+	}
+	return false
 }
 
 func appendMissingLines(output io.Writer, root, rel string, lines []string) error {

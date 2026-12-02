@@ -252,7 +252,9 @@ or another budget, see [the agent reviewer's settings](plans/agent-reviewer-spec
 The technical review checks the code. A spec's owner, often not someone who reads code, can also sign
 whether a change is what they asked for, on an **Acceptance** page with no code: each promise, the
 technical reviewer's signed decision, the tests that name the promise (written with the change, and
-labelled so), and the agent reviewer's note. Turn it on per spec, in a commit of your own:
+labelled so), and the agent reviewer's note. Turn it on per spec, in a commit of your own (in a repository
+set up by an earlier `init`, run the owner's `keys init`, below, first: it adds the `.gitignore` line
+without which git refuses `acceptance.json`):
 
 ```bash
 printf '{"specs": {"001-my-feature": "required"}}\n' > .proofbound/acceptance.json

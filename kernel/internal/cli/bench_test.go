@@ -107,6 +107,12 @@ func TestBenchTestsFlow(t *testing.T) {
 	if w := uiRequest(s, "GET", "/review?commit="+claim, "127.0.0.1:4242", "", s.token, ""); w.Code != 200 || !strings.Contains(w.Body.String(), "No test checks this</strong> <code>src/a.sh</code> line 7") {
 		t.Fatalf("the page does not show the saved run: %d", w.Code)
 	}
+	// The triage is on the page a review is made on, not only in its data (R2-F18, CLI-INV-112).
+	if body := uiRequest(s, "GET", "/review?commit="+claim, "127.0.0.1:4242", "", s.token, "").Body.String(); !strings.Contains(body, `<section class="triage">`) ||
+		!strings.Contains(body, "<h4>Read these first</h4>") || !strings.Contains(body, `<code>src/a.sh</code> line 7</a>: no test caught it`) ||
+		!strings.Contains(body, `<details class="fold"><summary>`) {
+		t.Errorf("the review page does not show the triage (R2-F18):\n%s", body)
+	}
 	if again, _ := s.jobs.snapshot(claim); len(again.Lines) != len(job.Lines) || again.Running {
 		t.Error("loading the page ran the tests again")
 	}

@@ -63,7 +63,12 @@ func keysInit(ctx context.Context, root, name string, output io.Writer) error {
 	if err := os.WriteFile(pubPath, []byte(pbwarranty.PubLine(pub)), 0o644); err != nil {
 		return err
 	}
-	if err := appendMissingLines(output, root, ".gitignore", []string{"!.proofbound/keys/"}); err != nil {
+	// A repository set up by an older init also gets the exceptions added since (R2-F20).
+	ignoreLines := []string{"!.proofbound/keys/"}
+	if gitignoreIgnoresProofbound(root) {
+		ignoreLines = trackedProofbound
+	}
+	if err := appendMissingLines(output, root, ".gitignore", ignoreLines); err != nil {
 		return err
 	}
 	private := "private %s (never commit it)\n"

@@ -266,6 +266,16 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **Fixed before launch, found running the walkthrough on a real project** (v0.3.2,
+  [spec](../../plans/r2-restart-fixes-spec.md),
+  [VD-bundle-keys-at-base-du6uja](../../decisions/VD-bundle-keys-at-base-du6uja.md), CLI-INV-121..123):
+  the Review bench's "Read these first", folds and the agent's line notes were drawn only on an
+  already-reviewed commit's page, never where a review is made; they now are. `init` left
+  `.proofbound/acceptance.json` ignored, so `git add` refused it; `init` and `keys init` now add the
+  `.gitignore` line. A release bundle whose range includes the commit that declared a reviewer's key
+  still doesn't count that key (a bundle can't tell one pull request from the next), and now prints
+  which commit to bundle from. The bundle names the spec owner who accepted each warranty
+  (`accepted_by=` on its line, in `index.json` and in VERIFY.md).
 - **Business acceptance: the spec owner signs off** (v0.3.2,
   [spec](../../plans/business-acceptance-spec.md),
   [VD-business-acceptance-signoff-z4n8rr](../../decisions/VD-business-acceptance-signoff-z4n8rr.md),

@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -228,6 +229,18 @@ func TestAcceptanceEndToEnd(t *testing.T) {
 	var v bytes.Buffer
 	if code := warrantyVerify(ctx, wfile, r, "", &v); code != 0 || !strings.Contains(v.String(), "accepted_by=project-owner") {
 		t.Fatalf("verify (%d): %s", code, v.String())
+	}
+	// The release bundle says who accepted it too (R2-F21): its line, index.json and VERIFY.md.
+	bdir := filepath.Join(t.TempDir(), "release")
+	var bb bytes.Buffer
+	if err := warrantyBundle(ctx, r, ledger, base, bdir, &bb); err != nil {
+		t.Fatalf("bundle: %v\n%s", err, bb.String())
+	}
+	idx, _ := os.ReadFile(filepath.Join(bdir, "index.json"))
+	page, _ := os.ReadFile(filepath.Join(bdir, "VERIFY.md"))
+	if !strings.Contains(bb.String(), " VALID reviewers=") || !strings.Contains(bb.String(), " accepted_by=project-owner") ||
+		!strings.Contains(string(idx), `"accepted_by":"project-owner"`) || !strings.Contains(string(page), "| Accepted by |") || !strings.Contains(string(page), "| project-owner |") {
+		t.Fatalf("the bundle does not name the acceptor (R2-F21):\n%s\n%s\n%s", bb.String(), idx, page)
 	}
 
 	accSign(t, f, ledger, a, "001-export", "project-owner", all(accNotWhatIMeant))

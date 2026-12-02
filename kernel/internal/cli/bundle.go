@@ -40,7 +40,9 @@ type bundleEntry struct {
 	FileSHA256       string   `json:"file_sha256,omitempty"`
 	ReviewersProven  []string `json:"reviewers_proven,omitempty"`
 	ReviewersMissing []string `json:"reviewers_missing,omitempty"`
-	Reason           string   `json:"reason,omitempty"`
+	// AcceptedBy is the spec owner whose signed acceptance the warranty cites (R2-F21, CLI-INV-120).
+	AcceptedBy string `json:"accepted_by,omitempty"`
+	Reason     string `json:"reason,omitempty"`
 	// Covers are the commits a VALID warranty of a review of the whole change fixes forward; FixedBy
 	// are the warranty files that fix a FIXED FORWARD entry, which has no file of its own (spec §4).
 	Covers  []string `json:"covers,omitempty"`
@@ -147,6 +149,9 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 			if len(e.ReviewersMissing) > 0 {
 				line += " missing=" + printableUnit(strings.Join(e.ReviewersMissing, ","))
 			}
+			if e.AcceptedBy != "" {
+				line += " accepted_by=" + printableUnit(e.AcceptedBy)
+			}
 		case checkFixedForward:
 			fixed++
 			line = fmt.Sprintf("fixed forward %s claims=%s %s", e.Commit[:12], printableUnit(e.Claims), printableUnit(e.Reason))
@@ -165,10 +170,51 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 		dir, baseSHA[:12], headSHA[:12], verified, len(index.Entries), counts); err != nil {
 		return err
 	}
+	for _, hint := range bundleKeyHints(ctx, root, index) {
+		if _, err := fmt.Fprintln(output, hint); err != nil {
+			return err
+		}
+	}
 	if verified != len(index.Entries) {
 		return errBundleIncomplete
 	}
 	return nil
+}
+
+// bundleKeyHints is R2-F19 (CLI-INV-122): when an entry fails because a review or acceptance key was
+// declared inside the bundle's range, the rule stays (a key added in the range never counts, since a
+// bundle cannot tell one pull request from the next), and each such key gets one line naming the
+// commit that last declared or changed it, from which a bundle would count it.
+func bundleKeyHints(ctx context.Context, root string, ix bundleIndex) []string {
+	hit := false
+	for _, e := range ix.Entries {
+		if strings.Contains(e.Reason, "key not declared at the base") {
+			hit = true
+			break
+		}
+	}
+	if !hit {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range strings.Split(gitOutput(ctx, root, "-c", "core.quotePath=false", "log", "--format=%x00%H %s", "--name-only", "--end-of-options", ix.Base+".."+ix.Head, "--", ".proofbound/keys"), "\x00") {
+		head, files, _ := strings.Cut(strings.TrimSpace(line), "\n")
+		sha, subject, _ := strings.Cut(head, " ")
+		if len(sha) < 12 {
+			continue
+		}
+		for _, f := range strings.Split(files, "\n") {
+			name := strings.TrimSuffix(filepath.Base(strings.TrimSpace(f)), ".pub")
+			if !strings.HasSuffix(strings.TrimSpace(f), ".pub") || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, fmt.Sprintf("note: %s's key was declared or changed in %s %s, after this bundle's base %s; a key added in the range never counts, so bundle from that commit or later: `proofbound warranty bundle %s`",
+				printableUnit(name), sha[:12], printableUnit(subject), ix.Base[:12], sha[:12]))
+		}
+	}
+	return out
 }
 
 // bundleCompute builds a bundle's index and files in memory, signed with the local key; nothing is
@@ -242,6 +288,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 					}
 				}
 				sort.Strings(e.ReviewersMissing)
+				e.AcceptedBy = strings.TrimPrefix(acceptedBy(ctx, root, body), " accepted_by=")
 			}
 		}
 		if l.state == checkFixedForward {
@@ -308,7 +355,7 @@ func verifyPage(ix bundleIndex) string {
 	fmt.Fprintf(&b, "Range: `%s..%s`. Each warranty says one commit implements a spec change and was checked, obligation\n", ix.Base, ix.Head)
 	b.WriteString("by obligation, by someone other than the spec's owner. Only commits that claim a spec (`Intent: sdd:`)\n")
 	fmt.Fprintf(&b, "are covered: **%d commit(s) in this range claim none and are not covered by any warranty.**\n\n", ix.NonClaimingCommits)
-	b.WriteString("| Commit | Claims | State | File | Reviewers who signed | Reviewers who have not |\n|---|---|---|---|---|---|\n")
+	b.WriteString("| Commit | Claims | State | File | Reviewers who signed | Reviewers who have not | Accepted by |\n|---|---|---|---|---|---|---|\n")
 	dash := func(xs []string) string {
 		if len(xs) == 0 {
 			return "—"
@@ -331,7 +378,11 @@ func verifyPage(ix bundleIndex) string {
 			}
 			state += "; fixes forward " + strings.Join(covered, ", ")
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s |\n", e.Commit[:12], mdCell(e.Claims), mdCell(state), file, dash(e.ReviewersProven), dash(e.ReviewersMissing))
+		accepted := []string{}
+		if e.AcceptedBy != "" {
+			accepted = append(accepted, e.AcceptedBy)
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s | %s |\n", e.Commit[:12], mdCell(e.Claims), mdCell(state), file, dash(e.ReviewersProven), dash(e.ReviewersMissing), dash(accepted))
 	}
 	if len(ix.Entries) == 0 {
 		b.WriteString("| — | — | no commit in this range claims a spec | — | — | — |\n")
