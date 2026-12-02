@@ -445,8 +445,9 @@ func TestBenchLayout(t *testing.T) {
 			t.Errorf("Show in the code points at %s line %s, which no line of the change carries", m[1], m[2])
 		}
 	}
-	// One area box (the test file, outside scope.paths) and one tests box (line 7).
-	if len(got) != 2 || got["src/a.sh 7"] != 1 || got["tests/t.sh 1"] != 1 {
+	// One area box (the test file, outside scope.paths) and one tests box (line 7), and the triage's
+	// "Read these first" (R2-F18): the test file, whole, and line 7 again, which no test caught.
+	if len(got) != 3 || got["src/a.sh 7"] != 2 || got["tests/t.sh 1"] != 1 || got["tests/t.sh 0"] != 1 {
 		t.Errorf("links %v", got)
 	}
 	// The linked line is the flagged one, and its header line is the file's.

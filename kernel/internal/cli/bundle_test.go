@@ -61,7 +61,7 @@ func TestVerifyPageEscapesAndWarns(t *testing.T) {
 			row = line
 		}
 	}
-	if row == "" || strings.Count(strings.ReplaceAll(row, `\|`, ""), "|") != 7 || strings.Count(row, "`") != 2 {
+	if row == "" || strings.Count(strings.ReplaceAll(row, `\|`, ""), "|") != 8 || strings.Count(row, "`") != 2 {
 		t.Fatalf("row broke out of its cells: %q\n%s", row, page)
 	}
 	for _, want := range []string{"**This page and `index.json` are not signed.**", "`" + ix.Base + ".." + ix.Head + "`", "4 commit(s) in this range claim none", "**out of band**", "--trust-key <fingerprint you obtained>"} {
