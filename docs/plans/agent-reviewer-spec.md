@@ -65,6 +65,12 @@ an agent went first.
 
 ## 3. Off by default
 
+> **Amended 2026-12-02 (`VD-agent-reviewer-on-by-default-d6238a`):** on by default, run only on the
+> reviewer's click. No file means the default command; `--agent-review` is no longer needed (still
+> accepted); `ui --no-agent-review` or a person's `{"enabled": false}` turns it off; the version a
+> person last committed applies, and later versions an agent's commit wrote, changed or deleted are
+> ignored rather than refused; the bench always says why it cannot run. The text below is the original rule. CLI-INV-80 holds the current one.
+
 The feature spends tokens and sends code out, so it needs **both**:
 - the project's `.proofbound/agent-review.json`, read from the **parent** commit (the reviewed commit
   cannot change what runs or where its code is sent, as with `tests.json`):

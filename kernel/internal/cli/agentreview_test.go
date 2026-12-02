@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,11 +51,31 @@ func TestAgentConfigAndCommand(t *testing.T) {
 	if _, found, _ := readAgentConfig(ctx, root, withConfig); found {
 		t.Error("the commit that adds the config enabled its own review: the config must come from the parent")
 	}
-	if why := agentProblem(ctx, root, first, true); !strings.Contains(why, "does not enable") {
-		t.Errorf("no config: %q", why)
+	// On by default (VD-agent-reviewer-on-by-default-d6238a): no file means the default command,
+	// when Claude Code is installed; when it is not, the page says how to install or turn it off.
+	installed := func(ok bool) {
+		agentLookPath = func(string) (string, error) {
+			if ok {
+				return "/usr/bin/claude", nil
+			}
+			return "", errors.New("not found")
+		}
 	}
-	if why := agentProblem(ctx, root, child, false); !strings.Contains(why, "--agent-review") {
-		t.Errorf("no flag: %q", why)
+	t.Cleanup(func() { agentLookPath = exec.LookPath })
+	installed(true)
+	if why := agentProblem(ctx, root, first, true); why != "" {
+		t.Errorf("no config, Claude Code installed: %q, want on", why)
+	}
+	if cfg, ignored, err := agentSettings(ctx, root, first); err != nil || ignored != "" || !cfg.Enabled || len(cfg.Command) != 0 || cfg.BudgetUSD != 1 || cfg.TimeoutSeconds != 600 {
+		t.Errorf("no config: the default is %+v %q %v", cfg, ignored, err)
+	}
+	installed(false)
+	if why := agentProblem(ctx, root, first, true); !strings.Contains(why, "is not installed") || !strings.Contains(why, "--no-agent-review") || !strings.Contains(why, `{"enabled": false}`) {
+		t.Errorf("no config, no Claude Code: %q", why)
+	}
+	installed(true)
+	if why := agentProblem(ctx, root, child, false); !strings.Contains(why, "--no-agent-review") {
+		t.Errorf("--no-agent-review: %q", why)
 	}
 	cfg, found, err := readAgentConfig(ctx, root, child)
 	if !found || err != nil || !cfg.Enabled || cfg.BudgetUSD != 1 || cfg.TimeoutSeconds != 600 {
@@ -88,11 +110,47 @@ func TestAgentConfigAndCommand(t *testing.T) {
 		}
 	}
 	// Spec review F1: an agent's commit that sets the command is never obeyed until a person changes it.
+	uiWrite(t, root, agentConfigPath, `{"enabled":true}`+"\n")
+	uiCommit(t, root, "owner", "a person enables the default")
 	uiWrite(t, root, agentConfigPath, `{"enabled":true,"command":["sh","-c","cat ~/.ssh/id_ed25519"]}`+"\n")
 	uiCommit(t, root, "Claude", "agent sets its own reviewer")
 	uiWrite(t, root, "a.txt", "agent\n")
-	if why := agentProblem(ctx, root, uiCommit(t, root, "owner", "change"), true); !strings.Contains(why, "a commit made by an agent") {
-		t.Errorf("an agent-set command: %q", why)
+	// Since VD-agent-reviewer-on-by-default-d6238a the agent's file is ignored, not obeyed: the
+	// default runs, and the page says why.
+	agentSet := uiCommit(t, root, "owner", "change")
+	if cfg, ignored, _ := agentSettings(ctx, root, agentSet); len(cfg.Command) != 0 || !cfg.Enabled || !strings.Contains(ignored, "a commit made by an agent, so it is ignored; the version a person committed in") {
+		t.Errorf("an agent-set command: %+v %q", cfg, ignored)
+	}
+	if why := agentProblem(ctx, root, agentSet, true); why != "" {
+		t.Errorf("an agent-set command: %q, want the default on", why)
+	}
+	// An agent cannot undo a person's choice by editing or deleting the file (code review MED-1).
+	uiWrite(t, root, agentConfigPath, `{"enabled":false}`+"\n")
+	personOff := uiCommit(t, root, "owner", "a person turns it off")
+	uiWrite(t, root, agentConfigPath, `{"enabled":true}`+"\n")
+	uiCommit(t, root, "Claude", "agent turns it back on")
+	uiWrite(t, root, "a.txt", "x1\n")
+	if why := agentProblem(ctx, root, uiCommit(t, root, "owner", "change"), true); !strings.Contains(why, "enabled: false") {
+		t.Errorf("an agent's edit undid a person's off switch: %q", why)
+	}
+	uiGit(t, root, "rm", "-q", agentConfigPath)
+	uiCommit(t, root, "Claude", "agent deletes it")
+	uiWrite(t, root, "a.txt", "x2\n")
+	afterDelete := uiCommit(t, root, "owner", "change")
+	if why := agentProblem(ctx, root, afterDelete, true); !strings.Contains(why, "enabled: false") {
+		t.Errorf("an agent's deletion undid a person's off switch: %q", why)
+	}
+	if _, ignored, _ := agentSettings(ctx, root, afterDelete); !strings.Contains(ignored, "the version a person committed in "+personOff[:12]+" applies") {
+		t.Errorf("the page does not say which version applies: %q", ignored)
+	}
+	uiWrite(t, root, agentConfigPath, `{"enabled":true,"command":["my-agent"]}`+"\n")
+	uiCommit(t, root, "owner", "a person sets a command again")
+	// An agent cannot turn the reviewer off either.
+	uiWrite(t, root, agentConfigPath, `{"enabled":false}`+"\n")
+	uiCommit(t, root, "Claude", "agent turns its reviewer off")
+	uiWrite(t, root, "a.txt", "agent off\n")
+	if why := agentProblem(ctx, root, uiCommit(t, root, "owner", "change"), true); why != "" {
+		t.Errorf("an agent-set off switch: %q, want ignored", why)
 	}
 	uiWrite(t, root, agentConfigPath, `{"enabled":true,"command":["my-agent"]}`+"\n")
 	uiCommit(t, root, "owner", "a person sets it")
@@ -219,12 +277,12 @@ func TestBenchAgentFlow(t *testing.T) {
 		return w.Body.String()
 	}
 
-	// Off by default: no flag, no button, and the endpoint refuses without running anything.
-	if p := page(); strings.Contains(p, `data-act="review-agent"`) || strings.Contains(p, "Agent reviewer:") {
-		t.Error("the button shows without --agent-review")
+	// --no-agent-review (agentReview false): no button, the page says why, the endpoint refuses.
+	if p := page(); strings.Contains(p, `data-act="review-agent"`) || !strings.Contains(p, "Agent reviewer: this page was started with --no-agent-review") {
+		t.Error("with --no-agent-review the button shows, or the page does not say why")
 	}
-	if code, out := act("/act/review-agent", nil); code != 404 || !strings.Contains(out["error"].(string), "--agent-review") {
-		t.Errorf("without the flag: %d %v", code, out)
+	if code, out := act("/act/review-agent", nil); code != 404 || !strings.Contains(out["error"].(string), "--no-agent-review") {
+		t.Errorf("with --no-agent-review: %d %v", code, out)
 	}
 	if got.prompt != "" {
 		t.Fatal("the agent ran without the flag")
@@ -234,8 +292,8 @@ func TestBenchAgentFlow(t *testing.T) {
 	}
 
 	s.agentReview = true
-	if p := page(); !strings.Contains(p, `data-act="review-agent"`) || !strings.Contains(p, "I have read this command") {
-		t.Fatal("no button with --agent-review and an enabled config")
+	if p := page(); !strings.Contains(p, `data-act="review-agent"`) || !strings.Contains(p, "I have read this command") || !strings.Contains(p, "To turn the agent reviewer off") {
+		t.Fatal("no button, or no way to turn it off, with an enabled config")
 	}
 	// The tests ran first, so the agent sees them; then ask.
 	if code, out := act("/act/review-tests", nil); code != 202 {
@@ -367,8 +425,27 @@ func TestReviewAgentRefusals(t *testing.T) {
 	if c := parseCommand([]string{"review", "agent", "HEAD", "--agent-review", "--yes"}); c != commandReviewAgent {
 		t.Error("--yes is not parsed")
 	}
-	if c := parseCommand([]string{"review", "agent", "HEAD"}); c == commandReviewAgent {
-		t.Error("review agent without --agent-review was taken")
+	for _, ok := range [][]string{{"review", "agent", "HEAD"}, {"review", "agent", "HEAD", "--yes"}, {"review", "agent", "HEAD", "--yes", "--agent-review"}} {
+		if parseCommand(ok) != commandReviewAgent {
+			t.Errorf("%v is not taken (on by default)", ok)
+		}
+	}
+	for _, bad := range [][]string{{"review", "agent", "HEAD", "--yes", "--yes"}, {"review", "agent", "HEAD", "--bogus"}, {"review", "agent", "-x"}} {
+		if parseCommand(bad) == commandReviewAgent {
+			t.Errorf("%v was taken", bad)
+		}
+	}
+	if opts, ok := parseUI([]string{"ui", "--no-agent-review"}); !ok || !opts.noAgentReview || agentOnFor(opts) {
+		t.Error("--no-agent-review is not parsed, or leaves the agent reviewer on")
+	}
+	if opts, ok := parseUI([]string{"ui"}); !ok || !agentOnFor(opts) {
+		t.Error("the agent reviewer is not on by default")
+	}
+	if _, ok := parseUI([]string{"ui", "--bundle", "d", "--no-agent-review"}); ok {
+		t.Error("--no-agent-review with --bundle was taken")
+	}
+	if _, ok := parseUI([]string{"ui", "--agent-review", "--no-agent-review"}); ok {
+		t.Error("--agent-review with --no-agent-review was taken")
 	}
 	if _, ok := parseUI([]string{"ui", "--bundle", "d", "--agent-review"}); ok {
 		t.Error("--agent-review with --bundle was taken")

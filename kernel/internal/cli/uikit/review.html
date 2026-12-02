@@ -82,9 +82,10 @@
   {{if .AgentOn}}
   <section class="agent-box">
     <h3>Ask the agent reviewer first</h3>
+    {{if .AgentNote}}<p class="warn">{{.AgentNote}}</p>{{end}}
     <p class="hint">An agent reads the promises, the spec, the change and the test results, and suggests an answer to each question, with its reasons and the lines it relies on. You still decide every answer.</p>
     {{if .AgentCmd.Default}}
-    <p class="warn">This sends the change, the spec and the test results to Claude Code on this computer, which sends them to Anthropic, and may cost money (at most the budget in the project's setting). Run the tests first if you want the agent to see their result.</p>
+    <p class="warn">This sends the change, the spec and the test results to Claude Code on this computer, which sends them to Anthropic, and may cost money (at most ${{printf "%.2f" .AgentCmd.Budget}} a run). Nothing is sent until you click. Run the tests first if you want the agent to see their result.</p>
     {{else}}
     <p class="warn">This is <b>not</b> Claude Code: the project configured its own command, and it runs on this computer as you, with your files. It was set in {{.AgentCmd.SetBy}}. Read it before you run it:</p>
     <pre class="agent-cmd">{{.AgentCmd.Argv}}</pre>
@@ -94,6 +95,7 @@
     <div class="buttons"><button type="button" class="secondary" data-act="review-agent"{{if $.Refusal}} disabled data-refused title="{{$.Refusal}}"{{end}}>{{if .Agent}}Ask the agent again{{else}}Ask the agent reviewer{{end}}</button></div>
   </section>
   {{else if .AgentWhy}}<p class="muted small">Agent reviewer: {{.AgentWhy}}</p>{{end}}
+  {{if .AgentOn}}<p class="muted small">To turn the agent reviewer off: <code>{"enabled": false}</code> in <code>.proofbound/agent-review.json</code> (commit it yourself), or <code>proofbound ui --no-agent-review</code> for one session.</p>{{end}}
   {{with .Agent}}
   <section class="agent-sum">
     <p><span class="tag tag-agent">Agent reviewer</span> <strong>{{if eq .Answer.Overall "ready"}}looks ready{{else}}needs work{{end}}</strong> · <code>{{index .Command 0}}</code>{{if .Model}} · {{.Model}}{{end}}{{if .CostUSD}} · ${{printf "%.2f" .CostUSD}}{{end}}</p>

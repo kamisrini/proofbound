@@ -225,6 +225,28 @@ That's it: Proofbound is set up.
   `specs/<feature>/`), one file pattern per line, before the work starts. The Claude Code hook then
   refuses agent edits outside it, and every line changed outside it is named in review.
 
+### The agent reviewer (on by default)
+
+On the Review bench (`proofbound ui`), **Ask the agent reviewer** has an AI agent read the change
+first and suggest an answer beside each question; you still decide every answer, and its answer
+never counts as a review. Nothing runs until you click it. A run sends the change, the spec and the
+test results to Claude Code on your computer, which sends them to Anthropic, and costs money (at most
+$1.00 a run by default; about $0.10 on the demo). It needs Claude Code (`claude`) installed; the
+bench says so when it isn't.
+
+To turn it off for the project, commit the setting yourself. The version a person last committed is
+the one that applies (an agent's commit that writes, changes or deletes it is ignored), so an agent
+can't turn it back on or change what runs. It applies to commits made after it:
+
+```bash
+printf '{"enabled": false}\n' > .proofbound/agent-review.json
+git add .proofbound/agent-review.json
+git commit -m "turn off the agent reviewer"
+```
+
+For one session only: `proofbound ui --no-agent-review`. To use another agent (Codex, a local model)
+or another budget, see [the agent reviewer's settings](plans/agent-reviewer-spec.md#2-what-the-agent-is-given-and-must-answer).
+
 ## Troubleshooting
 
 | You see | Do this |

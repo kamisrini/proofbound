@@ -55,12 +55,17 @@ type agentConfig struct {
 
 // readAgentConfig reads the config of sha's parent: found is false when the parent has no file.
 func readAgentConfig(ctx context.Context, root, sha string) (agentConfig, bool, error) {
-	var cfg agentConfig
 	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
 	if len(parent) != 40 {
-		return cfg, false, nil
+		return agentConfig{}, false, nil
 	}
-	raw, err := gitBytes(ctx, root, "show", parent+":"+agentConfigPath)
+	return readAgentConfigAt(ctx, root, parent)
+}
+
+// readAgentConfigAt reads the config as commit c holds it: found is false when c has no file.
+func readAgentConfigAt(ctx context.Context, root, c string) (agentConfig, bool, error) {
+	var cfg agentConfig
+	raw, err := gitBytes(ctx, root, "show", c+":"+agentConfigPath)
 	if err != nil {
 		return cfg, false, nil
 	}
@@ -92,33 +97,65 @@ func readAgentConfig(ctx context.Context, root, sha string) (agentConfig, bool, 
 	return cfg, true, nil
 }
 
-// agentProblem says why the agent reviewer cannot run for sha ("" when it can): the person did not
-// start with --agent-review, the parent does not enable it validly, or an agent's commit was the last
-// to change the config, so an agent chose what runs on the reviewer's machine (spec review F1).
-func agentProblem(ctx context.Context, root, sha string, flag bool) string {
-	if !flag {
-		return "start the page with `proofbound ui --agent-review` to ask an agent"
+// agentSettings is the agent reviewer's effective config for sha (VD-agent-reviewer-on-by-default-d6238a,
+// CLI-INV-80 amended): the file as a person last committed it before sha (a later version written,
+// changed or deleted by a commit that names a coding agent is ignored, and ignored says so), else
+// the default (on, Claude Code, $1.00, 600 s) when no person ever committed one, or a person deleted
+// it. So an agent can neither change what runs nor turn the reviewer on or off. err is a person's
+// invalid file.
+func agentSettings(ctx context.Context, root, sha string) (cfg agentConfig, ignored string, err error) {
+	def := agentConfig{Enabled: true, BudgetUSD: agentDefaultBudget, TimeoutSeconds: agentDefaultTimeout}
+	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
+	if len(parent) != 40 {
+		return def, "", nil
 	}
-	cfg, found, err := readAgentConfig(ctx, root, sha)
-	switch {
-	case err != nil:
-		return err.Error()
-	case !found:
-		return "this project does not enable the agent reviewer (" + agentConfigPath + " in the commit's parent)"
-	case !cfg.Enabled:
-		return agentConfigPath + " says enabled: false"
+	// Every commit before sha that added, changed or deleted the file, newest first.
+	for i, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", parent, "--", agentConfigPath)) {
+		if commitHasAgent(ctx, root, c) {
+			if i == 0 {
+				ignored = agentConfigPath + " was last changed by " + c[:12] + ", a commit made by an agent, so it is ignored"
+			}
+			continue
+		}
+		if ignored != "" {
+			ignored += "; the version a person committed in " + c[:12] + " applies"
+		}
+		cfg, found, err := readAgentConfigAt(ctx, root, c)
+		if !found {
+			return def, ignored, nil // a person deleted it
+		}
+		return cfg, ignored, err
 	}
-	if setter := agentConfigSetter(ctx, root, sha); setter != "" {
-		return agentConfigPath + " was last changed by " + setter + ", a commit made by an agent: a person must change it before an agent is asked"
+	if ignored != "" {
+		ignored += "; no person ever committed one, so the default applies"
 	}
-	return ""
+	return def, ignored, nil
 }
 
-// agentConfigSetter is the commit that last changed the config before sha, when an agent made it.
-func agentConfigSetter(ctx context.Context, root, sha string) string {
-	last := strings.TrimSpace(gitOutput(ctx, root, "--literal-pathspecs", "log", "-1", "--format=%H", "--end-of-options", sha+"^1", "--", agentConfigPath))
-	if len(last) == 40 && commitHasAgent(ctx, root, last) {
-		return last[:12]
+// agentLookPath finds the default command's program (a variable for tests).
+var agentLookPath = exec.LookPath
+
+// agentOff is how to turn the agent reviewer off, said wherever it is offered or refused.
+const agentOff = "turn it off for the project with `{\"enabled\": false}` in " + agentConfigPath + ", or for one session with `proofbound ui --no-agent-review`"
+
+// agentProblem says why the agent reviewer cannot run for sha ("" when it can): the person started
+// with --no-agent-review (on is false), a person's file is invalid or says enabled: false, or the
+// default command's `claude` is not installed (VD-agent-reviewer-on-by-default-d6238a).
+func agentProblem(ctx context.Context, root, sha string, on bool) string {
+	if !on {
+		return "this page was started with --no-agent-review"
+	}
+	cfg, _, err := agentSettings(ctx, root, sha)
+	switch {
+	case err != nil:
+		return err.Error() + "; fix it, or " + agentOff
+	case !cfg.Enabled:
+		return "turned off: " + agentConfigPath + " says enabled: false"
+	}
+	if len(cfg.Command) == 0 {
+		if _, err := agentLookPath("claude"); err != nil {
+			return "Claude Code (`claude`) is not installed on this computer: install it, name another command in " + agentConfigPath + ", or " + agentOff
+		}
 	}
 	return ""
 }
@@ -542,6 +579,7 @@ type agentCommand struct {
 	Argv    string
 	Default bool
 	SetBy   string
+	Budget  float64
 }
 
 func describeAgentCommand(ctx context.Context, root, sha string, cfg agentConfig) agentCommand {
@@ -553,7 +591,7 @@ func describeAgentCommand(ctx context.Context, root, sha string, cfg agentConfig
 		words = append(words, strconv.Quote(w))
 	}
 	set := strings.TrimSpace(gitOutput(ctx, root, "--literal-pathspecs", "log", "-1", "--format=%h by %an", "--end-of-options", sha+"^1", "--", agentConfigPath))
-	return agentCommand{Argv: printableUnit(strings.Join(words, " ")), Default: len(cfg.Command) == 0, SetBy: printableUnit(set)}
+	return agentCommand{Argv: printableUnit(strings.Join(words, " ")), Default: len(cfg.Command) == 0, SetBy: printableUnit(set), Budget: cfg.BudgetUSD}
 }
 
 // seenWords says how much of the change the agent read.
@@ -644,7 +682,8 @@ func agentRecordBytes(sha, by string, rv *agentReview, differences []string, key
 	return signRecord(fields, key)
 }
 
-// reviewAgent is `proofbound review agent <commit> --agent-review` (spec §5): the same agent and
+// reviewAgent is `proofbound review agent <commit> [--yes]` (spec §5; on by default since
+// VD-agent-reviewer-on-by-default-d6238a, `--agent-review` still accepted): the same agent and
 // prompt as the bench, its answer written into the local draft (keeping the person's decisions and
 // test run) and printed; `review seal` then records it.
 func reviewAgent(ctx context.Context, root string, ledger *store.Store, arg string, yes bool, output io.Writer) error {
@@ -655,7 +694,12 @@ func reviewAgent(ctx context.Context, root string, ledger *store.Store, arg stri
 	if why := agentProblem(ctx, root, sha, true); why != "" {
 		return errors.New("review agent: " + why)
 	}
-	cfg, _, _ := readAgentConfig(ctx, root, sha)
+	cfg, ignored, _ := agentSettings(ctx, root, sha)
+	if ignored != "" {
+		if _, err := fmt.Fprintf(output, "note: %s\n", ignored); err != nil {
+			return err
+		}
+	}
 	// The agent sees the draft's test run, and review draft would refuse a draft written first
 	// (code review F3).
 	local, has := localDraft(root, sha)

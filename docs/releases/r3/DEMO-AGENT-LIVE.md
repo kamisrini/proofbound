@@ -539,9 +539,10 @@ owner's key, which reviewed nothing: `proofbound ui --base demo-base --open`. On
 change is warranted, **Issue the warranty** in the Audit room previews, then writes and commits
 `docs/warranties/<head>/`. With a commit that is not warranted it refuses and writes nothing.
 
-**An agent reviews first (optional, about $0.10 per review).** As the spec owner, enable it in a
-commit of your own (an agent's commit that sets it is refused), then start the page as the reviewer
-with `--agent-review`:
+**An agent reviews first (optional, about $0.10 per review).** Since v0.3.2 it is on by default with
+Claude Code and runs only when you click; the steps below, written before that, set its budget in a
+commit of your own (a file an agent's commit last changed is ignored) and still work as written
+(`--agent-review` is accepted and changes nothing):
 
 ```bash
 git checkout -q main && git checkout -qb agent-first

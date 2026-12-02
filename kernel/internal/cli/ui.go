@@ -107,10 +107,16 @@ type uiOptions struct {
 	open bool
 	// bundle, trustKey and repo are `ui --bundle <dir> [--trust-key <fp>] [--repo <clone>]` (CLI-INV-60).
 	bundle, trustKey, repo string
-	// agentReview is `--agent-review`: the person allows the bench to ask the project's agent
-	// reviewer, which may cost money and sends the change out (agent-reviewer-spec.md §3).
-	agentReview bool
+	// agentReview is `--agent-review`, accepted and a no-op since the agent reviewer is on by default;
+	// noAgentReview is `--no-agent-review`: this session never asks it
+	// (VD-agent-reviewer-on-by-default-d6238a).
+	agentReview, noAgentReview bool
 }
+
+// agentOnFor is whether a `ui` session may ask the agent reviewer: on by default, off with
+// --no-agent-review or for a bundle (VD-agent-reviewer-on-by-default-d6238a). newUIServer leaves it
+// off; runUI sets it from here.
+func agentOnFor(opts uiOptions) bool { return !opts.noAgentReview && opts.bundle == "" }
 
 // parseUI accepts `ui [--base <ref>] [--port <n>] [--open]`, each flag at most once.
 func parseUI(args []string) (uiOptions, bool) {
@@ -130,8 +136,11 @@ func parseUI(args []string) (uiOptions, bool) {
 		case "--open":
 			opts.open = true
 			rest = rest[1:]
-		case "--agent-review":
+		case "--agent-review": // on by default since VD-agent-reviewer-on-by-default-d6238a; still accepted
 			opts.agentReview = true
+			rest = rest[1:]
+		case "--no-agent-review":
+			opts.noAgentReview = true
 			rest = rest[1:]
 		case "--bundle", "--trust-key", "--repo":
 			if len(rest) < 2 || rest[1] == "" || strings.HasPrefix(rest[1], "-") {
@@ -165,7 +174,7 @@ func parseUI(args []string) (uiOptions, bool) {
 		}
 	}
 	// --trust-key and --repo only mean something for a bundle; a bundle has no period (CLI-INV-60).
-	if opts.bundle == "" && (opts.trustKey != "" || opts.repo != "") || opts.bundle != "" && (opts.base != "" || opts.agentReview) {
+	if opts.bundle == "" && (opts.trustKey != "" || opts.repo != "") || opts.bundle != "" && (opts.base != "" || opts.agentReview || opts.noAgentReview) || opts.agentReview && opts.noAgentReview {
 		return opts, false
 	}
 	return opts, true
@@ -176,7 +185,8 @@ type uiServer struct {
 	// is what .proofbound/ui.json holds (review ui-u2-review-20261122 F1).
 	root, databaseURL, defaultBase, token, agentToken string
 	port                                              int
-	// agentReview: started with --agent-review (agent-reviewer-spec.md §3).
+	// agentReview: the agent reviewer may be asked (false with --no-agent-review or a bundle;
+	// VD-agent-reviewer-on-by-default-d6238a).
 	agentReview bool
 	// gate lets one request compute at a time; a later one waits up to wait for it, then gets 503,
 	// so a reload during a slow first sync shows the answer instead of "busy" (owner try-out).
@@ -421,7 +431,7 @@ func runUI(ctx context.Context, root, databaseURL string, args []string, output 
 		return fmt.Errorf("ui: %w", err)
 	}
 	s := newUIServer(root, databaseURL, opts.base, listener.Addr().(*net.TCPAddr).Port)
-	s.agentReview = opts.agentReview
+	s.agentReview = agentOnFor(opts)
 	url := fmt.Sprintf("http://127.0.0.1:%d/?k=%s", s.port, s.token)
 	if _, err := fmt.Fprintf(output, "ui %s (Ctrl-C to stop; the link is your key to this page, do not share it)\n", url); err != nil {
 		listener.Close()

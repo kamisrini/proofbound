@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound version",
 	"proofbound task [start <change>|stop]",
 	"proofbound task start <change> --promises <id,id,...> --as <slice>   # claim only these promises (docs/promises.md)",
-	"proofbound ui [--base <ref>] [--port <n>] [--open] [--agent-review]",
+	"proofbound ui [--base <ref>] [--port <n>] [--open] [--no-agent-review]",
 	"proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open]",
 	"proofbound check <base> [--markdown] [--require-claims]",
 	"proofbound sync {git|checks|sessions|reviews|github|all}",
@@ -58,7 +59,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
 	"proofbound init {openspec|speckit} [--owner <name>]",
 	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with origin/HEAD",
-	"proofbound review agent <commit> --agent-review [--yes]",
+	"proofbound review agent <commit> [--yes]",
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
@@ -200,7 +201,7 @@ func parseCommand(args []string) command {
 		return commandInitOpenSpec
 	case (len(args) == 3 || len(args) == 5 && args[3] == "--base" && args[4] != "" && !strings.HasPrefix(args[4], "-")) && args[0] == "review" && args[1] == "draft" && args[2] != "" && !strings.HasPrefix(args[2], "-"):
 		return commandReviewDraft
-	case (len(args) == 4 || len(args) == 5 && args[4] == "--yes") && args[0] == "review" && args[1] == "agent" && args[2] != "" && !strings.HasPrefix(args[2], "-") && args[3] == "--agent-review":
+	case len(args) >= 3 && args[0] == "review" && args[1] == "agent" && args[2] != "" && !strings.HasPrefix(args[2], "-") && reviewAgentFlagsOK(args[3:]):
 		return commandReviewAgent
 	case len(args) == 3 && args[0] == "review" && args[1] == "seal" && args[2] != "":
 		return commandReviewSeal
@@ -1067,7 +1068,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			return err
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
-		return reviewAgent(ctx, root, ledger, args[2], len(args) == 5, output)
+		return reviewAgent(ctx, root, ledger, args[2], slices.Contains(args[3:], "--yes"), output)
 	case commandReviewDraft:
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {
@@ -1700,4 +1701,17 @@ func syncOnStore(ctx context.Context, root string, ledger *store.Store, cmd comm
 		return errors.Join(syncErr, err)
 	}
 	return errors.Join(syncErr, printHolds(output, reviewsResult))
+}
+
+// reviewAgentFlagsOK accepts `review agent <commit>`'s flags: --yes and the older --agent-review
+// (a no-op since VD-agent-reviewer-on-by-default-d6238a), each at most once.
+func reviewAgentFlagsOK(flags []string) bool {
+	seen := map[string]bool{}
+	for _, f := range flags {
+		if (f != "--yes" && f != "--agent-review") || seen[f] {
+			return false
+		}
+		seen[f] = true
+	}
+	return true
 }

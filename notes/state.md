@@ -8,13 +8,12 @@ As of: 2026-12-02
 
 **Exact next action:** findings batch before the owner resumes the ScentBid "Your first warranty"
 walkthrough (paused mid-PR 2; never change ScentBid from here, owner 2026-12-02). Done: R2-F9, F10,
-F11, F14 (`CI-r2-walkthrough-fixes-vojvsg`, CLI-INV-108..110). Next: R2-F12 (skip clarity questions
-when the spec revision is already fully Verifiable: the gate keys reviews by revision), R2-F13 (cause
-confirmed: the agent wrote most files with shell heredocs, and the PostToolUse hook records only
-Write/Edit/MultiEdit; ask the owner which fix), R2-F15 (agent reviewer on by default), R2-F17
-(`DEF-REVIEW-TRIAGE-001`), R2-F16 (`VD-business-acceptance-signoff-z4n8rr`). Findings in
-`notes/journal/2026-12-01.md`. Every finding through 2026-12-04 is pre-launch scope (v0.3.2).
-Moving a release tag needs the owner. Launch Sunday 2026-12-06.
+F11, F14 (`cd797f2`, CLI-INV-108..110), R2-F13 documented (owner's choice), R2-F15 agent reviewer on
+by default, on click (`VD-agent-reviewer-on-by-default-d6238a`, CLI-INV-80 amended). Next: build
+R2-F12 from `docs/plans/clarity-carry-forward-spec.md` (two spec rounds done; CLI-INV-111), then
+R2-F17 (`DEF-REVIEW-TRIAGE-001`), then R2-F16 (`VD-business-acceptance-signoff-z4n8rr`). Gate: run on
+the new HEAD; not pushed since `903b6f7`. Every finding through 2026-12-04 is pre-launch scope
+(v0.3.2). Moving a release tag needs the owner. Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").

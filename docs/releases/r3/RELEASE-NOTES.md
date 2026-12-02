@@ -51,14 +51,14 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
     edit*. On a wide screen the change, who wrote it and the spec sit beside the questions, each
     question says in plain words what its answers mean, and **Show in the code** jumps to a flagged
     part. Sealing runs the tests again. After sealing, the page shows the check result.
-  - **Agent reviewer first** (opt-in, may cost money): with `.proofbound/agent-review.json` committed
-    by a person and `proofbound ui --agent-review`, **Ask the agent reviewer** sends the promises, the
+  - **Agent reviewer first** (may cost money; on by default since the change below, "The agent
+    reviewer is on by default"): **Ask the agent reviewer** sends the promises, the
     spec, the change and the test results to an agent command you configure (by default Claude Code
     headless, with no tools and none of your settings). Its answer, its reasons and the lines it
     relies on sit beside each question; nothing is chosen for you, the preview lists where you
     differ, and the seal records the agent's answer and your differences in a signed
     `AGENT-<commit>.json`. It never counts as a review: `check` reads the same with or without it.
-    Also `proofbound review agent <commit> --agent-review`. A live run on the demo cost $0.08.
+    Also `proofbound review agent <commit>`. A live run on the demo cost $0.08.
   - **Changes**: each spec change as one flow, from the agent's commits to reviews, the check and
     the warranty, with your one next step ("Review this", "Issue the warranty").
   - **Promise map** (spec owner): every promise with its state (proven, changed after proof, not
@@ -266,6 +266,17 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **The agent reviewer is on by default** (v0.3.2,
+  [VD-agent-reviewer-on-by-default-d6238a](../../decisions/VD-agent-reviewer-on-by-default-d6238a.md),
+  CLI-INV-80 amended). **Ask the agent reviewer** is on the Review bench with no setup and runs only
+  when you click it (it sends the change to Claude Code, which sends it to Anthropic, and costs at
+  most $1.00 a run by default); the bench says why when it can't run (Claude Code not installed) and
+  how to turn it off: `{"enabled": false}` in `.proofbound/agent-review.json`, committed by a person,
+  or `proofbound ui --no-agent-review`. The setting that applies is the version a person last committed:
+  one written, changed or deleted by an agent's commit is ignored (the page says so) instead of
+  refusing, so an agent can neither change what runs nor turn it on or off.
+  `--agent-review` is no longer needed and still accepted. Upgrading: a project that must not send
+  code to a model provider commits the off switch.
 - **Fixed:** three rough edges found walking a real pull request (v0.3.2,
   [spec](../../plans/r2-walkthrough-fixes-spec.md), CLI-INV-108..110). Given a branch name,
   `review draft` and `warranty export` now use the branch's last commit that claims a change, and say

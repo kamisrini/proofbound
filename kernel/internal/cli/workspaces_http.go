@@ -198,13 +198,15 @@ type reviewPage struct {
 	NeedsWork     []benchNote `json:"needs_work"`
 	Sealed        *benchNote  `json:"sealed,omitempty"`
 	Job           *benchJob   `json:"job,omitempty"`
-	// agent-reviewer-spec §1: whether this page may ask the agent (AgentWhy says why not, shown only
-	// when the person started with --agent-review), and its answer by question key.
-	AgentOn  bool                 `json:"agent_on"`
-	AgentCmd agentCommand         `json:"-"`
-	AgentWhy string               `json:"agent_why,omitempty"`
-	Agent    *agentReview         `json:"agent,omitempty"`
-	AgentBy  map[string]agentItem `json:"-"`
+	// agent-reviewer-spec §1: whether this page may ask the agent (AgentWhy says why not, always
+	// shown since VD-agent-reviewer-on-by-default-d6238a), and its answer by question key.
+	AgentOn  bool         `json:"agent_on"`
+	AgentCmd agentCommand `json:"-"`
+	AgentWhy string       `json:"agent_why,omitempty"`
+	// AgentNote says the project's file was ignored (an agent's commit last changed it).
+	AgentNote string               `json:"agent_note,omitempty"`
+	Agent     *agentReview         `json:"agent,omitempty"`
+	AgentBy   map[string]agentItem `json:"-"`
 	// Reviewed lists every reviewed claiming commit of the period, passed or needs work, and View is
 	// one of them opened read-only from HEAD's records (CLI-INV-91).
 	Reviewed []reviewedItem `json:"reviewed"`
@@ -398,11 +400,13 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		if job, ok := s.jobs.snapshot(sha); ok {
 			p.Job = &job
 		}
+		// On by default; the page always says why when it cannot run (VD-agent-reviewer-on-by-default-d6238a).
 		if why := agentProblem(r.Context(), s.root, sha, s.agentReview); why == "" {
 			p.AgentOn = true
-			cfg, _, _ := readAgentConfig(r.Context(), s.root, sha)
+			cfg, ignored, _ := agentSettings(r.Context(), s.root, sha)
 			p.AgentCmd = describeAgentCommand(r.Context(), s.root, sha, cfg)
-		} else if s.agentReview {
+			p.AgentNote = ignored
+		} else {
 			p.AgentWhy = why
 		}
 		// An answer is shown only while it still fits the questions (spec §1.6).
@@ -707,17 +711,17 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		files = append(files, "gates/ready-"+short12+".yaml")
 		writeJSON(w, http.StatusOK, map[string]any{"reviewer": v.Actor.Name + " (key " + v.Actor.Fingerprint + ")", "files": files, "commit_message": "review " + short12, "warnings": warnings})
 	case "agent":
-		// Off by default: --agent-review and an enabled config in the parent, or nothing (spec §3).
+		// On by default, run only on this click (VD-agent-reviewer-on-by-default-d6238a).
 		if why := agentProblem(r.Context(), s.root, req.Commit, s.agentReview); why != "" {
-			// 404 while the feature is off for this page; 422 when it is on but refused (spec review F6).
+			// 404 while the page was started with --no-agent-review; 422 when it is on but refused.
 			status := http.StatusNotFound
-			if _, found, _ := readAgentConfig(r.Context(), s.root, req.Commit); s.agentReview && found {
+			if s.agentReview {
 				status = http.StatusUnprocessableEntity
 			}
 			writeJSON(w, status, map[string]string{"error": why})
 			return
 		}
-		cfg, _, _ := readAgentConfig(r.Context(), s.root, req.Commit)
+		cfg, _, _ := agentSettings(r.Context(), s.root, req.Commit)
 		if cmd := describeAgentCommand(r.Context(), s.root, req.Commit, cfg); !cmd.Default && !req.Confirm {
 			writeJSON(w, http.StatusConflict, map[string]any{"error": "this runs a command the project configured, not Claude Code; read it on the page and confirm", "command": cmd.Argv, "set_by": cmd.SetBy})
 			return
