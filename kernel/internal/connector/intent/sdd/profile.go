@@ -90,6 +90,17 @@ func firstMatch(rules []rule, path string) (string, bool) {
 
 var errProfile = errors.New("profile-invalid")
 
+// OwnerOf is the owner a profile's bytes map specPath to, as a requirement revision records it
+// (buildRecord); ok is false when the profile is invalid or no pattern covers the path. Business
+// acceptance reads it at a range's base and HEAD (docs/plans/business-acceptance-spec.md §2).
+func OwnerOf(raw []byte, specPath string) (string, bool) {
+	pr, err := parseProfile(raw)
+	if err != nil {
+		return "", false
+	}
+	return firstMatch(pr.Owners, specPath)
+}
+
 // parseProfile applies every SPEC §2.1 rule; any violation is errProfile (cause profile-invalid).
 // Values are checked decoded as well as raw: a JSON "\u0000" escape decodes to U+0000 without
 // a raw NUL byte, and would otherwise reach a TEXT projection column.

@@ -209,12 +209,16 @@ func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, 
 	}
 	signed := func() error {
 		why, err := exportSignedReviewsReason(ctx, root, ledger, sha, from)
+		if err == nil && why == "" && from != "" {
+			// A `required` change's acceptance, with check's reason (CLI-INV-119).
+			why, err = exportAcceptanceReason(ctx, root, ledger, sha, from)
+		}
 		if err == nil && why != "" {
 			err = fmt.Errorf("warranty: %s", why)
 		}
 		return err
 	}
-	data, body, _, unreviewed, err := buildWarrantyAfter(ctx, root, ledger, sha, signed)
+	data, body, _, unreviewed, err := buildWarrantyAfter(ctx, root, ledger, sha, signed, from)
 	if err != nil {
 		return err
 	}
@@ -256,7 +260,7 @@ func buildWarranty(ctx context.Context, root string, ledger *store.Store, sha st
 
 // buildWarrantyAfter is buildWarranty with passed, when given, run once the gate says PASS: its
 // error stops the build (W-INV-2 amended).
-func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, sha string, passed func() error) ([]byte, pbwarranty.Body, []pbwarranty.ProvenReviewer, error, error) {
+func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, sha string, passed func() error, accBase ...string) ([]byte, pbwarranty.Body, []pbwarranty.ProvenReviewer, error, error) {
 	var none pbwarranty.Body
 	gateID := "ready-" + sha[:12]
 	definitions, err := gates.LoadDir(filepath.Join(root, "gates"))
@@ -299,6 +303,13 @@ func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, s
 	// PROV and FIXFWD records and what it covers; a body with none stays v1, byte for byte.
 	if err := warrantyV2Fields(ctx, root, sha, &body); err != nil {
 		return nil, none, nil, nil, err
+	}
+	// CLI-INV-120: the change's acceptance is cited in its newest commit's own warranty, only when
+	// every promise is accepted; judged over accBase..HEAD.
+	if len(accBase) == 1 && accBase[0] != "" {
+		if err := citeAcceptance(ctx, root, ledger, accBase[0], sha, &body); err != nil {
+			return nil, none, nil, nil, err
+		}
 	}
 	body.IssuedAt = time.Now().UTC().Format(time.RFC3339)
 	body.Issuer = strings.TrimSpace(gitOutput(ctx, root, "config", "user.name"))
@@ -360,7 +371,7 @@ func warrantyVerify(ctx context.Context, file, repo, trustKey string, output io.
 		for _, p := range proven {
 			names = append(names, p.Name+":"+p.Fingerprint)
 		}
-		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","))
+		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","), acceptedBy(ctx, repo, f.Body))
 		return 0
 	case errors.Is(err, pbwarranty.ErrUnverified):
 		fmt.Fprintf(output, "UNVERIFIED key=%s: %v\n", fpr, err)

@@ -3,6 +3,7 @@ package cli
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 	"net/url"
 	"strconv"
 	"strings"
@@ -122,6 +123,13 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 			continue
 		}
 		cause := first(c)
+		// Business acceptance (CLI-INV-89 amended): a spec owner is offered the Acceptance page.
+		if acceptanceKinds[cause.Kind] {
+			if cause.Kind != causeAccProblem && viewer.Usable && containsString(keyNames(owners), viewer.Name) {
+				return personStep{Words: "Accept this: say whether it is what you asked for", Action: "Accept this", Link: link("/accept", "change", change)}
+			}
+			return personStep{Words: c.Label, Link: link("/accept", "change", change)}
+		}
 		// The cause is shown beside the step; the step is only the action (code review F3).
 		if needsWorkKinds[cause.Kind] {
 			return personStep{Words: "Fix it in a new commit claiming this spec; its review of the whole change covers this one.",
@@ -163,4 +171,13 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 // uncoveredStep is the next step for code without a spec in the period.
 func uncoveredStep(base string) personStep {
 	return personStep{Words: "Claim a spec or record a waiver", Command: "proofbound task start <change>   # or: proofbound waiver sign <id> --path <pattern> --reason <text> --expires <YYYY-MM-DD>", Link: uiLink(base, "/audit", "#", "exc")}
+}
+
+// keyNames are the key names of owners (pbwarranty.KeyName).
+func keyNames(owners []string) []string {
+	out := make([]string, 0, len(owners))
+	for _, o := range owners {
+		out = append(out, pbwarranty.KeyName(o))
+	}
+	return out
 }

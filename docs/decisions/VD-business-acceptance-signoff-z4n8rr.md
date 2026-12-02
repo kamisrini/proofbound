@@ -41,6 +41,13 @@ a new signed record kind, a spec-owner key, a second page, and a configuration r
 honour; tests must be linked to promise IDs for the page to have its strongest evidence. Accepted
 cost: a new record kind touching the gate and warranty enters the release four days before launch.
 
+**Amended 2026-12-02** (spec review, `docs/plans/business-acceptance-spec.md`): point 3's evidence is
+the signed technical verdict, the separate AI session's note and the tests' signed result, which the
+writing agent did not author, **plus** the change's own test lines naming each promise, shown clearly
+labelled as written with the change by its author or coding agent (they are the agent's work, so they
+are never presented as independent). Screenshots, a preview and clarity questions routed to the owner
+are later (`DEF-BUSINESS-ACCEPTANCE-LATER-001`). Built in v0.3.2 (CLI-INV-116..120).
+
 **Revisit when:** the build starts (spec first, Law 6), or a user reports that required acceptance
 blocks releases a spec owner cannot attend to, or the evidence available without code (tests linked
 to promises, screenshots) proves too thin for a non-coder to decide.

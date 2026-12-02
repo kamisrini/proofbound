@@ -637,6 +637,10 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.serveAgentNext(w, r)
 	case r.URL.Path == "/change" && r.Method == http.MethodGet:
 		s.serveChange(w, r)
+	case r.URL.Path == "/accept" && r.Method == http.MethodGet:
+		s.serveAccept(w, r)
+	case r.URL.Path == "/act/accept-sign" && r.Method == http.MethodPost:
+		s.serveAcceptAct(w, r)
 	case r.URL.Path == "/act/issue" && r.Method == http.MethodPost:
 		s.serveIssue(w, r)
 	case r.URL.Path == "/review/job" && r.Method == http.MethodGet:

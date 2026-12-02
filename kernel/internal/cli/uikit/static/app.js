@@ -157,6 +157,25 @@
     try { window.localStorage.setItem("proofbound.lastHead", head); } catch (e) { /* private window */ }
   }
 
+  // Acceptance page (CLI-INV-118): one decision per promise, signed by the spec owner.
+  var acceptForm = document.querySelector(".accept-form");
+  if (acceptForm) {
+    var amsg = acceptForm.querySelector(".msg");
+    acceptForm.querySelector("[data-act=accept-sign]").addEventListener("click", function () {
+      var decisions = [];
+      acceptForm.querySelectorAll("fieldset.promise").forEach(function (f, i) {
+        var picked = f.querySelector("input[type=radio]:checked");
+        var comment = f.querySelector("input[name^=c-]");
+        decisions.push({ requirement_id: f.getAttribute("data-requirement"), requirement_sha256: f.getAttribute("data-requirement-sha"),
+          obligation_id: f.getAttribute("data-obligation"), decision: picked ? picked.value : "", comment: comment ? comment.value.trim() : "" });
+      });
+      post("/act/accept-sign", { base: base, change: document.body.getAttribute("data-change"), decisions: decisions }).then(function (res) {
+        if (res.error) { say(amsg, res.error, true); return; }
+        say(amsg, "Signed by " + res.acceptor + ". " + res.next);
+      });
+    });
+  }
+
   // Review bench.
   var bench = document.querySelector(".bench-form");
   if (bench) {

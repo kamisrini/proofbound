@@ -194,6 +194,9 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 	if err != nil {
 		return bundleIndex{}, nil, err
 	}
+	if err := applyAcceptance(ctx, root, ledger, baseSHA, lines); err != nil { // CLI-INV-119
+		return bundleIndex{}, nil, err
+	}
 	all, err := commitsInRange(ctx, root, base)
 	if err != nil {
 		return bundleIndex{}, nil, err
@@ -216,7 +219,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 	for _, l := range lines {
 		e := bundleEntry{Commit: l.commit, Claims: l.claims, State: l.state, Reason: l.reason}
 		if l.state == checkPass {
-			data, body, proven, unreviewed, err := buildWarranty(ctx, root, ledger, l.commit)
+			data, body, proven, unreviewed, err := buildWarrantyAfter(ctx, root, ledger, l.commit, nil, baseSHA)
 			if err != nil {
 				e.State, e.Reason = bundleNotExportable, err.Error()
 			} else {

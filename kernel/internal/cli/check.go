@@ -71,6 +71,10 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 	if err != nil {
 		return err
 	}
+	// Business acceptance, after the review rules and FIXED FORWARD (CLI-INV-119).
+	if err := applyAcceptance(ctx, root, ledger, baseSHA, lines); err != nil {
+		return err
+	}
 	listed, err := uncoveredCommits(ctx, root, baseSHA, lines)
 	if err != nil {
 		return err

@@ -48,7 +48,30 @@ const (
 	causeFFOther         = "fixfwd-refused"
 	causeFFLeftOut       = "fixfwd-left-out"
 	causeFixedForward    = "fixed-forward"
+	// Business acceptance (CLI-INV-119): a required change's spec owner has not accepted it.
+	causeAccWaiting  = "acceptance-waiting"
+	causeAccNotMeant = "acceptance-not-what-i-meant"
+	causeAccCantTell = "acceptance-cant-tell"
+	causeAccProblem  = "acceptance-problem"
 )
+
+// acceptanceKinds are the acceptance causes (CLI-INV-87 amended), for nextStep's "Accept this".
+var acceptanceKinds = map[string]bool{causeAccWaiting: true, causeAccNotMeant: true, causeAccCantTell: true, causeAccProblem: true}
+
+// acceptanceCause is the plain words of a CLI-INV-118 reason, "" kind when reason is not one.
+func acceptanceCause(reason string) blockCause {
+	switch {
+	case strings.HasPrefix(reason, "acceptance missing"):
+		return blockCause{Kind: causeAccWaiting, Words: "Waiting for the spec owner's acceptance: an owner of the spec opens the Acceptance page and signs whether this is what they asked for."}
+	case strings.HasPrefix(reason, "not accepted: ") && strings.Contains(reason, " Not what I meant: "):
+		return blockCause{Kind: causeAccNotMeant, Words: "The spec owner says this is not what they meant (" + strings.TrimPrefix(reason, "not accepted: ") + "): fix it in a new commit claiming this spec, or reword the promise."}
+	case strings.HasPrefix(reason, "not accepted: ") && strings.Contains(reason, " Can't tell: "):
+		return blockCause{Kind: causeAccCantTell, Words: "The spec owner can't tell whether this is what they asked for (" + strings.TrimPrefix(reason, "not accepted: ") + "): give them what they need, then they sign again."}
+	case strings.HasPrefix(reason, "acceptance "):
+		return blockCause{Kind: causeAccProblem, Words: "The spec owner's acceptance does not count: " + reason + "."}
+	}
+	return blockCause{}
+}
 
 // blockCause is one line of "Why it's blocked".
 type blockCause struct {
@@ -207,6 +230,10 @@ func changeCauses(in causeInput) []blockCause {
 			out = append(out, blockCause{Kind: causeUnbound, Words: "The claim did not bind to a committed spec: check that the spec folder is committed and the claim is spelled right; `proofbound sync git` says why.", Command: "proofbound sync git"})
 		}
 	case checkBlocked:
+		if c := acceptanceCause(reason); c.Kind != "" {
+			out = append(out, c)
+			break
+		}
 		for _, s := range signedReasons {
 			if rest, ok := strings.CutPrefix(reason, s.prefix); ok {
 				out = append(out, signedCause(s.kind, rest))
@@ -331,6 +358,10 @@ var c1Labels = map[string]string{
 	causeRecordReverted:  "Review record reverted",
 	causeNoSignedReview:  "No signed review counts",
 	causeFixedForward:    "Fixed forward",
+	causeAccWaiting:      "Waiting for the spec owner's acceptance",
+	causeAccNotMeant:     "Not what the owner meant",
+	causeAccCantTell:     "The owner can't tell",
+	causeAccProblem:      "Acceptance does not count",
 }
 
 // c1Label is the C1 exception's title: it follows the first cause ("Unreviewed change" is retired).

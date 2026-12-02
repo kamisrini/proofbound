@@ -53,6 +53,8 @@ var recordFields = map[string][]string{
 	testsSchemaV2: {"schema", "commit", "by", "key", "at", "run", "baseline", "whole", "hunks", "from", "covers"},
 	provSchemaV2:  {"schema", "commit", "by", "key", "at", "files", "warnings", "logs", "from", "covers"},
 	fixfwdSchema:  {"schema", "commit", "change", "base", "covers", "dropped", "records", "by", "key", "at"},
+	// Business acceptance (CLI-INV-118): one change's acceptance at its newest commit.
+	accSchema: {"schema", "commit", "change", "change_intent_sha256", "by", "key", "at", "decisions"},
 }
 
 type outcomeView struct {

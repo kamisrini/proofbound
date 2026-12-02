@@ -1,0 +1,303 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/kamisrini/proofbound/kernel/internal/projections"
+)
+
+// The Acceptance page (docs/plans/business-acceptance-spec.md §3, CLI-INV-118): a spec owner decides,
+// per promise of a change's newest commit and with no diff, whether the change did what they asked.
+
+// acceptPromise is one promise on the page with what the owner can weigh.
+type acceptPromise struct {
+	RequirementID  string           `json:"requirement_id"`
+	RequirementSHA string           `json:"requirement_sha256"`
+	ObligationID   string           `json:"obligation_id"`
+	ID             string           `json:"id"`
+	Statement      string           `json:"statement"`
+	Tests          []acceptTestLine `json:"tests"`
+	Reviewer       string           `json:"reviewer"`
+	AgentNote      string           `json:"agent_note,omitempty"`
+	Decision       string           `json:"decision,omitempty"`
+	Comment        string           `json:"comment,omitempty"`
+}
+
+// acceptTestLine is a quoted test line that names the promise.
+type acceptTestLine struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+// acceptPage is the page's data.
+type acceptPage struct {
+	V        uiView          `json:"-"`
+	Change   string          `json:"change"`
+	Level    string          `json:"level"`
+	N        string          `json:"commit"`
+	Reason   string          `json:"reason"`
+	By       string          `json:"accepted_by,omitempty"`
+	Tests    string          `json:"tests"`
+	Promises []acceptPromise `json:"promises"`
+	// Refusal says why the local key may not sign (not an owner, a writer of the change).
+	Refusal string   `json:"refusal,omitempty"`
+	Owners  []string `json:"owners"`
+}
+
+func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acceptPage, error) {
+	p := acceptPage{V: v, Change: change, Promises: []acceptPromise{}}
+	base := v.Report.Base
+	ledger, err := openStore(ctx, s.root, s.databaseURL)
+	if err != nil {
+		return p, err
+	}
+	defer func() { _ = closeStore(ledger) }()
+	st, err := acceptanceFor(ctx, s.root, ledger, base, change)
+	if err != nil {
+		return p, err
+	}
+	p.Level, p.N, p.Reason, p.By = st.Level, st.N, st.Reason, st.By
+	if st.Level == accOff {
+		return p, fmt.Errorf("acceptance is off for %s: a person turns it on in %s", printableUnit(change), acceptanceConfigPath)
+	}
+	if st.N == "" {
+		return p, errors.New(st.Reason)
+	}
+	targets, _, err := acceptanceTargets(ctx, ledger, st.N)
+	if err != nil {
+		return p, err
+	}
+	// The tests that name each promise, over the whole change from the base (CLI-INV-113).
+	paths := strings.Fields(gitOutput(ctx, s.root, "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", base, st.N))
+	unit := reviewUnit{Commit: st.N, Base: base, Covers: st.Members, Paths: paths}
+	view, _ := benchDiffUnit(ctx, s.root, unit, lineFlags{})
+	var verdicts []draftVerdictObligation
+	for _, t := range targets {
+		verdicts = append(verdicts, draftVerdictObligation{ObligationID: t.ObligationID})
+	}
+	parent := strings.TrimSpace(gitOutput(ctx, s.root, "rev-parse", "--verify", "--quiet", st.N+"^1"))
+	var testPaths []string
+	if cfg, found, err := readTestsConfig(ctx, s.root, parent); found && err == nil {
+		testPaths = cfg.Paths
+	}
+	named := nameLines(view, draftFile{Verdicts: []draftVerdict{{Obligations: verdicts}}}, specFolders(ctx, s.root, st.N), testPaths...)
+	text := map[string]string{}
+	for _, l := range view {
+		if l.Kind == "add" {
+			text[l.Path+"\x00"+fmt.Sprint(l.Line)] = strings.TrimPrefix(l.Text, "+")
+		}
+	}
+	// The project's tests on this change: the review's signed TESTS record, never a single test.
+	p.Tests = "The project's tests' result is not recorded yet (the technical review records it)."
+	if data := headBlob(ctx, s.root, "HEAD", testsRecordPath(st.N)); data != nil {
+		var rec struct{ Baseline string }
+		if json.Unmarshal(data, &rec) == nil {
+			p.Tests = map[string]string{testsPass: "The project's tests pass on this change (the reviewer's signed run).", testsFail: "The project's tests fail on this change.", testsUnreliable: "The project's tests gave different results on the same change: they can't be trusted here."}[rec.Baseline]
+		}
+	}
+	if err := applyProjection(ctx, projections.New(), ledger); err != nil {
+		return p, err
+	}
+	env, err := newAcceptanceEnv(ctx, s.root, ledger, base)
+	if err != nil {
+		return p, err
+	}
+	// What the reviewer decided: only verdict rows check counts (rowReason), else said plainly
+	// (code review M1).
+	reviewed := map[string]string{}
+	if ts, err := reviewTargets(ctx, ledger, st.N); err == nil {
+		var owners []string
+		for _, t := range ts {
+			owners = append(owners, t.owners...)
+		}
+		roles := env.sr.commitRoles(ctx, st.N, owners)
+		for _, t := range ts {
+			k := t.requirementID + "\x00" + t.obligationID
+			for _, r := range t.verdicts {
+				if why := env.sr.rowReason(ctx, r, roles); why == "" {
+					reviewed[k] = "Kept, signed by " + printableUnit(r.reviewer)
+					break
+				} else if reviewed[k] == "" {
+					reviewed[k] = "Marked Kept by " + printableUnit(r.reviewer) + ", but it does not count yet: " + why
+				}
+			}
+		}
+	}
+	// What the agent reviewer said, from the review's AGENT record (a separate AI session).
+	agent := map[string]string{}
+	if data := headBlob(ctx, s.root, "HEAD", agentRecordPath(st.N)); data != nil {
+		var rec struct{ Answer string }
+		var reply agentReply
+		if json.Unmarshal(data, &rec) == nil && json.Unmarshal([]byte(rec.Answer), &reply) == nil {
+			for _, a := range reply.Answers {
+				if strings.HasPrefix(a.Question, "v-") && a.ObligationID != "" {
+					agent[a.ObligationID] = agentWord(a.Outcome) + ": " + a.Reason
+				}
+			}
+		}
+	}
+	decided := map[string]accDecision{}
+	for _, d := range st.Decisions {
+		decided[d.RequirementID+"\x00"+d.ObligationID] = d
+	}
+	for _, t := range targets {
+		ap := acceptPromise{RequirementID: t.RequirementID, RequirementSHA: t.RequirementSHA, ObligationID: t.ObligationID,
+			ID: strings.TrimPrefix(t.ObligationID, "O-"), Statement: t.Statement, Tests: []acceptTestLine{}, AgentNote: agent[t.ObligationID]}
+		if pl := named[t.ObligationID]; pl != nil {
+			for _, ref := range pl.Tests {
+				ap.Tests = append(ap.Tests, acceptTestLine{Path: ref.Path, Line: ref.Line, Text: printableUnit(text[ref.Path+"\x00"+fmt.Sprint(ref.Line)])})
+			}
+		}
+		if words, ok := reviewed[t.RequirementID+"\x00"+t.ObligationID]; ok {
+			ap.Reviewer = words
+		} else {
+			ap.Reviewer = "No signed technical review marks it Kept yet."
+		}
+		if d, ok := decided[t.RequirementID+"\x00"+t.ObligationID]; ok {
+			ap.Decision, ap.Comment = d.Decision, d.Comment
+		}
+		p.Promises = append(p.Promises, ap)
+		if !containsString(p.Owners, t.Owner) {
+			p.Owners = append(p.Owners, t.Owner)
+		}
+	}
+	owners, changed := env.baseOwners(ctx, targets)
+	switch {
+	case v.Actor.Problem != "":
+		p.Refusal = v.Actor.Problem
+	case changed:
+		p.Refusal = "The spec's owner changed in this pull request, so no one can accept it here: change the owner in its own pull request first."
+	default:
+		// check's own rules for the local key (CLI-INV-117, code review M2).
+		switch why := env.acceptorProblem(ctx, v.Actor.Name, owners, st.Members); {
+		case why == "":
+		case why == "acceptance not by a spec owner":
+			p.Refusal = "Your key is named " + printableUnit(v.Actor.Name) + "; this spec's owner is " + printableUnit(strings.Join(owners, ", ")) + ". Only an owner of the spec accepts it."
+		case strings.HasPrefix(why, "acceptance not independent: "):
+			p.Refusal = "You wrote, co-wrote or signed a commit of this change, so you cannot accept it: someone else who owns this spec must."
+		default:
+			p.Refusal = "Your acceptance would not count: " + why + "."
+		}
+	}
+	return p, nil
+}
+
+func (s *uiServer) serveAccept(w http.ResponseWriter, r *http.Request) {
+	if !s.acquire(r.Context()) {
+		s.renderError(w, r, http.StatusServiceUnavailable, errLedgerBusy)
+		return
+	}
+	defer s.release()
+	v, status, err := s.viewLocked(r.Context(), r.URL.Query().Get("base"))
+	if err != nil {
+		s.renderError(w, r, status, err)
+		return
+	}
+	p, err := s.acceptData(r.Context(), v, r.URL.Query().Get("change"))
+	if err != nil {
+		s.renderError(w, r, http.StatusUnprocessableEntity, err)
+		return
+	}
+	s.renderPage(w, r, "accept.html", p, p)
+}
+
+// acceptRequest is the page's POST: the change and one decision per promise.
+type acceptRequest struct {
+	Base      string        `json:"base"`
+	Change    string        `json:"change"`
+	Decisions []accDecision `json:"decisions"`
+}
+
+// serveAcceptAct is POST /act/accept-sign: it checks every promise is decided by an eligible owner,
+// writes and signs ACC-<N12>.json in the working tree, and says how to commit it (the person commits,
+// as the bench's seal: round 1 M6).
+func (s *uiServer) serveAcceptAct(w http.ResponseWriter, r *http.Request) {
+	var req acceptRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || req.Change == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return
+	}
+	if !s.acquire(r.Context()) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": errLedgerBusy.Error()})
+		return
+	}
+	defer s.release()
+	v, status, err := s.viewLocked(r.Context(), req.Base)
+	if err != nil {
+		writeJSON(w, status, map[string]string{"error": err.Error()})
+		return
+	}
+	p, err := s.acceptData(r.Context(), v, req.Change)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		return
+	}
+	if p.Refusal != "" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": p.Refusal})
+		return
+	}
+	got := map[string]accDecision{}
+	for _, d := range req.Decisions {
+		got[d.RequirementID+"\x00"+d.ObligationID] = d
+	}
+	var out []accDecision
+	for _, pr := range p.Promises {
+		d, ok := got[pr.RequirementID+"\x00"+pr.ObligationID]
+		if !ok {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "decide " + pr.ID + " first"})
+			return
+		}
+		if d.RequirementSHA256 != pr.RequirementSHA {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "the words of " + pr.ID + " changed; reload the page"})
+			return
+		}
+		if err := checkAccComment(d.Decision, d.Comment); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": pr.ID + ": " + err.Error()})
+			return
+		}
+		out = append(out, d)
+	}
+	if len(got) != len(out) {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "a decision names no promise of this change; reload the page"})
+		return
+	}
+	ledger, err := openStore(r.Context(), s.root, s.databaseURL)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	_, intentSHA, terr := acceptanceTargets(r.Context(), ledger, p.N)
+	_ = closeStore(ledger)
+	if terr != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": terr.Error()})
+		return
+	}
+	data, err := accRecordBytes(p.N, p.Change, intentSHA, v.Actor.Name, out, v.Actor.key, time.Now().UTC().Format(time.RFC3339))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	rel := accRecordPath(p.N)
+	if err := os.MkdirAll(filepath.Join(s.root, filepath.Dir(rel)), 0o755); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if err := os.WriteFile(filepath.Join(s.root, rel), data, 0o644); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"acceptor": v.Actor.Name + " (key " + v.Actor.Fingerprint + ")", "files": []string{rel},
+		"commit_message": "acceptance " + p.N[:12],
+		"next":           "Commit " + rel + " with the message above on the pull request's branch and push it (git add " + rel + " && git commit -m \"acceptance " + p.N[:12] + "\" && git push)."})
+}

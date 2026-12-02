@@ -54,3 +54,13 @@ is not logged, so its lines read as "no recorded agent edit", the same as lines 
 is a disclosure, never a block: the review still judges every committed line. If you want those lines
 traced, ask your agent to write files with its edit tools. Details:
 [For agent work](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code).
+
+## Our spec owner doesn't read code. How do they sign off?
+
+Turn on business acceptance for the spec (`.proofbound/acceptance.json`, see
+[the quick start](quickstart.md#business-acceptance-the-spec-owner-signs-off-optional)). The owner
+opens an **Acceptance** page with no code on it: each promise, what the technical reviewer decided and
+signed, the tests that name the promise, and an AI note. They mark each promise Accepted, Not what I
+meant, or Can't tell, and sign. With `required`, the change isn't warranted until they accept it; the
+warranty then names both the reviewer and the acceptor. Decision:
+[VD-business-acceptance-signoff-z4n8rr](decisions/VD-business-acceptance-signoff-z4n8rr.md).

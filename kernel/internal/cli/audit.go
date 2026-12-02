@@ -172,6 +172,9 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if err != nil {
 		return rep, err
 	}
+	if err := applyAcceptance(ctx, root, ledger, rep.Base, claims); err != nil { // CLI-INV-119
+		return rep, err
+	}
 	rep.units = auditUnits(ctx, root, rep.Head)
 	listed, err := uncoveredCommits(ctx, root, rep.Base, claims)
 	if err != nil {

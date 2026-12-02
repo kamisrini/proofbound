@@ -6,13 +6,12 @@ As of: 2026-12-02
 
 ## Resume — 2026-12-02
 
-**Exact next action:** findings batch before the owner resumes the ScentBid walkthrough (paused
-mid-PR 2; never change ScentBid from here). Committed: R2-F9/10/11/14 `cd797f2`, R2-F13 docs
-`80ccd13`, R2-F15 `9a504ed`, R2-F12 `c0cf0ad`, R2-F17 (CLI-INV-112..115). Next: `make check` alone on
-HEAD (never with other ledger tests), push; revise `docs/plans/business-acceptance-spec.md` (round 1
-NEEDS_WORK, 6 HIGH; owner scope "Core + optional + agent note", cut the `accept` CLI and
-screenshots), round 2, build. Not pushed since `903b6f7`. Every finding through 2026-12-04 is
-pre-launch scope (v0.3.2). Moving a release tag needs the owner. Launch Sunday 2026-12-06.
+**Exact next action:** every finding R2-F9..F17 is built and committed (R2-F16 business acceptance
+last, CLI-INV-116..120). Next: `make check` alone on HEAD in the scratch worktree (nothing else may
+use port 55432 meanwhile, reviewers included), push, republish v0.3.2 (the owner moves the tag), then
+the owner resumes the ScentBid walkthrough (paused mid-PR 2; never change ScentBid from here; for
+acceptance the owner needs a key named for the spec owner `scentbid-owner`). Every finding through
+2026-12-04 is pre-launch scope; build in full, no trims (owner). Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").

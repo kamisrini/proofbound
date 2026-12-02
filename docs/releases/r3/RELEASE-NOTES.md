@@ -266,6 +266,17 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **Business acceptance: the spec owner signs off** (v0.3.2,
+  [spec](../../plans/business-acceptance-spec.md),
+  [VD-business-acceptance-signoff-z4n8rr](../../decisions/VD-business-acceptance-signoff-z4n8rr.md),
+  CLI-INV-116..120). A spec owner who doesn't read code accepts a change on an **Acceptance** page with
+  no diff (the reviewer's signed decision, the tests that name each promise, the agent's note), per
+  promise: Accepted, Not what I meant, or Can't tell. Turn it on per spec in
+  `.proofbound/acceptance.json` (`off` by default, `optional`, `required`). With `required`, `check`
+  and `warranty export` block the change until its owner accepts it, and the warranty cites the signed
+  acceptance (`warranty verify` prints `accepted_by=`). The setting and owners are read at the pull
+  request's base, so a commit in it cannot lower them. Upgrading: a warranty citing an acceptance does
+  not verify on a binary older than v0.3.2.
 - **The Review bench sorts a change by what vouches for it** (v0.3.2,
   [spec](../../plans/review-triage-spec.md), CLI-INV-112..115). The full code stays on the page, in
   git's order; on top of it, "Read these first" lists the parts no test caught, files outside the

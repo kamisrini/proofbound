@@ -1363,6 +1363,7 @@ var recordSchemas = map[string][]string{
 	"TESTS-":  {testsSchema, testsSchemaV2},
 	"PROV-":   {provSchema, provSchemaV2},
 	"FIXFWD-": {fixfwdSchema},
+	"ACC-":    {accSchema},
 }
 
 // citedRecordProblem is §12's check of one cited record: at HEAD with its digest, verifying by its own
@@ -1406,6 +1407,11 @@ func warrantyV2Problem(ctx context.Context, repo string, b pbwarranty.Body) stri
 	for _, ref := range b.Records {
 		if why := citedRecordProblem(ctx, repo, head, b.Commit, ref); why != "" {
 			return why
+		}
+		if strings.HasPrefix(ref.Path, verdictsDir+"ACC-") {
+			if why := citedAcceptanceProblem(headBlob(ctx, repo, head, ref.Path), b); why != "" {
+				return why
+			}
 		}
 	}
 	if b.FixFwdRecord == nil {

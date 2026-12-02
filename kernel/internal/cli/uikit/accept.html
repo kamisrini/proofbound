@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acceptance · {{.Change}} · {{.V.Repo}}</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body data-base="{{.V.Report.Base}}" data-change="{{.Change}}">
+{{template "top" (dict "Active" "change" "V" .V)}}
+<main class="page">
+<section class="report-head">
+  <p class="eyebrow">Spec owner · Acceptance</p>
+  <h1>Is <code>{{.Change}}</code> what you asked for?</h1>
+  {{template "period" .V}}
+  <p class="muted">Acceptance is <strong>{{.Level}}</strong> for this change. You decide each promise below, from what others checked: there is no code on this page. The technical review is separate and still needed.</p>
+  {{if .Reason}}<p class="ex-outcome bad">Now: {{.Reason}}</p>{{else}}<p class="ex-outcome good">Accepted{{if .By}} by {{.By}}{{end}}.</p>{{end}}
+  <p class="muted small">{{.Tests}}</p>
+</section>
+
+{{if .Refusal}}<p class="ex-outcome bad">{{.Refusal}}</p>{{end}}
+
+<form class="accept-form card">
+{{range $i, $p := .Promises}}
+  <fieldset class="promise" data-requirement="{{$p.RequirementID}}" data-requirement-sha="{{$p.RequirementSHA}}" data-obligation="{{$p.ObligationID}}">
+    <legend><strong>{{$p.ID}}</strong> {{$p.Statement}}</legend>
+    <p><b>What the technical reviewer decided:</b> {{$p.Reviewer}}</p>
+    {{if $p.AgentNote}}<p class="agent-says"><span class="tag tag-agent">AI</span> <b>A separate AI session that read the change, not the person who decides:</b> {{$p.AgentNote}}</p>{{end}}
+    <details class="accept-tests"{{if $p.Tests}} open{{end}}>
+      <summary>The tests that name {{$p.ID}} ({{len $p.Tests}})</summary>
+      <p class="hint">Written with the change, by its author or coding agent. A passing test run shows they ran, not that they check this promise; the technical reviewer's decision above is the check on them.</p>
+      {{if $p.Tests}}<ul>{{range $p.Tests}}<li><code>{{.Path}}</code> line {{.Line}}: <code>{{.Text}}</code></li>{{end}}</ul>{{else}}<p class="muted">No test in this change names {{$p.ID}}.</p>{{end}}
+    </details>
+    <label class="choice"><input type="radio" name="d-{{$i}}" value="ACCEPTED"{{if eq $p.Decision "ACCEPTED"}} checked{{end}}> Accepted: this is what I asked for</label>
+    <label class="choice"><input type="radio" name="d-{{$i}}" value="NOT_WHAT_I_MEANT"{{if eq $p.Decision "NOT_WHAT_I_MEANT"}} checked{{end}}> Not what I meant</label>
+    <label class="choice"><input type="radio" name="d-{{$i}}" value="CANT_TELL"{{if eq $p.Decision "CANT_TELL"}} checked{{end}}> Can't tell</label>
+    <label class="field">Comment (required unless Accepted: what you meant, or what would let you tell; one line, at most 300 characters) <input name="c-{{$i}}" value="{{$p.Comment}}" maxlength="300" autocomplete="off"></label>
+  </fieldset>
+{{end}}
+  <div class="buttons"><button type="button" data-act="accept-sign"{{if .Refusal}} disabled title="{{.Refusal}}"{{end}}>Sign the acceptance</button></div>
+  <p class="msg" role="status"></p>
+  <p class="muted small">Signing writes <code>docs/verification/verdicts/ACC-…json</code> with your key. You then commit and push it to the pull request's branch: you need a checkout of the branch and your declared key. Owners of this spec: {{range $i, $o := .Owners}}{{if $i}}, {{end}}{{$o}}{{end}}.</p>
+</form>
+</main>
+</body>
+</html>

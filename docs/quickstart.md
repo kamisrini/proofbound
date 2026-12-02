@@ -247,6 +247,26 @@ git commit -m "turn off the agent reviewer"
 For one session only: `proofbound ui --no-agent-review`. To use another agent (Codex, a local model)
 or another budget, see [the agent reviewer's settings](plans/agent-reviewer-spec.md#2-what-the-agent-is-given-and-must-answer).
 
+### Business acceptance: the spec owner signs off (optional)
+
+The technical review checks the code. A spec's owner, often not someone who reads code, can also sign
+whether a change is what they asked for, on an **Acceptance** page with no code: each promise, the
+technical reviewer's signed decision, the tests that name the promise (written with the change, and
+labelled so), and the agent reviewer's note. Turn it on per spec, in a commit of your own:
+
+```bash
+printf '{"specs": {"001-my-feature": "required"}}\n' > .proofbound/acceptance.json
+git add .proofbound/acceptance.json
+git commit -m "require the spec owner's acceptance for 001-my-feature"
+```
+
+`required`: a change is not WARRANTED until a spec owner accepts every promise. `optional`: the
+warranty names the acceptor when there is one. `off` (the default): nothing changes. The owner needs
+their own signing key, declared under the owner's name in the sdd profile (`proofbound keys init --name
+<owner>`), and must not have written the change. They open the **Accept this** link on the Changes
+page, decide each promise (Accepted, Not what I meant, Can't tell), sign, and commit the record it
+writes to the pull request's branch.
+
 ## Troubleshooting
 
 | You see | Do this |
