@@ -45,3 +45,12 @@ page until a later pull request delivers them. How: [Promises](promises.md). Dec
 
 The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
 a writer. See [Working alone?](quickstart.md#4-declare-the-reviewers-signing-keys) in the quick start.
+
+## Why does the review say "no recorded agent edit" for code my agent wrote?
+
+Proofbound's Claude Code hook logs the lines an agent adds with its Edit, Write and MultiEdit tools.
+A file the agent writes through a shell command instead (`cat > file <<'EOF'`, `sed -i`, a script)
+is not logged, so its lines read as "no recorded agent edit", the same as lines a person typed. This
+is a disclosure, never a block: the review still judges every committed line. If you want those lines
+traced, ask your agent to write files with its edit tools. Details:
+[For agent work](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code).

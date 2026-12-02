@@ -580,7 +580,9 @@ deny: proofbound: .claude/settings.json holds this agent's hooks. Edit this file
 - **Each edit's added lines are logged** by the second hook (hashes only, in the repository's git
   folder), so `review draft` says which Claude Code session wrote each committed line, and names the
   lines no recorded agent edit wrote. `proofbound report agents <base>` then shows how each agent's
-  changes fared in review.
+  changes fared in review. Only the agent's Edit, Write and MultiEdit calls are logged: a file it
+  writes through a shell command (`cat > file <<'EOF'`, `sed -i`, a script) reads as "no recorded
+  agent edit", the same as a person's lines.
 
 All of this is early feedback: an agent can get around it through a shell command, so review still
 judges every committed line (controls C10 and C12), and the pull-request check is what enforces.
