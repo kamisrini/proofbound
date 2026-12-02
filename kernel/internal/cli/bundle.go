@@ -181,38 +181,73 @@ func warrantyBundle(ctx context.Context, root string, ledger *store.Store, base,
 	return nil
 }
 
-// bundleKeyHints is R2-F19 (CLI-INV-122): when an entry fails because a review or acceptance key was
-// declared inside the bundle's range, the rule stays (a key added in the range never counts, since a
-// bundle cannot tell one pull request from the next), and each such key gets one line naming the
-// commit that last declared or changed it, from which a bundle would count it.
+// bundleKeyHints is R2-F19 (CLI-INV-122): when entries are blocked because a review or acceptance key
+// was not declared at the bundle's base, the rule stays (a key added in the range never counts, since
+// a bundle cannot tell one pull request from the next). For each blocking key, one line says which
+// commit on HEAD's first-parent line last declared, changed or removed it (merges included: code
+// review L1), or that none in the range declares it; then one line names the newest of those commits
+// to bundle from, when a bundle from there would count every blocking key (code review M2).
 func bundleKeyHints(ctx context.Context, root string, ix bundleIndex) []string {
-	hit := false
+	const marker = "key not declared at the base: "
+	blocking := map[string]bool{}
+	var order []string
 	for _, e := range ix.Entries {
-		if strings.Contains(e.Reason, "key not declared at the base") {
-			hit = true
-			break
+		i := strings.Index(e.Reason, marker)
+		if i < 0 {
+			continue
+		}
+		shown, _, _ := strings.Cut(e.Reason[i+len(marker):], " (")
+		if shown = strings.TrimSpace(shown); shown != "" && !blocking[shown] {
+			blocking[shown] = true
+			order = append(order, shown)
 		}
 	}
-	if !hit {
+	if len(order) == 0 {
 		return nil
 	}
-	var out []string
-	seen := map[string]bool{}
-	for _, line := range strings.Split(gitOutput(ctx, root, "-c", "core.quotePath=false", "log", "--format=%x00%H %s", "--name-only", "--end-of-options", ix.Base+".."+ix.Head, "--", ".proofbound/keys"), "\x00") {
-		head, files, _ := strings.Cut(strings.TrimSpace(line), "\n")
+	type change struct{ sha, subject, path string }
+	newest := map[string]change{}
+	for _, entry := range strings.Split(gitOutput(ctx, root, "-c", "core.quotePath=false", "log", "--first-parent", "-m", "--format=%x00%H %s", "--name-only", "--end-of-options", ix.Base+".."+ix.Head, "--", pbwarranty.KeysDir), "\x00") {
+		head, files, _ := strings.Cut(strings.TrimSpace(entry), "\n")
 		sha, subject, _ := strings.Cut(head, " ")
 		if len(sha) < 12 {
 			continue
 		}
 		for _, f := range strings.Split(files, "\n") {
-			name := strings.TrimSuffix(filepath.Base(strings.TrimSpace(f)), ".pub")
-			if !strings.HasSuffix(strings.TrimSpace(f), ".pub") || seen[name] {
+			f = strings.TrimSpace(f)
+			if !strings.HasSuffix(f, ".pub") {
 				continue
 			}
-			seen[name] = true
-			out = append(out, fmt.Sprintf("note: %s's key was declared or changed in %s %s, after this bundle's base %s; a key added in the range never counts, so bundle from that commit or later: `proofbound warranty bundle %s`",
-				printableUnit(name), sha[:12], printableUnit(subject), ix.Base[:12], sha[:12]))
+			shown := printableUnit(strings.TrimSuffix(filepath.Base(f), ".pub"))
+			if _, seen := newest[shown]; !seen && blocking[shown] {
+				newest[shown] = change{sha, subject, f}
+			}
 		}
+	}
+	var out []string
+	from, fromAt, usable := "", -1, true
+	commits := strings.Fields(gitOutput(ctx, root, "rev-list", "--first-parent", "--end-of-options", ix.Base+".."+ix.Head))
+	for _, name := range order {
+		c, ok := newest[name]
+		switch {
+		case !ok:
+			usable = false
+			out = append(out, fmt.Sprintf("note: %s's key is not declared at this bundle's base %s, and no commit in the range declares it: a later base cannot count it", name, ix.Base[:12]))
+		case gitOutput(ctx, root, "ls-tree", "--name-only", "--end-of-options", ix.Head, "--", c.path) == "":
+			usable = false
+			out = append(out, fmt.Sprintf("note: %s's key was removed in %s %s: a removed key never counts", name, c.sha[:12], printableUnit(c.subject)))
+		default:
+			out = append(out, fmt.Sprintf("note: %s's key was declared or changed in %s %s, after this bundle's base %s; a key added in the range never counts", name, c.sha[:12], printableUnit(c.subject), ix.Base[:12]))
+			// The newest is the one nearest HEAD on the first-parent line.
+			for i, x := range commits {
+				if x == c.sha && (fromAt < 0 || i < fromAt) {
+					from, fromAt = c.sha, i
+				}
+			}
+		}
+	}
+	if usable && from != "" {
+		out = append(out, fmt.Sprintf("note: bundle from %s or later to count these keys: `proofbound warranty bundle %s`", from[:12], from[:12]))
 	}
 	return out
 }
@@ -288,7 +323,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 					}
 				}
 				sort.Strings(e.ReviewersMissing)
-				e.AcceptedBy = strings.TrimPrefix(acceptedBy(ctx, root, body), " accepted_by=")
+				e.AcceptedBy = acceptorOf(ctx, root, body)
 			}
 		}
 		if l.state == checkFixedForward {
@@ -385,7 +420,7 @@ func verifyPage(ix bundleIndex) string {
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s | %s | %s |\n", e.Commit[:12], mdCell(e.Claims), mdCell(state), file, dash(e.ReviewersProven), dash(e.ReviewersMissing), dash(accepted))
 	}
 	if len(ix.Entries) == 0 {
-		b.WriteString("| — | — | no commit in this range claims a spec | — | — | — |\n")
+		b.WriteString("| — | — | no commit in this range claims a spec | — | — | — | — |\n")
 	}
 	if len(ix.Waived) > 0 {
 		b.WriteString("\n## Waived commits\n\nThese commits claim no spec. Each was allowed by a waiver committed before it and signed by\nsomeone who did not make it. They carry no warranty.\n\n")

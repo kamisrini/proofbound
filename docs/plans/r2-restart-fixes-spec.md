@@ -23,24 +23,43 @@ and `reviewedView` has no `Triage` field.
 
 **Rule.** One list, `trackedProofbound`, holds the exceptions: `sdd-profile.json`, `keys/`, `waivers/`,
 `tests.json`, `agent-review.json`, `acceptance.json`. `init` appends `.proofbound/*` and the list.
-`keys init` appends the whole list when `.gitignore` has init's `.proofbound/*` line (a repository set
-up by an older init; the spec owner runs `keys init` before acceptance), else only `!.proofbound/keys/`
-as today. Lines already present are not repeated.
+`keys init` appends the whole list when git ignores `.proofbound/acceptance.json` here (`git
+check-ignore --no-index`: a repository set up by an older init, or by hand; the spec owner runs `keys
+init` before acceptance), else only `!.proofbound/keys/` as today, and does so also when it then
+refuses because the key is declared already. Lines already present are not repeated.
 
 ## 3. The bundle names the commit to bundle from (R2-F19, CLI-INV-122)
 
 **Rule.** Unchanged: a bundle counts a key only when declared, with the same public key, at its base
 and at HEAD. New: when any entry's reason contains `key not declared at the base` (review or
-acceptance), `warranty bundle` prints, after the entries and the summary, one line per key file
-changed in `base..HEAD` under `.proofbound/keys/`, newest change first: `note: <name>'s key was declared
-or changed in <sha12> <subject>, after this bundle's base <base12>; a key added in the range never
-counts, so bundle from that commit or later: `proofbound warranty bundle <sha12>``. No entry, no line.
+acceptance; both reasons name the key, the acceptance one now as `acceptance key not declared at the
+base: <name>`), `warranty bundle` prints, after the entries and the summary, one line per **blocking**
+key, from `git log --first-parent -m` over `base..HEAD` (so a key brought in by a merge names the
+merge): `note: <name>'s key was declared or changed in <sha12> <subject>, after this bundle's base
+<base12>; a key added in the range never counts`; or, when the key file is gone at HEAD, `note: <name>'s
+key was removed in <sha12> <subject>: a removed key never counts`; or, when no commit in the range
+touches it, `note: <name>'s key is not declared at this bundle's base <base12>, and no commit in the
+range declares it: a later base cannot count it`. Then, only when every blocking key has a commit that
+declared it and none was removed, one line `note: bundle from <sha12> or later to count these keys:
+`proofbound warranty bundle <sha12>``, the newest of those commits on the first-parent line. No
+blocked entry, no line.
 
 ## 4. The bundle names the acceptor (R2-F21, CLI-INV-123)
 
 **Rule.** A VALID or UNREVIEWED bundle entry whose warranty cites an ACC record (CLI-INV-120) carries
 `accepted_by` in `index.json`, ` accepted_by=<name>` on its line, and a name in VERIFY.md's new
 "Accepted by" column (`—` when none).
+
+## Code review (non-author, 2026-12-02): NEEDS_WORK, fixed
+- MED-1 `keys init` refused an existing key before the `.gitignore` step, so the spec owner of an
+  earlier round never got the line: the step now runs on that path too.
+- MED-2 the hints named every key changed in the range and said "bundle from" each: now only blocking
+  keys, one bundle-from line, and the never-declared and removed cases say a later base won't help.
+- LOW-1 merges (no files in plain `git log`; side-branch commits named): `--first-parent -m`. LOW-2
+  `.proofbound/*` matched as text: asked of git. LOW-3 `accepted_by` stored escaped in index.json: the
+  raw name. LOW-5 VERIFY.md's empty-range row had 6 cells: 7. LOW-4 (the acceptor read from HEAD, not
+  checked against the cited digest in `acceptedBy`) and LOW-6 (no rendered-page check of the agent's
+  line notes) recorded in `DEF-R2-RESTART-LOWS-001`.
 
 ## Non-goals
 - Judging a bundle's keys per pull request, or an option to choose the key base (the VD says why).
@@ -53,7 +72,12 @@ counts, so bundle from that commit or later: `proofbound warranty bundle <sha12>
   `keys init`, `git check-ignore` says it, the keys, `tests.json` and `agent-review.json` are not
   ignored, `.proofbound/db` and drafts still are, and no line is repeated; a repository without init's
   line gets only the keys line; `init`'s `.gitignore` snapshot includes the new line.
-- §3: no hint when nothing is blocked by a key; with one entry blocked, one line per key changed in the
-  range, naming its newest change only; an acceptance-key reason gives the same lines.
+- §2 (review M1): with the key declared already, `keys init` refuses and acceptance.json is no longer
+  ignored; with the upgrade removed on that path, the test fails (positive control).
+- §3: no hint when nothing is blocked by a key; lines only for blocking keys (review and acceptance),
+  each naming its newest first-parent change (a merge for a key from a merged branch, never the side
+  commit), never a key that blocks nothing; the bundle-from line names the newest; a key never declared
+  or removed gets its own line and no bundle-from line; emitting every changed key fails the test
+  (positive control).
 - §4: the acceptance end-to-end bundle's line, `index.json` and VERIFY.md name the acceptor; with the
   old `bundle.go` they do not (positive control).

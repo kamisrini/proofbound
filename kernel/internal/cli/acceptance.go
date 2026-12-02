@@ -270,7 +270,7 @@ func (e *acceptanceEnv) acceptorProblem(ctx context.Context, by string, owners, 
 		return "acceptance key missing at HEAD"
 	}
 	if baseKey := e.sr.baseKeys[by]; baseKey == nil || !baseKey.Equal(headKey) {
-		return "acceptance key not declared at the base"
+		return "acceptance key not declared at the base: " + printableUnit(by)
 	}
 	for _, keys := range []map[string]ed25519.PublicKey{e.sr.baseKeys, e.sr.headKeys} {
 		for other, k := range keys {
@@ -633,11 +633,20 @@ func citedAcceptanceProblem(data []byte, b pbwarranty.Body) string {
 // acceptedBy is " accepted_by=<name>" for `warranty verify`'s VALID line when the body cites an
 // acceptance (CLI-INV-120; verify has already checked it), "" otherwise, so other lines are unchanged.
 func acceptedBy(ctx context.Context, repo string, b pbwarranty.Body) string {
+	if by := acceptorOf(ctx, repo, b); by != "" {
+		return " accepted_by=" + printableUnit(by)
+	}
+	return ""
+}
+
+// acceptorOf is the raw name in the ACC record b cites, read at repo's HEAD ("" when none); the
+// bundle's index.json stores it unescaped, as it stores reviewers (code review L3).
+func acceptorOf(ctx context.Context, repo string, b pbwarranty.Body) string {
 	for _, ref := range b.Records {
 		if strings.HasPrefix(ref.Path, verdictsDir+"ACC-") && repo != "" {
 			var f struct{ By string }
 			if json.Unmarshal(headBlob(ctx, repo, "HEAD", ref.Path), &f) == nil && f.By != "" {
-				return " accepted_by=" + printableUnit(f.By)
+				return f.By
 			}
 		}
 	}

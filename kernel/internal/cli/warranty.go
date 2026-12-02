@@ -33,6 +33,10 @@ func keysInit(ctx context.Context, root, name string, output io.Writer) error {
 	}
 	pubPath := filepath.Join(root, filepath.FromSlash(pbwarranty.KeysDir), name+".pub")
 	if _, err := os.Lstat(pubPath); err == nil {
+		// The key is declared already; the .gitignore upgrade still applies (code review M1).
+		if err := upgradeGitignore(ctx, output, root); err != nil {
+			return err
+		}
 		return fmt.Errorf("keys init: %s exists", pubPath)
 	}
 	path, err := pbwarranty.KeyPath()
@@ -63,12 +67,7 @@ func keysInit(ctx context.Context, root, name string, output io.Writer) error {
 	if err := os.WriteFile(pubPath, []byte(pbwarranty.PubLine(pub)), 0o644); err != nil {
 		return err
 	}
-	// A repository set up by an older init also gets the exceptions added since (R2-F20).
-	ignoreLines := []string{"!.proofbound/keys/"}
-	if gitignoreIgnoresProofbound(root) {
-		ignoreLines = trackedProofbound
-	}
-	if err := appendMissingLines(output, root, ".gitignore", ignoreLines); err != nil {
+	if err := upgradeGitignore(ctx, output, root); err != nil {
 		return err
 	}
 	private := "private %s (never commit it)\n"

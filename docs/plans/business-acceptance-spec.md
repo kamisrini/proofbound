@@ -95,7 +95,7 @@ BLOCKED, with the first applying reason, unless N's ACC record at HEAD holds:
 |---|---|
 | no record | `acceptance missing: a spec owner signs it on the Acceptance page` |
 | record names another commit or change, or another change-intent revision than N binds | `acceptance is of another commit` |
-| signature / key | `acceptance not signed`, `acceptance signature does not verify`, `acceptance key not declared at the base`, `acceptance key missing at HEAD`, `acceptance key shared by two names` |
+| signature / key | `acceptance not signed`, `acceptance signature does not verify`, `acceptance key not declared at the base: <name>` (the name added by R2-F19), `acceptance key missing at HEAD`, `acceptance key shared by two names` |
 | not an owner, or not independent | `acceptance not by a spec owner`, `acceptance not independent: <name> is <role> of this change` |
 | a promise missing, or other words | `acceptance does not cover <id>`, `acceptance is of other words for <id>` |
 | a decision | `not accepted: <id> Not what I meant: <comment>`, `not accepted: <id> Can't tell: <comment>` |

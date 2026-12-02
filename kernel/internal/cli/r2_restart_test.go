@@ -60,7 +60,24 @@ func TestAcceptanceSettingIsNotIgnored(t *testing.T) {
 		seen[l] = true
 	}
 
-	// No init: nothing under .proofbound/ is ignored, and only the keys line is added.
+	// The owner's key declared already (an earlier round): keys init refuses, and still upgrades
+	// .gitignore (code review M1).
+	again := newRepo(".proofbound/*\n!.proofbound/keys/\n")
+	if err := os.MkdirAll(filepath.Join(again, ".proofbound", "keys"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(again, ".proofbound", "keys", "owner.pub"), []byte("ed25519 aa\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := keysInit(ctx, again, "owner", &out); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Fatalf("an existing key: %v", err)
+	}
+	if ignored(again, acceptanceConfigPath) {
+		t.Errorf("with the key declared already, acceptance.json is still ignored:\n%s", out.String())
+	}
+
+		// No init: nothing under .proofbound/ is ignored, and only the keys line is added.
 	plain := newRepo("node_modules\n")
 	out.Reset()
 	if err := keysInit(ctx, plain, "owner", &out); err != nil {
@@ -71,9 +88,10 @@ func TestAcceptanceSettingIsNotIgnored(t *testing.T) {
 	}
 }
 
-// TestBundleKeyHints is R2-F19 (CLI-INV-122): a bundle entry blocked because a key was declared inside
-// the bundle's range keeps its reason (the rule stands), and the bundle names, per key changed in the
-// range, the commit that last declared or changed it, to bundle from.
+// TestBundleKeyHints is R2-F19 (CLI-INV-122): a bundle entry blocked because a key was not declared
+// at the bundle's base keeps its reason (the rule stands); the bundle names, for each blocking key
+// only, the first-parent commit that last declared, changed or removed it (a merge included), or that
+// none declares it, and the newest such commit to bundle from when that would count them all.
 func TestBundleKeyHints(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -84,45 +102,77 @@ func TestBundleKeyHints(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	commit := func(path, body, msg string) string {
+	write := func(path, body string) {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(dir, path), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	commit := func(path, body, msg string) string {
+		write(path, body)
 		git("add", "-A")
 		git("commit", "-qm", msg)
 		return git("rev-parse", "HEAD")
 	}
-	git("init", "-q")
+	git("init", "-q", "-b", "main")
 	base := commit("README.md", "x\n", "before Proofbound")
 	first := commit(".proofbound/keys/ana.pub", "ed25519 aa\n", "declare ana's signing key")
 	commit("src/a.sh", "echo\n", "code")
-	changed := commit(".proofbound/keys/ana.pub", "ed25519 bb\n", "replace ana's key")
-	owner := commit(".proofbound/keys/owner.pub", "ed25519 cc\n", "declare the owner's key")
+	// bob's key arrives through a merged pull request: the hint names the merge, on the first-parent line.
+	git("checkout", "-qb", "keys")
+	side := commit(".proofbound/keys/bob.pub", "ed25519 bb\n", "declare bob's key")
+	git("checkout", "-q", "main")
+	commit("src/c.sh", "echo\n", "parallel work on main")
+	git("merge", "-q", "--no-ff", "-m", "merge the keys pull request", "keys")
+	merge := git("rev-parse", "HEAD")
+	changed := commit(".proofbound/keys/ana.pub", "ed25519 a2\n", "replace ana's key")
+	unrelated := commit(".proofbound/keys/zed.pub", "ed25519 zz\n", "declare zed's key")
+	gone := commit(".proofbound/keys/old.pub", "ed25519 oo\n", "declare old's key")
+	git("rm", "-q", ".proofbound/keys/old.pub")
+	git("commit", "-qm", "remove old's key")
+	removed := git("rev-parse", "HEAD")
 	head := commit("src/b.sh", "echo\n", "more code")
+	_ = gone
 
+	blocked := func(name string) bundleEntry {
+		return bundleEntry{Commit: head, State: checkBlocked, Reason: "review key not declared at the base: " + name + " (added or changed in this range; declare it in an earlier pull request)"}
+	}
 	ix := bundleIndex{Base: base, Head: head, Entries: []bundleEntry{{Commit: head, State: checkPass}}}
 	if got := bundleKeyHints(ctx, dir, ix); got != nil {
 		t.Fatalf("hints with nothing blocked by a key: %v", got)
 	}
-	ix.Entries = append(ix.Entries, bundleEntry{Commit: head, State: checkBlocked, Reason: "review key not declared at the base: ana (added or changed in this range; declare it in an earlier pull request)"})
+
+	ix.Entries = append(ix.Entries, blocked("ana"), blocked("bob"), bundleEntry{Commit: head, State: checkBlocked, Reason: "acceptance key not declared at the base: ana"})
 	got := strings.Join(bundleKeyHints(ctx, dir, ix), "\n")
 	for _, want := range []string{
-		"note: ana's key was declared or changed in " + changed[:12] + " replace ana's key, after this bundle's base " + base[:12] + "; a key added in the range never counts, so bundle from that commit or later: `proofbound warranty bundle " + changed[:12] + "`",
-		"note: owner's key was declared or changed in " + owner[:12] + " declare the owner's key",
+		"note: ana's key was declared or changed in " + changed[:12] + " replace ana's key, after this bundle's base " + base[:12] + "; a key added in the range never counts",
+		"note: bob's key was declared or changed in " + merge[:12] + " merge the keys pull request,",
+		"note: bundle from " + changed[:12] + " or later to count these keys: `proofbound warranty bundle " + changed[:12] + "`",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("hints, want %q:\n%s", want, got)
 		}
 	}
-	if strings.Contains(got, first[:12]) || strings.Count(got, "note: ana's") != 1 {
-		t.Errorf("ana's key is named by an older commit, or twice:\n%s", got)
+	for _, bad := range []string{first[:12], side[:12], unrelated[:12], "zed", "old"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("hints name %q (an older change, a side-branch commit, or a key that blocks nothing):\n%s", bad, got)
+		}
 	}
-	// An acceptance key gets the same hint.
-	ix.Entries[1].Reason = "acceptance key not declared at the base"
-	if got := bundleKeyHints(ctx, dir, ix); len(got) != 2 {
-		t.Errorf("acceptance key: %v", got)
+	if strings.Count(got, "note: ana's") != 1 || strings.Count(got, "\n")+1 != 3 {
+		t.Errorf("want one line per blocking key and one to bundle from:\n%s", got)
+	}
+
+	// A key never declared, or removed, cannot be counted from a later base: no bundle-from line.
+	for name, want := range map[string]string{
+		"carol": "note: carol's key is not declared at this bundle's base " + base[:12] + ", and no commit in the range declares it",
+		"old":   "note: old's key was removed in " + removed[:12] + " remove old's key: a removed key never counts",
+	} {
+		ix.Entries = []bundleEntry{blocked("ana"), blocked(name)}
+		got := strings.Join(bundleKeyHints(ctx, dir, ix), "\n")
+		if !strings.Contains(got, want) || strings.Contains(got, "bundle from") {
+			t.Errorf("%s: want %q and no bundle-from line:\n%s", name, want, got)
+		}
 	}
 }

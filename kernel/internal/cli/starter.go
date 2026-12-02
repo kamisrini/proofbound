@@ -146,18 +146,15 @@ func writeNew(output io.Writer, dir, rel, content string, mode os.FileMode) erro
 // acceptance.json was missing, so `git add` refused it).
 var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath}
 
-// gitignoreIgnoresProofbound says whether root's .gitignore has init's `.proofbound/*` line.
-func gitignoreIgnoresProofbound(root string) bool {
-	data, err := os.ReadFile(filepath.Join(root, ".gitignore"))
-	if err != nil {
-		return false
+// upgradeGitignore is `keys init`'s .gitignore step (CLI-INV-121): the committed files' exceptions
+// when git ignores Proofbound's files here (init's `.proofbound/*`, written by an older init or by
+// hand; asked of git, not matched as text: code review L2), else only `!.proofbound/keys/`.
+func upgradeGitignore(ctx context.Context, output io.Writer, root string) error {
+	lines := []string{"!.proofbound/keys/"}
+	if exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--no-index", "--", acceptanceConfigPath).Run() == nil {
+		lines = trackedProofbound
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if strings.TrimSpace(line) == ".proofbound/*" {
-			return true
-		}
-	}
-	return false
+	return appendMissingLines(output, root, ".gitignore", lines)
 }
 
 func appendMissingLines(output io.Writer, root, rel string, lines []string) error {
