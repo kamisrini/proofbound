@@ -6,12 +6,11 @@ As of: 2026-12-02
 
 ## Resume — 2026-12-02
 
-**Exact next action:** every finding R2-F9..F17 is built and committed (R2-F16 business acceptance
-last, CLI-INV-116..120). Next: `make check` alone on HEAD in the scratch worktree (nothing else may
-use port 55432 meanwhile, reviewers included), push, republish v0.3.2 (the owner moves the tag), then
-the owner resumes the ScentBid walkthrough (paused mid-PR 2; never change ScentBid from here; for
-acceptance the owner needs a key named for the spec owner `scentbid-owner`). Every finding through
-2026-12-04 is pre-launch scope; build in full, no trims (owner). Launch Sunday 2026-12-06.
+**Exact next action:** v0.3.2 is republished signed at `5a40134` with every finding R2-F9..F17
+(gate green, clean-HOME install identical, fresh-repo PR check WARRANTED 1 of 1). Next: the owner
+resumes the ScentBid walkthrough (paused mid-PR 2; never change ScentBid from here; for acceptance the
+owner needs a key named for the spec owner `scentbid-owner`). New findings go in the journal and are
+built in full before launch, no trims (owner). Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
