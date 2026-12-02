@@ -6,12 +6,11 @@ As of: 2026-12-02
 
 ## Resume — 2026-12-02
 
-**Exact next action:** v0.3.2 is republished at `5a40134`. The ScentBid walkthrough restarts from the
-top on the rewritten offline page `notes/tmp/first-warranty-scentbid.md` (section 1 proven on a scratch
-clone). New findings R2-F18 (review triage never rendered on the review page), R2-F19 (bundle judges
-keys at the bundle's base), R2-F20 (init's .gitignore misses acceptance.json), R2-F21 (LOW: bundle line
-lacks accepted_by) are in the journal; the page works around F19/F20. Owner decides whether to fix
-before walking. Never change ScentBid from here. Build in full, no trims. Launch Sunday 2026-12-06.
+**Exact next action:** R2-F18..F21 are built (`6d59af0`..`3a741d3`, gate green, pushed); next: republish
+v0.3.2 at HEAD (the owner moves the tag), then the owner walks ScentBid from the top on the offline
+page `notes/tmp/first-warranty-scentbid.md` (section 1 proven on a scratch clone; it now relies on
+the fixes, so the new build first). Never change ScentBid from here. Build every new finding in full,
+no trims. The gate's kernel test timeout is 45m (`DEF-CLI-TEST-RUNTIME-001`). Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
