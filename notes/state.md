@@ -6,14 +6,15 @@ As of: 2026-12-02
 
 ## Resume — 2026-12-02
 
-**Exact next action:** build the ScentBid round-2 findings batch before the owner resumes the
-ScentBid "Your first warranty" walkthrough (owner stopped it mid-PR 2 to have these fixed first). Order:
-R2-F9, R2-F10, R2-F11, R2-F14 (small), R2-F12, R2-F13 (investigate), R2-F15 (agent reviewer on by
-default), R2-F17 (`DEF-REVIEW-TRIAGE-001`), R2-F16 (`VD-business-acceptance-signoff-z4n8rr`,
-`DEF-BUSINESS-ACCEPTANCE-001`). Findings listed in `notes/journal/2026-12-01.md`. Owner: every
-finding found through 2026-12-04 is pre-launch scope, folded into v0.3.2. ScentBid PR 2
-(`pr2-buyer-requests`, fix `a7461de`) is unsealed; the walkthrough resumes there. Never change
-ScentBid from here. Moving a release tag needs the owner. Launch Sunday 2026-12-06.
+**Exact next action:** findings batch before the owner resumes the ScentBid "Your first warranty"
+walkthrough (paused mid-PR 2; never change ScentBid from here, owner 2026-12-02). Done: R2-F9, F10,
+F11, F14 (`CI-r2-walkthrough-fixes-vojvsg`, CLI-INV-108..110). Next: R2-F12 (skip clarity questions
+when the spec revision is already fully Verifiable: the gate keys reviews by revision), R2-F13 (cause
+confirmed: the agent wrote most files with shell heredocs, and the PostToolUse hook records only
+Write/Edit/MultiEdit; ask the owner which fix), R2-F15 (agent reviewer on by default), R2-F17
+(`DEF-REVIEW-TRIAGE-001`), R2-F16 (`VD-business-acceptance-signoff-z4n8rr`). Findings in
+`notes/journal/2026-12-01.md`. Every finding through 2026-12-04 is pre-launch scope (v0.3.2).
+Moving a release tag needs the owner. Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").

@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -279,6 +280,73 @@ func resolveCommit(ctx context.Context, root, arg string) (string, error) {
 	return sha, nil
 }
 
+// branchClaimWalk caps the first-parent walk of resolveClaimingCommit (CLI-INV-108).
+const branchClaimWalk = 200
+
+// resolveClaimingCommit is resolveCommit for `review draft` and `warranty export` (CLI-INV-108): when
+// arg names a branch exactly and its tip has no claim line, the walk down the branch's first parents
+// (stopping at the default branch) passes commits that claim nothing and change only housekeeping
+// paths, and the first commit with a claim line is used instead, with a note. Anything else (not a
+// branch, a tip with a claim line, well-formed or not, a non-claiming commit that changes code, or
+// no claiming commit) resolves as resolveCommit.
+func resolveClaimingCommit(ctx context.Context, root, arg string, output io.Writer) (string, error) {
+	sha, err := resolveCommit(ctx, root, arg)
+	if err != nil || namesBranch(ctx, root, arg) != sha || hasClaimLine(ctx, root, sha) {
+		return sha, err
+	}
+	args := []string{"rev-list", "--first-parent", "--max-count", strconv.Itoa(branchClaimWalk), sha}
+	if up, _ := defaultBranch(ctx, root); up != "" {
+		args = append(args, "--not", up)
+	}
+	for _, c := range strings.Fields(gitOutput(ctx, root, args...)) {
+		if hasClaimLine(ctx, root, c) {
+			subject := strings.TrimSpace(gitOutput(ctx, root, "log", "-1", "--format=%s", c))
+			if _, err := fmt.Fprintf(output, "note: %s's last commit %s claims no change; using %s %s, its last commit that does\n", arg, sha[:12], c[:12], printableUnit(subject)); err != nil {
+				return "", err
+			}
+			return c, nil
+		}
+		if !onlyHousekeeping(ctx, root, c) {
+			break // a commit that changes code without a claim: today's errors are the honest answer
+		}
+	}
+	return sha, nil
+}
+
+// namesBranch is the commit of the local or remote-tracking branch named exactly arg, "" when arg
+// names none.
+func namesBranch(ctx context.Context, root, arg string) string {
+	if arg == "" || strings.HasPrefix(arg, "-") {
+		return ""
+	}
+	for _, ref := range []string{"refs/heads/" + arg, "refs/remotes/" + arg} {
+		// show-ref takes only an exact ref name, never an expression such as pr2~0.
+		if sha := strings.TrimSpace(gitOutput(ctx, root, "show-ref", "--verify", "--hash", ref)); len(sha) == 40 {
+			return sha
+		}
+	}
+	return ""
+}
+
+// hasClaimLine reports whether commit c's message has an `Intent: sdd:` line, well-formed or not.
+func hasClaimLine(ctx context.Context, root, c string) bool {
+	names, malformed := claimLines(gitOutput(ctx, root, "log", "-1", "--format=%B", c))
+	return len(names) > 0 || len(malformed) > 0
+}
+
+// onlyHousekeeping reports whether non-merge commit c changes only housekeeping paths (CLI-INV-33).
+func onlyHousekeeping(ctx context.Context, root, c string) bool {
+	if isMerge(ctx, root, c) {
+		return false
+	}
+	for _, p := range strings.Split(gitOutput(ctx, root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", c), "\x00") {
+		if p != "" && !housekeepingPath(p) {
+			return false
+		}
+	}
+	return true
+}
+
 // reviewDraft writes .proofbound/drafts/<sha>/draft.json for every sdd change the commit's latest
 // ledgered git event binds, with every obligation statement, and prints them.
 func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg string, output io.Writer) error {
@@ -289,7 +357,7 @@ func reviewDraft(ctx context.Context, root string, ledger *store.Store, arg stri
 // not empty the draft is a review of the whole change from that base (by default the merge base
 // with the upstream, then with origin/HEAD); otherwise it is today's one-commit review.
 func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg, baseFlag string, output io.Writer) error {
-	sha, err := resolveCommit(ctx, root, arg)
+	sha, err := resolveClaimingCommit(ctx, root, arg, output)
 	if err != nil {
 		return err
 	}

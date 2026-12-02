@@ -177,7 +177,9 @@ no task
 
 **What just happened.** The `prepare-commit-msg` hook added `Intent: sdd:001-csv-export` to the
 message: nobody typed it, so an agent cannot forget it or get it wrong. `task stop` clears the task
-when the change is done.
+when the change is done. Here the change is one commit, so it stops at once; on a real change, stop
+the task only after your own code review and its fixes are committed: a fix after `task stop` is
+refused until you run `proofbound task start` again.
 
 ### Step 5 — The check: NO REVIEW
 
@@ -296,6 +298,10 @@ since it was verified (CURRENT); if a promise's words change later, the line say
 the issuer. Then anyone, here a customer with a fresh clone of the branch, checks it against the
 repository: the signatures, the reviewers' declared keys, and that the commit, spec and review records
 in the file are the ones in git.
+
+`csv-export~1` is the code commit: the branch's last commit holds ana's review records. Given a
+branch name, `review draft` and `warranty export` use its last commit that claims a change, and say
+which, so `proofbound warranty export csv-export` picks the same commit.
 
 ```bash
 proofbound warranty export csv-export~1 -o "$W/warranty.json"

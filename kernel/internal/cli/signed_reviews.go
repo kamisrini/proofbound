@@ -496,7 +496,7 @@ func exportBase(ctx context.Context, root, x, base string) (string, error) {
 		}
 		return out
 	}
-	if up := sha40("rev-parse", "--verify", "-q", "origin/HEAD^{commit}"); up != "" {
+	if up, _ := defaultBranch(ctx, root); up != "" { // origin/HEAD, else origin/main or origin/master (CLI-INV-109)
 		if !gitRunOK(ctx, root, "merge-base", "--is-ancestor", x, up) {
 			if mb := sha40("merge-base", x, up); mb != "" {
 				return mb, nil

@@ -668,7 +668,7 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 		baseRef = s.defaultBase
 	}
 	if baseRef == "" {
-		baseRef = defaultAuditBase(ctx, s.root)
+		baseRef = benchDefaultBase(ctx, s.root)
 	}
 	v := uiView{BaseRef: baseRef, Attestations: []attestationView{}}
 	base, err := resolveCommit(ctx, s.root, baseRef)
@@ -794,6 +794,23 @@ func (s *uiServer) viewAsOf(ctx context.Context, baseRef, asof string) (uiView, 
 		return v, http.StatusInternalServerError, err
 	}
 	return v, http.StatusOK, nil
+}
+
+// benchDefaultBase is the period's base when neither --base nor the request names one (CLI-INV-110):
+// with a branch other than the default branch checked out (or a detached HEAD) ahead of the default
+// branch, its merge base with it (the pull request's commits, as `review draft` takes them);
+// otherwise, the default branch itself included even with unpushed commits, defaultAuditBase.
+func benchDefaultBase(ctx context.Context, root string) string {
+	if up, name := defaultBranch(ctx, root); up != "" {
+		current := strings.TrimSpace(gitOutput(ctx, root, "symbolic-ref", "-q", "--short", "HEAD"))
+		head := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", "HEAD^{commit}"))
+		if name != "" && current != name {
+			if mb := strings.TrimSpace(gitOutput(ctx, root, "merge-base", "HEAD", up)); len(mb) == 40 && mb != head {
+				return mb
+			}
+		}
+	}
+	return defaultAuditBase(ctx, root)
 }
 
 // defaultAuditBase is the newest tag reachable from HEAD^, else the root commit.

@@ -266,6 +266,16 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **Fixed:** three rough edges found walking a real pull request (v0.3.2,
+  [spec](../../plans/r2-walkthrough-fixes-spec.md), CLI-INV-108..110). Given a branch name,
+  `review draft` and `warranty export` now use the branch's last commit that claims a change, and say
+  which, instead of stopping on a last commit that only ticks `tasks.md` or adds notes. A repository
+  with no `origin/HEAD` (made with `git init` and `git remote add`) now takes `origin/main`, else
+  `origin/master`, as its default branch, so a review of a whole change no longer asks for `--base`.
+  `proofbound ui` on a branch now starts its period where the branch left the default branch, so the
+  Review bench lists a pull request's commits as one review of the whole change, as `review draft`
+  does; on the default branch it still starts at the last tag. Your first warranty now says to stop a
+  task only after your own code review's fixes are committed.
 - **Fixed:** `init` no longer writes through a linked `AGENTS.md` (v0.3.2,
   [spec](../../plans/init-linked-agents-spec.md), CLI-INV-104..105). Where `AGENTS.md` links to
   `CLAUDE.md`, the agent section used to land in `CLAUDE.md` unseen; now `init` leaves the link and

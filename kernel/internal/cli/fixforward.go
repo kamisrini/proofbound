@@ -236,7 +236,7 @@ func coveredSet(ctx context.Context, root, c, change string, lines []checkLine) 
 }
 
 // draftBase is the base of a covering review: --base when given, else the merge base of HEAD with
-// origin/HEAD; "" when none resolves (spec §1 amended by code review F2).
+// the default branch (CLI-INV-109); "" when none resolves (spec §1 amended by code review F2).
 func draftBase(ctx context.Context, root, flag string) (string, error) {
 	if flag != "" {
 		sha, err := resolveCommit(ctx, root, flag)
@@ -245,16 +245,34 @@ func draftBase(ctx context.Context, root, flag string) (string, error) {
 		}
 		return sha, nil
 	}
-	// origin/HEAD only (as exportBase): a pushed branch's upstream holds the branch's own commits, so
-	// its merge base would leave them out of the covered set (code review F2).
-	for _, up := range []string{"origin/HEAD"} {
-		if sha := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", up+"^{commit}")); len(sha) == 40 {
-			if mb := strings.TrimSpace(gitOutput(ctx, root, "merge-base", "HEAD", sha)); len(mb) == 40 {
-				return mb, nil
-			}
+	// The default branch only (as exportBase): a pushed branch's upstream holds the branch's own
+	// commits, so its merge base would leave them out of the covered set (code review F2).
+	if sha, _ := defaultBranch(ctx, root); sha != "" {
+		if mb := strings.TrimSpace(gitOutput(ctx, root, "merge-base", "HEAD", sha)); len(mb) == 40 {
+			return mb, nil
 		}
 	}
 	return "", nil
+}
+
+// defaultBranchRefs are read in order by defaultBranch (CLI-INV-109): a repository made with
+// `git init` and `git remote add` has no origin/HEAD.
+var defaultBranchRefs = []string{"origin/HEAD", "origin/main", "origin/master"}
+
+// defaultBranch is the commit of the first of defaultBranchRefs that resolves and the local branch
+// name it stands for (origin/HEAD's target, else main or master); "", "" when none does
+// (CLI-INV-109).
+func defaultBranch(ctx context.Context, root string) (sha, name string) {
+	for _, ref := range defaultBranchRefs {
+		if sha := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", ref+"^{commit}")); len(sha) == 40 {
+			name := strings.TrimPrefix(ref, "origin/")
+			if ref == "origin/HEAD" {
+				name = strings.TrimPrefix(strings.TrimSpace(gitOutput(ctx, root, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD")), "origin/")
+			}
+			return sha, name
+		}
+	}
+	return "", ""
 }
 
 // baseProblem is §11 N1 for a covering review's base: "" when base is an ancestor of C, of every
@@ -1039,7 +1057,7 @@ func draftCoverage(ctx context.Context, root string, ledger *store.Store, sha, b
 	}
 	switch {
 	case len(earlier) > 0 && base == "":
-		return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s), so this is a review of the whole change, which needs its base: there is no origin/HEAD to take it from; pass --base <ref>", strings.Join(earlier, ", "))
+		return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s), so this is a review of the whole change, which needs its base: there is no origin/HEAD, origin/main or origin/master to take it from; pass --base <ref>", strings.Join(earlier, ", "))
 	case len(earlier) > 0:
 		return reviewUnit{}, "", nil, fmt.Errorf("review draft: earlier commits of this change did not pass (%s) and are not after the base %s, so the review would leave them out; pass --base <ref> with an earlier base", strings.Join(earlier, ", "), short(base, 12))
 	case base == "":

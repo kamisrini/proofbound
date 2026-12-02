@@ -196,7 +196,7 @@ func warrantyBody(ctx context.Context, ledger *store.Store, sha string) (pbwarra
 // it against this repository exactly as a recipient would; it never writes one that would not
 // verify (W-INV-2).
 func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, out, base string, output io.Writer) error {
-	sha, err := resolveCommit(ctx, root, arg)
+	sha, err := resolveClaimingCommit(ctx, root, arg, output)
 	if err != nil {
 		return err
 	}
