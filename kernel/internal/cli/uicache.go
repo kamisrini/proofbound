@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"github.com/kamisrini/proofbound/kernel/internal/projections"
 	"hash"
 	"io"
 	"io/fs"
@@ -76,11 +77,30 @@ func (s *uiServer) storeCompute(ctx context.Context, base string) (ledgerView, s
 				lv.drafts[sha] = d
 			}
 		}
+		// Each waiting commit's clarity carry, in this one session (CLI-INV-111, CLI-INV-101): from
+		// the period's base, with the covers its queue fold would review. A carry that cannot be
+		// judged is left out, and the bench then asks in full.
+		lv.folds = queueFolds(ctx, s.root, lv.Report)
+		lv.carries = map[string]map[string][]clarityRecord{}
+		if base := lv.Report.Base; sha40RE.MatchString(base) && len(lv.drafts) > 0 {
+			if applyProjection(ctx, projections.New(), ledger) == nil {
+				if sr, serr := newSignedRange(ctx, s.root, base); serr == nil {
+					for sha := range lv.drafts {
+						covers := lv.folds[sha].Covers
+						if c, cerr := carriedClarityIn(ctx, s.root, ledger, sha, base, covers, sr, false); cerr == nil {
+							lv.carries[carryKey(sha, base, covers)] = c
+						}
+					}
+				}
+			}
+		}
 	}
 	if err = errors.Join(err, closeStore(ledger)); err != nil {
 		return lv, syncNote, err
 	}
-	lv.folds = queueFolds(ctx, s.root, lv.Report)
+	if lv.folds == nil {
+		lv.folds = queueFolds(ctx, s.root, lv.Report)
+	}
 	return lv, syncNote, nil
 }
 

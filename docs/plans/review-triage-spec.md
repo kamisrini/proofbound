@@ -23,16 +23,19 @@ folded and the page says why ("the tests do not pass reliably, so nothing is fol
 the code** jump: every part no test caught, every part not tried (past the 20th part, the page says
 "parts past the 20th were not tried"), every part Proofbound could not check, every file outside the
 spec's area (decided per file with `!inArea`, never from the capped hunk list), every test file
-(`tests.json` paths), every agent-instruction file (CLI-INV-83), the claimed spec's own edits, the hook
-settings and the pull-request workflow file. Removed-only parts are placed by their old line numbers
-(diff lines gain the old line number; `lineSpan` reads `removed lines X-Y` and `file deleted`). With no
+(`tests.json` paths, else files named like tests), every agent-instruction file (CLI-INV-83), the
+claimed spec's own edits, `scope.paths`, `.proofbound/` and `gates/` files, the hook settings and the
+pull-request workflow file; a part listed for several reasons shows them all. Removed-only parts and
+deleted files are listed and jump to their file's header (built as code review M2 allowed: no old line
+numbers), and any such entry, or a whole-file entry, keeps every hunk of its file open. With no
 trustworthy run, every code part is listed. An entry past the view's line budget is still listed, with
 "not shown in the page: `git show <commit> -- <path>`".
 
-**Folded in place:** a hunk whose every test part is caught, under a trustworthy run, collapses into a
+**Folded in place:** a hunk holding a test part and no line flagged not tested or outside the area
+(lines the agent cites may fold; the summary counts them), every test part in it caught, under a trustworthy run, collapses into a
 `<details>` titled "Caught by the tests (N lines)"; its summary also counts what is inside ("2 lines
-with no recorded agent edit, 1 agent finding"). A mixed hunk stays open. A lock file's one summary line folds only when every part of
-it was caught; a binary file (no hunk to show) is listed unless caught. Housekeeping files other than
+with no recorded agent edit, 1 agent finding"). A mixed hunk stays open. Lock summaries and binary files never fold (stricter than
+folding a fully caught lock file, code review L4). Housekeeping files other than
 those listed above fold the same way under "Specs, docs and Proofbound files (N lines)". Folding uses
 `<details>` (works without JS, from the keyboard, and opens for print); a jump to a line inside a
 folded hunk opens it, as does a URL hash on page load. The view's line budget is spent in file order as
@@ -101,3 +104,12 @@ hover; L3 N defined; L4 numbering; L5 every line once; L6 `<details>`.
 ## Spec review (non-author, round 2, 2026-12-02): NEEDS_WORK, folded in (no further round, Law 11)
 N1 HIGH §2-§4 had been deleted by the revision: restored with round-1 L1-L4 applied. L-a lock and
 binary files placed; L-b an `undo failed` whole run stated as trustworthy.
+
+## Code review (non-author, 2026-12-02): NEEDS_WORK, fixed
+H1 every reviewed-commit page answered 500 (review.html read Triage on reviewedView): fixed,
+TestUILinksCrawl green. M1 not-shown decided per line. M2 removed-only placement amended above (header
+jump, file stays open). M3 a mixed hunk in one hunk now tested (positive control run). M4 read-first
+coverage tested (test file, instructions, hook settings, deleted, not tried). M5 tests.json, scope.paths,
+`.proofbound/` and `gates/` read first. L1 guessed test files listed, L3 reasons merged, L4 and L5
+stated; L2, L6, L7, L8 `DEF-REVIEW-TRIAGE-LOWS-001`. The review also found the R2-F12 bench carry
+opened a second store session (TestUIOneStoreSession): the compute now prefetches carries.

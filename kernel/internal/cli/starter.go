@@ -444,6 +444,11 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 	if err := printClarity(output, draft); err != nil {
 		return err
 	}
+	if n := unitCodeSize(ctx, root, unit); n > triageSizeLimit {
+		if _, err := fmt.Fprintln(output, "warning: "+sizeWarning(n)); err != nil {
+			return err
+		}
+	}
 	if err := writeAreaLinesMarked(output, area, draft.Touched); err != nil {
 		return err
 	}

@@ -244,6 +244,12 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(
 .diff .dl-hunk, .diff .dl-file { color: var(--muted); }
 .diff .dl-flag { background: var(--exc-bg); font-weight: 600; }
 .diff .flag { display: inline-block; margin-left: .75rem; padding: 0 .4rem; border-radius: .6rem; font-size: .75rem; font-weight: 600; background: var(--exc); color: var(--navy-ink); }
+/* Review triage (CLI-INV-112..114): folds in place, agent notes on lines, the read-first list. */
+.diff details.fold { display: block; border-left: 3px solid var(--rule, #ccc); margin: .2rem 0; }
+.diff details.fold > summary { cursor: pointer; font-style: italic; padding: .1rem .5rem; }
+.diff details.agent-note { display: block; margin: 0 0 .2rem 2rem; white-space: pre-wrap; font-size: .85rem; }
+.diff details.agent-note > summary { cursor: pointer; display: inline-block; padding: 0 .4rem; border-radius: .6rem; font-weight: 600; }
+.triage .read-first { margin: .25rem 0 .75rem 1.25rem; }
 .spec pre { max-height: 20rem; overflow: auto; white-space: pre-wrap; }
 
 /* Changes and Issue (ui-reviewer-spec R2). */

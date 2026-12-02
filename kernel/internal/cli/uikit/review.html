@@ -65,8 +65,14 @@
   <aside class="evidence" aria-label="The change">
   <details class="log" id="the-change" open>
     <summary>The change · decided lines are marked</summary>
-    <pre class="diff">{{range .Lines}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
-{{end}}</pre>
+    {{with .Triage}}<section class="triage">
+      {{if .SizeWarn}}<p class="warn">{{.SizeWarn}}</p>{{end}}
+      {{if .Note}}<p class="muted small">{{.Note}}</p>{{end}}
+      {{if .First}}<h4>Read these first</h4>
+      <ul class="read-first">{{range .First}}<li><a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Jump}}"><code>{{.Path}}</code> {{.Lines}}</a>: {{.Why}}{{if .NotShown}} (not shown in the page: <code>{{.NotShown}}</code>){{end}}</li>{{end}}</ul>{{end}}
+    </section>{{end}}
+    <pre class="diff">{{range .Lines}}{{if .FoldOpen}}<details class="fold"><summary>{{.FoldOpen}}</summary>{{end}}<span class="dl{{if .Kind}} dl-{{.Kind}}{{end}}{{if .Flags}} dl-flag{{end}}"{{if .Path}} data-path="{{.Path}}" data-line="{{.Line}}" id="{{lineID .Path .Line}}"{{end}}>{{.Text}}{{range .Flags}}<span class="flag">{{.}}</span>{{end}}</span>
+{{range .Agent}}<details class="agent-note"><summary>agent</summary>{{.}}</details>{{end}}{{if .FoldClose}}</details>{{end}}{{end}}</pre>
     {{if .Past}}<p class="muted">Flagged lines past the end of this view: {{join .Past}}</p>{{end}}
   </details>
   </aside>
@@ -243,4 +249,5 @@
 </body>
 </html>
 {{define "agentSays"}}{{with .}}<div class="agent-says"><p><span class="tag tag-agent">Agent</span> <strong>{{agentWord .Outcome}}</strong>{{if .Reason}}: {{.Reason}}{{end}}</p>{{if .Lines}}<p class="muted small">It relies on {{range $i, $l := .Lines}}{{if $i}}, {{end}}<a href="#the-change" class="jump" data-jump-path="{{$l.Path}}" data-jump-line="{{$l.Line}}">{{$l.Path}} line {{$l.Line}}</a>{{end}}</p>{{end}}</div>{{end}}{{end}}
-{{define "namedBy"}}{{with .}}<p class="hint named-by">{{if .N}}<a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Line}}" data-jump-key="{{.Key}}">Lines that name {{.Key}} ({{.N}})</a>{{else}}No line in this change names {{.Key}}{{end}}</p>{{end}}{{end}}
+{{define "namedBy"}}{{with .}}<p class="hint named-by">{{if .Tests}}Tests that name {{.Key}}{{if .TestsGuessed}} (files that look like tests){{end}}: {{$k := .Key}}{{range $i, $t := .Tests}}{{if $i}}, {{end}}<a href="#the-change" class="jump" data-jump-path="{{$t.Path}}" data-jump-line="{{$t.Line}}" data-jump-key="{{$k}}"><code>{{$t.Path}}</code> line {{$t.Line}}</a>{{end}}. Read them: do they check what the promise says?{{else}}No test in this change names {{.Key}}.{{end}}
+{{if .N}}<a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Line}}" data-jump-key="{{.Key}}">Lines that name {{.Key}} ({{.N}})</a>{{else}}No line in this change names {{.Key}}{{end}}</p>{{end}}{{end}}

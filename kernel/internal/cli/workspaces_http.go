@@ -186,6 +186,9 @@ type reviewPage struct {
 	Area string `json:"area,omitempty"`
 	// Covers says when the review is one of the whole change, and what it covers (CLI-INV-95).
 	Covers string `json:"covers,omitempty"`
+	// Triage is the review triage: what to read first, how the change was sorted, its size
+	// (CLI-INV-112..115).
+	Triage *benchTriage `json:"triage,omitempty"`
 	// Clarity says which requirement revisions are not asked again, and why (CLI-INV-111).
 	Clarity []string `json:"clarity,omitempty"`
 	// ui-reviewer-spec R1: who signs, the tests, the spec, the flagged change, the needs-work list,
@@ -405,7 +408,12 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Spec = benchSpec(r.Context(), s.root, sha, area)
 		p.Lines, p.FlaggedPast = benchDiffUnit(r.Context(), s.root, unit, benchFlags(d))
-		p.Named = nameLines(p.Lines, d, specFolders(r.Context(), s.root, sha))
+		specDirs := specFolders(r.Context(), s.root, sha)
+		var testPaths []string
+		if cfg, found, err := readTestsConfig(r.Context(), s.root, strings.TrimSpace(gitOutput(r.Context(), s.root, "rev-parse", "--verify", "--quiet", sha+"^1"))); found && err == nil {
+			testPaths = cfg.Paths
+		}
+		p.Named = nameLines(p.Lines, d, specDirs, testPaths...)
 		if job, ok := s.jobs.snapshot(sha); ok {
 			p.Job = &job
 		}
@@ -424,7 +432,14 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			for _, it := range d.Agent.Answer.Answers {
 				p.AgentBy[it.Question] = it
 			}
+			agentLineNotes(p.Lines, d) // CLI-INV-114
 		}
+		// Review triage (CLI-INV-112, 115): read these first, caught code folded in place.
+		tri := triageFirst(r.Context(), s.root, unit, d, specDirs)
+		from, _, _ := unitChanges(r.Context(), s.root, unit)
+		markNotShown(&tri, p.Lines, unit, from)
+		p.Lines = foldView(p.Lines, tri, d)
+		p.Triage = &tri
 	}
 	s.renderPage(w, r, "review.html", p, p)
 }
@@ -482,6 +497,9 @@ func (s *uiServer) benchCarry(ctx context.Context, v uiView, unit reviewUnit, d 
 		if sha, err := resolveCommit(ctx, s.root, base); err == nil {
 			base = sha
 		}
+	}
+	if c, ok := v.carries[carryKey(d.Commit, base, unit.Covers)]; ok {
+		return withClarityCarry(d, base, c), nil // prefetched in the compute's one store session
 	}
 	key := fmt.Sprintf("%x\x00%s\x00%s\x00%s", uiRepoFingerprint(ctx, s.root), d.Commit, base, strings.Join(unit.Covers, ","))
 	s.carryMu.Lock()

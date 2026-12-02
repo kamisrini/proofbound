@@ -31,6 +31,11 @@ type clarityCarried struct {
 	Records       []clarityRecord `json:"records"`
 }
 
+// carryKey names one carry computation: the commit, the base, the covered commits.
+func carryKey(sha, base string, covers []string) string {
+	return sha + "\x00" + base + "\x00" + strings.Join(covers, ",")
+}
+
 // clarityKey names a requirement revision.
 func clarityKey(id, sha string) string { return id + "@" + sha }
 
@@ -50,19 +55,29 @@ func ledgerClarityCarry(root string, ledger *store.Store) clarityCarry {
 // (rowReason) and records (not deleted, rewritten or reverted in base..HEAD), from base, with the
 // roles of sha and of every covered commit. A revision missing from the map is asked in full.
 func carriedClarity(ctx context.Context, root string, ledger *store.Store, sha, base string, covers []string) (map[string][]clarityRecord, error) {
+	return carriedClarityIn(ctx, root, ledger, sha, base, covers, nil, true)
+}
+
+// carriedClarityIn is carriedClarity with a signed range already read for base (nil: read it here)
+// and the projections applied by the caller when project is false: the bench's compute prefetches
+// every waiting commit's carry in its one store session (CLI-INV-101).
+func carriedClarityIn(ctx context.Context, root string, ledger *store.Store, sha, base string, covers []string, s *signedRange, project bool) (map[string][]clarityRecord, error) {
 	if ledger == nil || !sha40RE.MatchString(base) || base == sha || !isAncestor(ctx, root, base, sha) || !isAncestor(ctx, root, sha, "HEAD") {
 		return nil, nil
 	}
-	if err := applyProjection(ctx, projections.New(), ledger); err != nil {
-		return nil, err
+	if project {
+		if err := applyProjection(ctx, projections.New(), ledger); err != nil {
+			return nil, err
+		}
 	}
 	targets, err := reviewTargets(ctx, ledger, sha)
 	if err != nil || len(targets) == 0 {
 		return nil, err
 	}
-	s, err := newSignedRange(ctx, root, base)
-	if err != nil {
-		return nil, err
+	if s == nil {
+		if s, err = newSignedRange(ctx, root, base); err != nil {
+			return nil, err
+		}
 	}
 	// Roles: sha's and, for a review of the whole change, every covered commit's (spec §2, H1).
 	roles := map[string]string{}

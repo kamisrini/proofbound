@@ -266,6 +266,14 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   and a spec folder or change whose name contains `--` is refused (`name-reserved`), because `--` now
   names a slice. A warranty sealed earlier on a spec with such
   lines no longer verifies, because its promises now read differently.
+- **The Review bench sorts a change by what vouches for it** (v0.3.2,
+  [spec](../../plans/review-triage-spec.md), CLI-INV-112..115). The full code stays on the page, in
+  git's order; on top of it, "Read these first" lists the parts no test caught, files outside the
+  spec's area, test files, agent instructions and edits to the spec itself, each with a jump to the
+  code. When the tests ran reliably, code they caught is folded in place ("Caught by the tests", one
+  click to open), and the page says what caught means: removing it made the test command fail, not
+  that a test checks the promise. Each promise lists the test lines that name it, the agent
+  reviewer's findings sit on the lines they cite, and a change over 400 lines of code says so.
 - **A spec's clarity is asked once** (v0.3.2, [spec](../../plans/clarity-carry-forward-spec.md),
   CLI-INV-111). Each review asked "Are the words clear enough to verify?" for every promise of the
   spec, on every pull request (35 questions for a pull request claiming 2 promises). Now a review

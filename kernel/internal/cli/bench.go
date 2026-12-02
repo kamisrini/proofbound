@@ -156,13 +156,18 @@ type diffLine struct {
 	Line int    `json:"line,omitempty"`
 	// Keys are the Spec Kit promise keys an added line names (CLI-INV-103).
 	Keys []string `json:"keys,omitempty"`
+	// FoldOpen starts a folded run of lines with its summary and FoldClose ends one (CLI-INV-112);
+	// Agent holds the agent reviewer's notes on this line (CLI-INV-114).
+	FoldOpen  string   `json:"fold_open,omitempty"`
+	FoldClose bool     `json:"fold_close,omitempty"`
+	Agent     []string `json:"agent,omitempty"`
 }
 
 // lineSpan reads the hunk labels of the area and tests checks: "line 3", "lines 1-39", or a whole-file
 // label ("file added"); removed lines and summaries carry no added line.
 func lineSpan(label string) (lo, hi int, whole, ok bool) {
 	switch label {
-	case "file added", "binary file", "mode change":
+	case "file added", "file deleted", "binary file", "mode change", "whole file":
 		return 0, 0, true, true
 	}
 	rest, found := strings.CutPrefix(label, "lines ")
@@ -464,6 +469,34 @@ type promiseLines struct {
 	N    int
 	Path string
 	Line int
+	// Tests are the lines in test files that name the key (CLI-INV-113), listed first on the card;
+	// TestsGuessed says they were found by how the file is named, the project declaring no test paths.
+	Tests        []lineRef
+	TestsGuessed bool
+}
+
+// lineRef places one line of the view.
+type lineRef struct {
+	Path string
+	Line int
+}
+
+// testFileGuessRE is CLI-INV-113's fallback for a project that declares no test paths: a path segment
+// test, tests, __tests__ or spec, or a file named *_test.go, *.test.<ext>, *.spec.<ext> or test_*.
+var testFileGuessRE = regexp.MustCompile(`(^|/)(tests?|__tests__|spec)/|(^|/)[^/]*_test\.go$|(^|/)[^/]*\.(test|spec)\.[A-Za-z0-9]+$|(^|/)test_[^/]*$`)
+
+// isTestFile is whether p is a test file: one of the declared tests.json paths, or, with none
+// declared, a file named like a test.
+func isTestFile(p string, testPaths []string) bool {
+	if len(testPaths) > 0 {
+		for _, pat := range testPaths {
+			if areaMatch(pat, p) {
+				return true
+			}
+		}
+		return false
+	}
+	return testFileGuessRE.MatchString(p)
 }
 
 // speckitPromiseRE is a Spec Kit promise id (the sdd connector's O-<key>, speckit.go).
@@ -492,7 +525,7 @@ func namesKey(text, key string) bool {
 // nameLines marks, on the view's added lines outside Markdown files and the change's spec folders,
 // each Spec Kit promise key of the draft they name, and returns each such promise's lines by
 // obligation id; any other promise id has no entry.
-func nameLines(view []diffLine, d draftFile, specDirs []string) map[string]*promiseLines {
+func nameLines(view []diffLine, d draftFile, specDirs []string, testPaths ...string) map[string]*promiseLines {
 	out := map[string]*promiseLines{}
 	var ids []string
 	add := func(id string) {
@@ -533,6 +566,10 @@ func nameLines(view []diffLine, d draftFile, specDirs []string) map[string]*prom
 				pl.Path, pl.Line = l.Path, l.Line
 			}
 			pl.N++
+			if isTestFile(l.Path, testPaths) {
+				pl.Tests = append(pl.Tests, lineRef{Path: l.Path, Line: l.Line})
+				pl.TestsGuessed = len(testPaths) == 0
+			}
 		}
 	}
 	return out

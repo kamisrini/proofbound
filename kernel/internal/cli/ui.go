@@ -237,7 +237,9 @@ type ledgerView struct {
 	drafts     map[string]draftFile
 	prefetched map[string]bool
 	folds      map[string]queueFold
-	at         time.Time
+	// carries are the prefetched clarity carries, by carryKey (CLI-INV-111).
+	carries map[string]map[string][]clarityRecord
+	at      time.Time
 }
 
 // uiCookie names the cookie per port, so this server's token is never offered to another (code
@@ -280,6 +282,8 @@ type uiView struct {
 	drafts     map[string]draftFile
 	prefetched map[string]bool
 	folds      map[string]queueFold
+	// carries are the prefetched clarity carries, by carryKey (CLI-INV-111).
+	carries map[string]map[string][]clarityRecord
 }
 
 // withSteps fills each change's next step (the Changes page's rule).
@@ -709,7 +713,7 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 		v.Promises = []promiseChange{}
 	}
 	v.SyncError = syncNote
-	v.drafts, v.prefetched, v.folds = lv.drafts, lv.prefetched, lv.folds
+	v.drafts, v.prefetched, v.folds, v.carries = lv.drafts, lv.prefetched, lv.folds, lv.carries
 	if errors.Is(err, store.ErrLocked) {
 		return v, http.StatusServiceUnavailable, errLedgerBusy
 	}

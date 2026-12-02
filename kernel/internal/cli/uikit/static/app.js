@@ -280,6 +280,8 @@
       if (change) { change.open = true; }
       document.querySelectorAll(".diff .dl-jump").forEach(function (d) { d.classList.remove("dl-jump"); });
       target.classList.add("dl-jump");
+      // A line inside a folded part opens its fold (CLI-INV-112).
+      for (var f = target.closest("details.fold"); f; f = f.parentElement && f.parentElement.closest("details.fold")) { f.open = true; }
       // A promise's "Lines that name" link marks every line naming its key (CLI-INV-103).
       var key = a.getAttribute("data-jump-key");
       if (key) {
@@ -292,6 +294,12 @@
   });
 
   // An anchor into a file the page summarises (a lock file) lands on its header (CLI-INV-103).
+  // A URL hash on a line inside a folded part opens it (CLI-INV-112).
+  if (window.location.hash.length > 1) {
+    var hashed = document.getElementById(window.location.hash.slice(1));
+    var fold = hashed && hashed.closest("details.fold");
+    if (fold) { fold.open = true; hashed.scrollIntoView({ block: "center" }); }
+  }
   var anchor = /^#(L[0-9a-f]{12})-[0-9]+$/.exec(window.location.hash);
   if (anchor && !document.getElementById(anchor[0].slice(1))) {
     var fileHead = document.getElementById(anchor[1] + "-0");
