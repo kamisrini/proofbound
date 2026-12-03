@@ -14,7 +14,7 @@
   <p class="eyebrow">Spec owner · Acceptance</p>
   <h1>Is <code>{{.Change}}</code> what you asked for?</h1>
   {{template "period" .V}}
-  <p class="muted">Acceptance is <strong>{{.Level}}</strong> for this change. You decide each promise below, from what others checked: there is no code on this page. The technical review is separate and still needed.</p>
+  <p class="muted">Acceptance is <strong>{{.Level}}</strong> for this change. You decide each promise below, from what others checked: there is no code on this page. {{.Review}}</p>
   {{if .Reason}}<p class="ex-outcome bad">Now: {{.Reason}}</p>{{else}}<p class="ex-outcome good">Accepted{{if .By}} by {{.By}}{{end}}.</p>{{end}}
   <p class="muted small">{{.Tests}}</p>
 </section>

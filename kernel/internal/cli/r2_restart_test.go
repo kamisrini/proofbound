@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -77,7 +78,7 @@ func TestAcceptanceSettingIsNotIgnored(t *testing.T) {
 		t.Errorf("with the key declared already, acceptance.json is still ignored:\n%s", out.String())
 	}
 
-		// No init: nothing under .proofbound/ is ignored, and only the keys line is added.
+	// No init: nothing under .proofbound/ is ignored, and only the keys line is added.
 	plain := newRepo("node_modules\n")
 	out.Reset()
 	if err := keysInit(ctx, plain, "owner", &out); err != nil {
@@ -174,5 +175,111 @@ func TestBundleKeyHints(t *testing.T) {
 		if !strings.Contains(got, want) || strings.Contains(got, "bundle from") {
 			t.Errorf("%s: want %q and no bundle-from line:\n%s", name, want, got)
 		}
+	}
+}
+
+// TestAcceptancePageStatusLines is R2-F22 and R2-F23 (CLI-INV-124), on the rendered page: the review
+// line follows the counted verdicts (done, not every promise yet, still needed), and with no tests
+// declared the tests line says so instead of "not recorded yet", which no review would change.
+func TestAcceptancePageStatusLines(t *testing.T) {
+	render := func(ps []acceptPromise, tests string) string {
+		t.Helper()
+		p := acceptPage{Change: "001-export", Level: accRequired, Reason: "acceptance missing", Promises: ps, Tests: tests, Review: acceptReviewLine(ps)}
+		var buf bytes.Buffer
+		if err := uiPage.ExecuteTemplate(&buf, "accept.html", p); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	kept := acceptPromise{ID: "FR-001", Reviewer: "Kept, signed by alice", kept: true}
+	notYet := acceptPromise{ID: "FR-002", Reviewer: "No signed technical review marks it Kept yet."}
+	for _, c := range []struct {
+		name      string
+		ps        []acceptPromise
+		want, not string
+	}{
+		{"every promise Kept", []acceptPromise{kept, kept}, "The technical review is done: a reviewer signed every promise below as Kept.", "still needed"},
+		{"some Kept", []acceptPromise{kept, notYet}, "it does not count every promise below as Kept yet", "is done"},
+		{"none Kept", []acceptPromise{notYet}, "The technical review is separate and still needed.", "is done"},
+	} {
+		page := render(c.ps, "")
+		if !strings.Contains(page, c.want) || strings.Contains(page, c.not) {
+			t.Errorf("%s: want %q and not %q on the page", c.name, c.want, c.not)
+		}
+	}
+	for _, c := range []struct {
+		name               string
+		recorded, declared bool
+		baseline, want     string
+		cfgErr             error
+	}{
+		{"a signed run", true, true, testsPass, "The project&#39;s tests pass on this change (the reviewer&#39;s signed run).", nil},
+		{"no tests declared", false, false, "", "This project declares no tests (.proofbound/tests.json), so no test run is recorded for this change.", nil},
+		{"declared, no run yet", false, true, "", "The project&#39;s tests&#39; result is not recorded yet (the technical review records it).", nil},
+		{"declared but unreadable (review LOW-1)", false, true, "", "This project&#39;s .proofbound/tests.json cannot be read, so no review records a test run: bad schema", errors.New("bad schema")},
+		{"a result this version does not read (review LOW-3)", true, true, "later", "The reviewer&#39;s signed test run has a result this version does not read (later).", nil},
+	} {
+		if page := render([]acceptPromise{kept}, acceptTestsLine(c.recorded, c.baseline, c.declared, c.cfgErr)); !strings.Contains(page, c.want) {
+			t.Errorf("%s: the page lacks %q", c.name, c.want)
+		}
+	}
+}
+
+// TestAcceptancePageReviewNotCounted is CLI-INV-124 from the ledger (code review MED-1): a review
+// that marks every promise Kept but does not count (here, by the commit's own author) never makes the
+// page say the review is done; with tests declared, the tests line says no run is recorded until the
+// review's signed run, then its result.
+func TestAcceptancePageReviewNotCounted(t *testing.T) {
+	ctx := context.Background()
+	f, _ := ffSmall(t)
+	r := f.root
+	f.newKey(t, "project-owner")
+	fixtureWrite(t, r, ".proofbound/keys/project-owner.pub", []byte(f.pub("project-owner")))
+	fixtureWrite(t, r, acceptanceConfigPath, []byte(`{"specs":{"001-export":"required"}}`+"\n"))
+	fixtureWrite(t, r, testsConfigPath, []byte(`{"schema":"proofbound.tests.v1","run":"true","paths":["tests/"]}`+"\n"))
+	base := ffCommit(t, r, "owner-a", "require acceptance; declare the tests")
+	fixtureWrite(t, r, "src/f.sh", []byte("keep\nL\nA\n"))
+	a := ffCommit(t, r, "alice", "A\n\nIntent: sdd:001-export")
+	ffSlots <- struct{}{}
+	defer func() { <-ffSlots }()
+	ledger := openFixtureLedger(t)
+	defer func() { _ = ledger.Close() }()
+	syncFixture(t, r, ledger)
+	page := func() acceptPage {
+		t.Helper()
+		syncFixture(t, r, ledger)
+		p, err := (&uiServer{root: r}).acceptDataWith(ctx, ledger, uiView{Report: auditReport{Base: base}}, "001-export")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := page(); p.Tests != "The project's tests' result is not recorded yet (the technical review records it)." {
+		t.Errorf("tests declared, no run recorded: %q", p.Tests)
+	}
+	decide := func(d map[string]any) {
+		ffDecide("alice", "SATISFIED", "accept")(d)
+		if tests, ok := d["tests"].(map[string]any); ok {
+			for _, h := range tests["hunks"].([]any) {
+				h.(map[string]any)["decision"], h.(map[string]any)["reason"] = "accept", "a fixture"
+			}
+		}
+	}
+	if out, err := ffDraft(t, r, ledger, a, "", decide); err != nil {
+		t.Fatalf("draft: %v\n%s", err, out)
+	}
+	if out, err := f.ffSeal(t, ledger, a, "alice"); err != nil {
+		t.Fatalf("seal: %v\n%s", err, out)
+	}
+	ffCommit(t, r, "alice", "alice reviews her own commit")
+	p := page()
+	if len(p.Promises) == 0 || !strings.HasPrefix(p.Promises[0].Reviewer, "Marked Kept by alice, but it does not count yet") {
+		t.Fatalf("control: alice's review of her own commit counts: %+v", p.Promises)
+	}
+	if p.Review != "The technical review is separate and still needed." {
+		t.Errorf("a review that does not count: %q", p.Review)
+	}
+	if p.Tests != "The project's tests pass on this change (the reviewer's signed run)." {
+		t.Errorf("after a signed run: %q", p.Tests)
 	}
 }

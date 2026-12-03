@@ -268,7 +268,7 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   lines no longer verifies, because its promises now read differently.
 - **Fixed before launch, found running the walkthrough on a real project** (v0.3.2,
   [spec](../../plans/r2-restart-fixes-spec.md),
-  [VD-bundle-keys-at-base-du6uja](../../decisions/VD-bundle-keys-at-base-du6uja.md), CLI-INV-121..123):
+  [VD-bundle-keys-at-base-du6uja](../../decisions/VD-bundle-keys-at-base-du6uja.md), CLI-INV-121..124):
   the Review bench's "Read these first", folds and the agent's line notes were drawn only on an
   already-reviewed commit's page, never where a review is made; they now are. `init` left
   `.proofbound/acceptance.json` ignored, so `git add` refused it; `init` and `keys init` now add the
@@ -276,6 +276,9 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   still doesn't count that key (a bundle can't tell one pull request from the next), and now prints
   which commit to bundle from. The bundle names the spec owner who accepted each warranty
   (`accepted_by=` on its line, in `index.json` and in VERIFY.md).
+  The Acceptance page no longer says the technical review is "still needed" once a reviewer has
+  signed every promise Kept, and in a project that declares no tests it says so, instead of a test
+  result "not recorded yet" that no review would record (CLI-INV-124).
 - **Business acceptance: the spec owner signs off** (v0.3.2,
   [spec](../../plans/business-acceptance-spec.md),
   [VD-business-acceptance-signoff-z4n8rr](../../decisions/VD-business-acceptance-signoff-z4n8rr.md),

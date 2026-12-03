@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kamisrini/proofbound/kernel/internal/projections"
+	"github.com/kamisrini/proofbound/kernel/internal/store"
 )
 
 // The Acceptance page (docs/plans/business-acceptance-spec.md §3, CLI-INV-118): a spec owner decides,
@@ -29,6 +30,8 @@ type acceptPromise struct {
 	AgentNote      string           `json:"agent_note,omitempty"`
 	Decision       string           `json:"decision,omitempty"`
 	Comment        string           `json:"comment,omitempty"`
+	// kept: a counted verdict marks it Kept (CLI-INV-118), for the page's review line (CLI-INV-124).
+	kept bool
 }
 
 // acceptTestLine is a quoted test line that names the promise.
@@ -47,6 +50,7 @@ type acceptPage struct {
 	Reason   string          `json:"reason"`
 	By       string          `json:"accepted_by,omitempty"`
 	Tests    string          `json:"tests"`
+	Review   string          `json:"review"`
 	Promises []acceptPromise `json:"promises"`
 	// Refusal says why the local key may not sign (not an owner, a writer of the change).
 	Refusal string   `json:"refusal,omitempty"`
@@ -54,13 +58,18 @@ type acceptPage struct {
 }
 
 func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acceptPage, error) {
-	p := acceptPage{V: v, Change: change, Promises: []acceptPromise{}}
-	base := v.Report.Base
 	ledger, err := openStore(ctx, s.root, s.databaseURL)
 	if err != nil {
-		return p, err
+		return acceptPage{V: v, Change: change, Promises: []acceptPromise{}}, err
 	}
 	defer func() { _ = closeStore(ledger) }()
+	return s.acceptDataWith(ctx, ledger, v, change)
+}
+
+// acceptDataWith is acceptData over an open ledger (tests hand it their fixture's).
+func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v uiView, change string) (acceptPage, error) {
+	p := acceptPage{V: v, Change: change, Promises: []acceptPromise{}}
+	base := v.Report.Base
 	st, err := acceptanceFor(ctx, s.root, ledger, base, change)
 	if err != nil {
 		return p, err
@@ -86,7 +95,8 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 	}
 	parent := strings.TrimSpace(gitOutput(ctx, s.root, "rev-parse", "--verify", "--quiet", st.N+"^1"))
 	var testPaths []string
-	if cfg, found, err := readTestsConfig(ctx, s.root, parent); found && err == nil {
+	cfg, testsDeclared, cfgErr := readTestsConfig(ctx, s.root, parent)
+	if testsDeclared && cfgErr == nil {
 		testPaths = cfg.Paths
 	}
 	named := nameLines(view, draftFile{Verdicts: []draftVerdict{{Obligations: verdicts}}}, specFolders(ctx, s.root, st.N), testPaths...)
@@ -97,13 +107,14 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 		}
 	}
 	// The project's tests on this change: the review's signed TESTS record, never a single test.
-	p.Tests = "The project's tests' result is not recorded yet (the technical review records it)."
+	baseline, recorded := "", false
 	if data := headBlob(ctx, s.root, "HEAD", testsRecordPath(st.N)); data != nil {
 		var rec struct{ Baseline string }
 		if json.Unmarshal(data, &rec) == nil {
-			p.Tests = map[string]string{testsPass: "The project's tests pass on this change (the reviewer's signed run).", testsFail: "The project's tests fail on this change.", testsUnreliable: "The project's tests gave different results on the same change: they can't be trusted here."}[rec.Baseline]
+			baseline, recorded = rec.Baseline, true
 		}
 	}
+	p.Tests = acceptTestsLine(recorded, baseline, testsDeclared, cfgErr)
 	if err := applyProjection(ctx, projections.New(), ledger); err != nil {
 		return p, err
 	}
@@ -114,6 +125,7 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 	// What the reviewer decided: only verdict rows check counts (rowReason), else said plainly
 	// (code review M1).
 	reviewed := map[string]string{}
+	kept := map[string]bool{}
 	if ts, err := reviewTargets(ctx, ledger, st.N); err == nil {
 		var owners []string
 		for _, t := range ts {
@@ -125,6 +137,7 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 			for _, r := range t.verdicts {
 				if why := env.sr.rowReason(ctx, r, roles); why == "" {
 					reviewed[k] = "Kept, signed by " + printableUnit(r.reviewer)
+					kept[k] = true
 					break
 				} else if reviewed[k] == "" {
 					reviewed[k] = "Marked Kept by " + printableUnit(r.reviewer) + ", but it does not count yet: " + why
@@ -158,7 +171,7 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 			}
 		}
 		if words, ok := reviewed[t.RequirementID+"\x00"+t.ObligationID]; ok {
-			ap.Reviewer = words
+			ap.Reviewer, ap.kept = words, kept[t.RequirementID+"\x00"+t.ObligationID]
 		} else {
 			ap.Reviewer = "No signed technical review marks it Kept yet."
 		}
@@ -170,6 +183,7 @@ func (s *uiServer) acceptData(ctx context.Context, v uiView, change string) (acc
 			p.Owners = append(p.Owners, t.Owner)
 		}
 	}
+	p.Review = acceptReviewLine(p.Promises)
 	owners, changed := env.baseOwners(ctx, targets)
 	switch {
 	case v.Actor.Problem != "":
@@ -300,4 +314,41 @@ func (s *uiServer) serveAcceptAct(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"acceptor": v.Actor.Name + " (key " + v.Actor.Fingerprint + ")", "files": []string{rel},
 		"commit_message": "acceptance " + p.N[:12],
 		"next":           "Commit " + rel + " with the message above on the pull request's branch and push it (git add " + rel + " && git commit -m \"acceptance " + p.N[:12] + "\" && git push)."})
+}
+
+// acceptReviewLine is CLI-INV-124's review line: where the technical review stands, from each
+// promise's counted verdict, so the page never says a finished review is still needed (R2-F22).
+func acceptReviewLine(ps []acceptPromise) string {
+	n := 0
+	for _, p := range ps {
+		if p.kept {
+			n++
+		}
+	}
+	switch {
+	case n > 0 && n == len(ps):
+		return "The technical review is done: a reviewer signed every promise below as Kept."
+	case n > 0:
+		return "The technical review is separate, and it does not count every promise below as Kept yet: see each promise."
+	default:
+		return "The technical review is separate and still needed."
+	}
+}
+
+// acceptTestsLine is CLI-INV-124's tests line: the signed TESTS record's baseline, else that the
+// project declares no tests (no review will record a run, R2-F23), else that none is recorded yet.
+func acceptTestsLine(recorded bool, baseline string, declared bool, cfgErr error) string {
+	switch {
+	case recorded:
+		if words, ok := map[string]string{testsPass: "The project's tests pass on this change (the reviewer's signed run).", testsFail: "The project's tests fail on this change.", testsUnreliable: "The project's tests gave different results on the same change: they can't be trusted here."}[baseline]; ok {
+			return words
+		}
+		return "The reviewer's signed test run has a result this version does not read (" + printableUnit(baseline) + ")."
+	case !declared:
+		return "This project declares no tests (" + testsConfigPath + "), so no test run is recorded for this change."
+	case cfgErr != nil:
+		return "This project's " + testsConfigPath + " cannot be read, so no review records a test run: " + printableUnit(cfgErr.Error())
+	default:
+		return "The project's tests' result is not recorded yet (the technical review records it)."
+	}
 }

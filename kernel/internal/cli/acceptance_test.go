@@ -188,6 +188,19 @@ func TestAcceptanceEndToEnd(t *testing.T) {
 	ledger := openFixtureLedger(t)
 	defer func() { _ = ledger.Close() }()
 	syncFixture(t, r, ledger)
+	// The Acceptance page's status lines from the ledger (CLI-INV-124, code review MED-1).
+	accPage := func() acceptPage {
+		t.Helper()
+		syncFixture(t, r, ledger)
+		p, err := (&uiServer{root: r}).acceptDataWith(ctx, ledger, uiView{Report: auditReport{Base: base}}, "001-export")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := accPage(); p.Review != "The technical review is separate and still needed." || !strings.HasPrefix(p.Tests, "This project declares no tests") {
+		t.Fatalf("before the review: %q / %q", p.Review, p.Tests)
+	}
 	if out, err := ffDraft(t, r, ledger, a, "", ffDecide("alice", "SATISFIED", "accept")); err != nil {
 		t.Fatalf("draft: %v\n%s", err, out)
 	}
@@ -195,6 +208,9 @@ func TestAcceptanceEndToEnd(t *testing.T) {
 		t.Fatalf("seal: %v\n%s", err, out)
 	}
 	ffCommit(t, r, "alice", "review A")
+	if p := accPage(); p.Review != "The technical review is done: a reviewer signed every promise below as Kept." || !strings.HasPrefix(p.Tests, "This project declares no tests") {
+		t.Fatalf("after alice's counted review: %q / %q", p.Review, p.Tests)
+	}
 	check := func(want string) {
 		t.Helper()
 		syncFixture(t, r, ledger)

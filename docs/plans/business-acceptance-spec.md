@@ -59,7 +59,8 @@ each promise N claims, and **no diff**:
   change, by its author or coding agent. A passing test run shows they ran, not that they check this
   promise; the technical reviewer's decision below is the check on them." (round 1 H6);
 - **The project's tests** on this change: the signed TESTS record's baseline (pass / fail / unreliable),
-  or "not recorded yet"; never a claim that one test passed;
+  or "not recorded yet" (with no tests declared, or an unreadable declaration, the page says that
+  instead: CLI-INV-124, `docs/plans/r2-restart-fixes-spec.md` §5); never a claim that one test passed;
 - **What the technical reviewer decided**: the signed verdict (Kept / Not kept / Inconclusive) and who
   signed it, or "not reviewed yet";
 - **What the agent reviewer said** (owner scope: agent note), when the review recorded an AGENT record:
