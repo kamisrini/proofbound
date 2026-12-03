@@ -2,16 +2,16 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-02
+As of: 2026-12-03
 
-## Resume — 2026-12-02
+## Resume — 2026-12-03
 
-**Exact next action:** R2-F22/F23 (the Acceptance page's status lines) are built, reviewed and pushed
-(`17e2eeb`; the gate runs `sdd` alone since `51c1d31`, `DEF-EMBEDDED-PORT-EPHEMERAL-001`). Next:
-republish v0.3.2 at HEAD (the owner moves the tag), then the owner walks ScentBid from the top on the
-offline page `notes/tmp/first-warranty-scentbid.md` (install check: `grep -ac "so no test run is
-recorded for this change"` → 1). Never change ScentBid from here. Build every new finding in full, no
-trims. Launch Sunday 2026-12-06.
+**Exact next action:** v0.3.2 is republished signed at `25ceed8` (2026-12-03: R2-F22/F23, the
+Acceptance page's status lines; the gate runs `sdd` alone, `DEF-EMBEDDED-PORT-EPHEMERAL-001`). Clean-HOME
+install got the new build (binary identical to the asset); the fresh-repo PR check re-ran WARRANTED 1 of 1.
+Next: the owner walks ScentBid from the top on the offline page `notes/tmp/first-warranty-scentbid.md`
+(install check: `grep -ac "so no test run is recorded for this change"` → 1). Never change ScentBid from
+here. Build every new finding in full, no trims. Launch Sunday 2026-12-06.
 
 **Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
 v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
