@@ -13,8 +13,9 @@ their own change in the bundle.
 
 **Decision:** Keep the rule: a bundle counts a key only when it is declared, with the same public key,
 at the bundle's base and at HEAD. When an entry is blocked by a key declared inside the range, the
-bundle keeps the reason and adds one line per key changed in the range, naming the commit that last
-declared or changed it and the command to bundle from it (CLI-INV-122). The quick start says a first
+bundle keeps the reason and adds one line per blocking key, naming the first-parent commit that last
+declared, changed or removed it (or saying none declares it), then, only when a later base would count
+every blocking key, one command to bundle from the newest of those commits (CLI-INV-122). The quick start says a first
 release bundle starts at or after the commit that declared the keys. Owner, 2026-12-02: "Keep rule,
 explain" over judging each change at its pull request's base (unsafe as above) and an explicit
 `--keys-from <ref>` option (a new trust setting the issuer could misuse).
