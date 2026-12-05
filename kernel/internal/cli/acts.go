@@ -105,6 +105,7 @@ const (
 	actorNoKey       = "no-key"
 	actorNotDeclared = "not-declared"
 	actorManyNames   = "many-names"
+	actorStale       = "stale-choice" // the browser's chosen key is no longer offered (CLI-INV-130)
 )
 
 func recordTag(schema string) []byte { return []byte(schema + "\n") }
@@ -136,7 +137,10 @@ func declaredKeys(ctx context.Context, root, rev string) map[string]ed25519.Publ
 
 // localActor loads the local signing key and names it from HEAD's declared keys.
 func localActor(ctx context.Context, root string) actor {
-	keyPath, err := pbwarranty.KeyPath()
+	if k, ok := actingKeyOf(ctx); ok && k.stale != "" {
+		return actor{Problem: k.stale, kind: actorStale}
+	}
+	keyPath, err := signingKeyPath(ctx)
 	if err != nil {
 		return actor{Problem: "no signing key location: " + err.Error(), kind: actorNoLocation}
 	}
@@ -532,8 +536,12 @@ func writeAndCommit(ctx context.Context, root, rel string, data []byte, message 
 	if out, err := gitRun(ctx, root, "add", "-f", "--", rel); err != nil {
 		return undo(out)
 	}
-	if out, err := gitRun(ctx, root, "commit", "-q", "-m", message, "--", rel); err != nil {
+	who, unsigned := pageCommitArgs(ctx, root) // the signer's identity (CLI-INV-132)
+	if out, err := gitRun(ctx, root, append(who, "commit", "-q", "-m", message, "--", rel)...); err != nil {
 		return undo(out)
+	}
+	if unsigned != "" {
+		return true, unsigned, nil
 	}
 	return true, "committed", nil
 }

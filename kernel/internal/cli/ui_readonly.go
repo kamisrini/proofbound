@@ -54,6 +54,8 @@ func readOnlyFor(ctx context.Context, root string, a actor) *readOnlyBox {
 			initStep.Words = "This repository does not declare your key. Declare this machine's existing key:"
 			box.Steps = []readOnlyStep{initStep, commitStep}
 		}
+	case actorStale:
+		box.Steps = []readOnlyStep{{Words: "Choose again in the Acting as list at the top of the page."}}
 	case actorManyNames:
 		var files []string
 		for _, n := range a.names {

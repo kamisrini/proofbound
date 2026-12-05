@@ -16,7 +16,7 @@ proofbound warranty verify warranty.json --repo <clone> [--trust-key <fingerprin
 
 | Line | Exit | Meaning |
 |---|---|---|
-| `VALID key=<fpr> commit=<sha> change=<kit>:<name>` | 0 | every check in §5 passed |
+| `VALID key=<fpr> commit=<sha> change=<kit>:<name>` (since 2026-12-05 ending ` issuer=<name>`, and ` issuer_unconfirmed` when the clone does not declare the key under that name: W-INV-15, [r2-identity-from-key-spec.md](r2-identity-from-key-spec.md)) | 0 | every check in §5 passed |
 | `UNVERIFIED key=<fpr>: signature only; pass --repo to check the claims` | 2 | without `--repo`: the signature is good and the file is internally consistent, but nothing ties it to real bytes. **Never a pass.** |
 | `INVALID: <reason>` | 1 | some check failed, or the file is malformed |
 
@@ -66,7 +66,7 @@ from the sender. The notes say so. `--trust-key` pins the expected key fingerpri
 `"proofbound.warranty.v1\n" + core.Canonicalize(body)`, so the domain is separated from the content.
 The body holds:
 
-- `schema: "proofbound.warranty.v1"`, `commit` (40 hex), `issued_at`, `issuer` (declared name),
+- `schema: "proofbound.warranty.v1"`, `commit` (40 hex), `issued_at`, `issuer` (declared name; enforced since 2026-12-05, CLI-INV-129),
   `repository_hint` (free text, never trusted);
 - `kit` and `change_name`;
 - `change_intent`: the full `ChangeIntent` payload (its `targets` give each requirement's

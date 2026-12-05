@@ -3,17 +3,34 @@
   "use strict";
   var base = document.body.getAttribute("data-base") || "";
 
+  // Every act says which key its page acts with (CLI-INV-130): a switch in another tab is refused here.
+  var whoEl = document.querySelector("[data-actor]");
+  var actor = whoEl ? whoEl.getAttribute("data-actor") : "";
+
   function post(path, body) {
+    var headers = { "Content-Type": "application/json" };
+    if (actor) { headers["X-Proofbound-Actor"] = actor; }
     return fetch(path, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: headers,
       body: JSON.stringify(body)
     }).then(function (r) {
       return r.json().catch(function () { return { error: "unexpected answer (" + r.status + ")" }; })
         .then(function (data) { if (!r.ok && !data.error) { data.error = "refused (" + r.status + ")"; } return data; });
     });
   }
+
+  // Act as another of this page's keys (CLI-INV-130): the choice applies to every later page and act.
+  document.querySelectorAll("[data-act-as]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      post("/act/actor", { fingerprint: b.getAttribute("data-act-as") }).then(function (res) {
+        var m = document.querySelector(".acting-msg");
+        if (res.error) { if (m) { m.textContent = res.error; } return; }
+        window.location.reload();
+      });
+    });
+  });
 
   function say(el, text, bad) {
     if (!el) { return; }

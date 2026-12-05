@@ -515,7 +515,7 @@ proofbound warranty verify "$W/warranty.json" --repo "$W/buyer-clone" --trust-ke
 **What you should see:**
 
 ```text
-VALID key=499259f09a9fb7cd commit=e620a48c… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:7a7df12f53e632bd
+VALID key=499259f09a9fb7cd commit=e620a48c… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:7a7df12f53e632bd issuer=spec-owner
 INVALID: signature
 INVALID: fingerprint mismatch: key 499259f09a9fb7cd, expected 0000000000000000
 ```

@@ -10,9 +10,16 @@
       <a href="{{.V.LinkNow "/agent"}}"{{if eq .Active "agent"}} aria-current="page"{{end}}>Agent surface</a>
       {{if .V.AsOf}}<span class="muted asof-note">(other pages are shown as of now)</span>{{end}}
     </nav>
-    <span class="who">{{if .V.Actor.Name}}{{if not .V.Actor.Problem}}<strong>{{.V.Actor.Name}}</strong> · key {{.V.Actor.Fingerprint}}{{else}}Read-only{{end}}{{else}}Read-only{{end}}</span>
+    <span class="who" data-actor="{{.V.ActingFingerprint}}">{{if .V.Actor.Name}}{{if not .V.Actor.Problem}}Acting as <strong>{{.V.Actor.Name}}</strong> · key {{.V.Actor.Fingerprint}}{{else}}Read-only{{end}}{{else}}Read-only{{end}}</span>
   </div>
 </header>
+{{if or (gt (len .V.Keys) 1) (and .V.Keys (not .V.ActingFingerprint)) .V.KeyNotices}}<section class="acting" aria-label="Acting as">
+  <p><strong>Act as:</strong> {{range .V.Keys}}{{if .Acting}}<span class="tag tag-passed">{{.Name}}</span>{{else}}<button type="button" class="secondary" data-act-as="{{.Fingerprint}}">{{.Name}}</button>{{end}} <span class="muted small">({{.Roles}})</span> {{end}}</p>
+  {{if .V.OneMachine}}<p class="muted small">Note: {{.V.OneMachine}}.</p>{{end}}
+  {{range .V.KeyNotices}}<p class="muted small">Not offered: {{.}}</p>{{end}}
+  <p class="muted small">Who owns a spec and whose key counts are set in git (<code>.proofbound/sdd-profile.json</code>, <code>.proofbound/keys/</code>), on main before the pull request they apply to: see the <a href="https://github.com/kamisrini/proofbound/blob/main/docs/quickstart.md#4-declare-the-reviewers-signing-keys" rel="noopener noreferrer" target="_blank">quick start</a>.</p>
+  <p class="msg acting-msg" role="status"></p>
+</section>{{end}}
 <p class="newwork" role="status" hidden{{if ne .Active "review"}} data-poll="{{.V.Live.Head}} {{.V.Live.Records}}"{{end}}>New commits or reviews since this page loaded — <button type="button" class="link" data-reload>Reload</button></p>
 {{with .V.ReadOnly}}<section class="readonly" aria-label="Read-only">
   <p>You're viewing as <strong>{{.User}}</strong>, read-only. You can read everything, and download the transcript, the CSVs and the evidence pack.</p>

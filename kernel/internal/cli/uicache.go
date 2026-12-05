@@ -17,7 +17,6 @@ import (
 	"time"
 
 	connectorsessions "github.com/kamisrini/proofbound/kernel/internal/connector/sessions"
-	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 )
 
 // One store session per request, and a cache of what that session computes (CLI-INV-101,
@@ -180,8 +179,12 @@ func uiRepoFingerprint(ctx context.Context, root string) [sha256.Size]byte {
 	part("status", gitOutput(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all"))
 	part("user.name", gitOutput(ctx, root, "config", "--get", "user.name"))
 	part("user.email", gitOutput(ctx, root, "config", "--get", "user.email"))
-	if p, err := pbwarranty.KeyPath(); err == nil {
-		part("key", statLine(p, p))
+	// The acting key (CLI-INV-131): a switch is a different compute, so C3 is never another key's.
+	if p, err := signingKeyPath(ctx); err == nil {
+		part("key", p+"\x00"+statLine(p, p))
+	}
+	if k, ok := actingKeyOf(ctx); ok {
+		part("acting", k.path+"\x00"+k.stale)
 	}
 	part("state", stateFiles(stateRoot(root)))
 	if home, err := os.UserHomeDir(); err == nil {

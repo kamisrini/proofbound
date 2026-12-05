@@ -312,7 +312,7 @@ proofbound warranty verify "$W/warranty.json" --repo "$W/customer-clone"
 
 ```text
 warranty /home/you/projects/first-warranty/warranty.json commit=d80c6ae798c5775f0cadf97bcf0bedc2eb61ad65 change=sdd:001-csv-export key=2e1025e8edb10e30 obligations=2
-VALID key=2e1025e8edb10e30 commit=d80c6ae798c5775f0cadf97bcf0bedc2eb61ad65 change=sdd:001-csv-export obligations=2 reviewers=ana:1c9c20ce0ec516d2
+VALID key=2e1025e8edb10e30 commit=d80c6ae798c5775f0cadf97bcf0bedc2eb61ad65 change=sdd:001-csv-export obligations=2 reviewers=ana:1c9c20ce0ec516d2 issuer=sam
 ```
 
 **Why it matters.** The warranty travels without you: a customer or auditor checks it with their own

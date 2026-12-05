@@ -223,7 +223,7 @@ $ proofbound warranty verify warranty.json                      # no repository:
 UNVERIFIED key=45c130163754c40c: signature only; pass --repo to check the claims          (exit 2)
 
 $ proofbound warranty verify warranty.json --repo buyer-clone --trust-key 45c130163754c40c
-VALID key=45c130163754c40c commit=90ff0bc32b83… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:0c2b73b75ddcf092
+VALID key=45c130163754c40c commit=90ff0bc32b83… change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:0c2b73b75ddcf092 issuer=spec-owner
 
 $ proofbound warranty verify tampered.json --repo buyer-clone       # one promise edited in the file
 INVALID: signature                                                                         (exit 1)

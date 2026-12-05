@@ -113,16 +113,18 @@ type bundleWarranty struct {
 	Problem    string `json:"problem,omitempty"`
 	Key        string `json:"key,omitempty"`
 	// From the signed body only (empty when the file does not parse).
-	Commit    string          `json:"commit"`
-	Change    string          `json:"change,omitempty"`
-	Issuer    string          `json:"issuer,omitempty"`
-	IssuedAt  string          `json:"issued_at,omitempty"`
-	RepoHint  string          `json:"repository_hint,omitempty"`
-	Promises  []bundlePromise `json:"promises,omitempty"`
-	Reviews   []bundleReview  `json:"reviews,omitempty"`
-	Reviewers []string        `json:"reviewers,omitempty"`
-	Proven    []string        `json:"reviewers_proven,omitempty"`
-	Cosigners []string        `json:"cosigners,omitempty"`
+	Commit string `json:"commit"`
+	Change string `json:"change,omitempty"`
+	Issuer string `json:"issuer,omitempty"`
+	// IssuerNote is W-INV-15's words, with a clone only.
+	IssuerNote string          `json:"issuer_note,omitempty"`
+	IssuedAt   string          `json:"issued_at,omitempty"`
+	RepoHint   string          `json:"repository_hint,omitempty"`
+	Promises   []bundlePromise `json:"promises,omitempty"`
+	Reviews    []bundleReview  `json:"reviews,omitempty"`
+	Reviewers  []string        `json:"reviewers,omitempty"`
+	Proven     []string        `json:"reviewers_proven,omitempty"`
+	Cosigners  []string        `json:"cosigners,omitempty"`
 	// AcceptedBy is the spec owner of the ACC record the body cites, read from the clone only at the
 	// cited digest (CLI-INV-125); AcceptCited is that record's path when no clone was given.
 	AcceptedBy  string `json:"accepted_by,omitempty"`
@@ -316,6 +318,14 @@ func checkWarranty(ctx context.Context, row *bundleWarranty, data []byte, trustK
 	row.Signed = true
 	b := f.Body
 	row.Commit, row.Change, row.Issuer, row.IssuedAt, row.RepoHint = b.Commit, b.ChangeName, b.Issuer, b.IssuedAt, b.RepositoryHint
+	// W-INV-15: with a clone, say whether the issuer's name is the one its key is declared under.
+	if repo != "" && b.Issuer != "" && (row.Result == bundleValid || row.Result == bundleUnreviewed) {
+		if pbwarranty.IssuerConfirmed(ctx, repo, f) {
+			row.IssuerNote = "its key is declared for " + printableUnit(b.Issuer) + " in the clone"
+		} else {
+			row.IssuerNote = "issued under a name the clone does not declare for its key"
+		}
+	}
 	row.Reviewers = bodyReviewers(b)
 	if pub, err := f.PublicKey(); err == nil {
 		if proof, ok := warrantyProof(row.File, data, pub, f.Signature.Sig); ok {

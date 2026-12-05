@@ -116,6 +116,8 @@ type uiOptions struct {
 	// noAgentReview is `--no-agent-review`: this session never asks it
 	// (VD-agent-reviewer-on-by-default-d6238a).
 	agentReview, noAgentReview bool
+	// keys are `--key <file>`, repeatable: more keys this person may act with (CLI-INV-130).
+	keys []string
 }
 
 // agentOnFor is whether a `ui` session may ask the agent reviewer: on by default, off with
@@ -133,6 +135,14 @@ func parseUI(args []string) (uiOptions, bool) {
 	rest := args[1:]
 	for len(rest) > 0 {
 		flag := rest[0]
+		if flag == "--key" { // repeatable (CLI-INV-130)
+			if len(rest) < 2 || rest[1] == "" || strings.HasPrefix(rest[1], "-") {
+				return opts, false
+			}
+			opts.keys = append(opts.keys, rest[1])
+			rest = rest[2:]
+			continue
+		}
 		if seen[flag] {
 			return opts, false
 		}
@@ -178,7 +188,11 @@ func parseUI(args []string) (uiOptions, bool) {
 			return opts, false
 		}
 	}
-	// --trust-key and --repo only mean something for a bundle; a bundle has no period (CLI-INV-60).
+	// --trust-key and --repo only mean something for a bundle; a bundle has no period (CLI-INV-60) and
+	// nobody acts on it, so it takes no --key (CLI-INV-130).
+	if opts.bundle != "" && len(opts.keys) > 0 {
+		return opts, false
+	}
 	if opts.bundle == "" && (opts.trustKey != "" || opts.repo != "") || opts.bundle != "" && (opts.base != "" || opts.agentReview || opts.noAgentReview) || opts.agentReview && opts.noAgentReview {
 		return opts, false
 	}
@@ -193,6 +207,8 @@ type uiServer struct {
 	// agentReview: the agent reviewer may be asked (false with --no-agent-review or a bundle;
 	// VD-agent-reviewer-on-by-default-d6238a).
 	agentReview bool
+	// keyPaths are --key's files (CLI-INV-130); empty, the page acts with the machine's key alone.
+	keyPaths []string
 	// gate lets one request compute at a time; a later one waits up to wait for it, then gets 503,
 	// so a reload during a slow first sync shows the answer instead of "busy" (owner try-out).
 	gate chan struct{}
@@ -252,12 +268,19 @@ func (s *uiServer) cookieName() string { return "proofbound_ui_" + strconv.Itoa(
 
 // uiView is what one audit request computed: the transcript report plus this machine's view.
 type uiView struct {
-	Report       auditReport       `json:"report"`
-	BaseRef      string            `json:"base_ref"`
-	Actor        actor             `json:"actor"`
-	Attestations []attestationView `json:"attestations"`
-	SyncError    string            `json:"sync_error,omitempty"`
-	Tags         []string          `json:"-"`
+	Report  auditReport `json:"report"`
+	BaseRef string      `json:"base_ref"`
+	Actor   actor       `json:"actor"`
+	// Keys are the keys this page may act with and ActingFingerprint the one it acts with (CLI-INV-130),
+	// set only when the page was started with --key; OneMachine is the notice when they hold more than
+	// one role of a change.
+	Keys              []offeredKey      `json:"keys,omitempty"`
+	ActingFingerprint string            `json:"acting_fingerprint,omitempty"`
+	OneMachine        string            `json:"one_machine,omitempty"`
+	KeyNotices        []string          `json:"key_notices,omitempty"`
+	Attestations      []attestationView `json:"attestations"`
+	SyncError         string            `json:"sync_error,omitempty"`
+	Tags              []string          `json:"-"`
 	// Page-only: the repository's folder name, when this page was computed, and the summary tiles.
 	Repo      string `json:"-"`
 	BaseLabel string `json:"-"` // "v0.3.2", or "the first commit (6ad247c8a3d9)", or a short id
@@ -446,6 +469,19 @@ func runUI(ctx context.Context, root, databaseURL string, args []string, output 
 	}
 	s := newUIServer(root, databaseURL, opts.base, listener.Addr().(*net.TCPAddr).Port)
 	s.agentReview = agentOnFor(opts)
+	s.keyPaths = opts.keys
+	if len(s.keyPaths) > 0 {
+		keys, skipped := s.offeredKeys(ctx)
+		for _, k := range keys {
+			fmt.Fprintf(output, "ui: may act as %s (key %s)\n", k.Name, k.Fingerprint)
+		}
+		for _, why := range skipped {
+			fmt.Fprintf(output, "ui: not offered: %s\n", why)
+		}
+		if len(keys) > 1 {
+			fmt.Fprintf(output, "ui: %s\n", oneMachineWords(keys))
+		}
+	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/?k=%s", s.port, s.token)
 	if _, err := fmt.Fprintf(output, "ui %s (Ctrl-C to stop; the link is your key to this page, do not share it)\n", url); err != nil {
 		listener.Close()
@@ -624,6 +660,36 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// The acting key (CLI-INV-130/131): chosen per request from the offered keys; every act says which
+	// one its page was rendered with, so a switch made in another tab never signs here unseen.
+	if len(s.keyPaths) > 0 && !strings.HasPrefix(r.URL.Path, "/static/") {
+		keys, skipped := s.offeredKeys(r.Context())
+		k := s.chooseKey(r, keys)
+		k.offered, k.skipped = keys, skipped
+		acting := ""
+		for _, o := range keys {
+			if o.path == k.path && k.stale == "" {
+				acting = o.Fingerprint
+			}
+		}
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/act/") && !(r.URL.Path == "/act/actor" && acting == "") {
+			if got := r.Header.Get(actorHeader); !constantEqual(got, acting) {
+				name := "another key"
+				for _, o := range keys {
+					if o.Fingerprint == acting {
+						name = o.Name
+					}
+				}
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "you switched to " + name + " in another tab: reload this page"})
+				return
+			}
+		}
+		r = r.WithContext(withActingKey(r.Context(), k))
+	}
+	if r.URL.Path == "/act/actor" && r.Method == http.MethodPost {
+		s.serveActor(w, r)
+		return
+	}
 	switch {
 	case r.URL.Path == "/" && r.Method == http.MethodGet:
 		http.Redirect(w, r, "/audit", http.StatusSeeOther)
@@ -759,6 +825,18 @@ func (s *uiServer) viewLocked(ctx context.Context, baseRef string) (uiView, int,
 	v.States = commitStates(ctx, s.root, rep, v.Promises, s.records)
 	s.withExcerpts(ctx, &v)
 	v.ReadOnly = readOnlyFor(ctx, s.root, v.Actor)
+	if k, ok := actingKeyOf(ctx); ok && len(s.keyPaths) > 0 {
+		for _, o := range k.offered {
+			o.Roles, o.changes = keyRoles(v, o.Name)
+			o.Acting = k.stale == "" && o.path == k.path
+			if o.Acting {
+				v.ActingFingerprint = o.Fingerprint
+			}
+			v.Keys = append(v.Keys, o)
+		}
+		v.OneMachine = oneMachine(v, v.Keys)
+		v.KeyNotices = k.skipped
+	}
 	v.Live = readLiveState(ctx, s.root)
 	v.RailPoints = railPoints(ctx, s.root, rep)
 	for _, t := range strings.Split(gitOutput(ctx, s.root, "tag", "--sort=-creatordate", "--merged", "HEAD"), "\n") {

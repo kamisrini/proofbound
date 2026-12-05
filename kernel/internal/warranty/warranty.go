@@ -42,7 +42,8 @@ type Dropped struct {
 }
 
 // Body is everything the signature covers. Issuer, IssuedAt and RepositoryHint are signed but
-// informational: nothing in a repository can confirm them.
+// informational: the issuer is the signing key's declared name and a clone can confirm it (W-INV-15,
+// IssuerConfirmed); nothing in a repository can confirm IssuedAt or RepositoryHint.
 type Body struct {
 	Schema         string                        `json:"schema"`
 	Commit         string                        `json:"commit"`

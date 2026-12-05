@@ -708,7 +708,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 	} else if err != nil {
 		return err
 	}
-	signer, err := reviewSigner(root, reviewer)
+	signer, err := reviewSigner(ctx, root, reviewer)
 	if err != nil {
 		return err
 	}
@@ -937,12 +937,11 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 // signs with is what `check` finds, CLI-INV-98); the local key when it is exactly the declared one;
 // an error (nothing written) for an unusable name, a declaration that is not an exact key line or a
 // regular file, or a declared key this machine does not hold.
-func reviewSigner(root, reviewer string) (ed25519.PrivateKey, error) {
+func reviewSigner(ctx context.Context, root, reviewer string) (ed25519.PrivateKey, error) {
 	name := pbwarranty.KeyName(reviewer)
 	if name == "" {
 		return nil, fmt.Errorf("seal: reviewer %q has no usable key name; use letters, digits or '-'", reviewer)
 	}
-	ctx := context.Background()
 	rel := pbwarranty.KeysDir + "/" + name + ".pub"
 	listed, err := gitBytes(ctx, root, "ls-tree", "-z", "--full-tree", "HEAD", "--", rel)
 	if err != nil {
@@ -960,11 +959,7 @@ func reviewSigner(root, reviewer string) (ed25519.PrivateKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyPath, err := pbwarranty.KeyPath()
-	if err != nil {
-		return nil, err
-	}
-	key, err := pbwarranty.LoadKey(keyPath)
+	key, err := loadSigningKey(ctx) // the browser's acting key, else the machine's (CLI-INV-131)
 	if err != nil {
 		return nil, fmt.Errorf("seal: a key is declared for %s but this machine cannot use one: %v", reviewer, err)
 	}

@@ -316,14 +316,13 @@ func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, s
 		}
 	}
 	body.IssuedAt = time.Now().UTC().Format(time.RFC3339)
-	body.Issuer = strings.TrimSpace(gitOutput(ctx, root, "config", "user.name"))
 	body.RepositoryHint = strings.TrimSpace(gitOutput(ctx, root, "remote", "get-url", "origin"))
-	keyPath, err := pbwarranty.KeyPath()
+	key, err := loadSigningKey(ctx) // the browser's acting key, else the machine's (CLI-INV-131)
 	if err != nil {
 		return nil, none, nil, nil, err
 	}
-	key, err := pbwarranty.LoadKey(keyPath)
-	if err != nil {
+	// CLI-INV-129: the issuer is the name the signing key is declared under, never git's user.name.
+	if body.Issuer, err = issuerOf(ctx, root, key); err != nil {
 		return nil, none, nil, nil, err
 	}
 	data, err := pbwarranty.Sign(body, key)
@@ -375,13 +374,13 @@ func warrantyVerify(ctx context.Context, file, repo, trustKey string, output io.
 		for _, p := range proven {
 			names = append(names, p.Name+":"+p.Fingerprint)
 		}
-		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","), acceptedBy(ctx, repo, f.Body))
+		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s%s%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","), acceptedBy(ctx, repo, f.Body), issuerWords(ctx, repo, f))
 		return 0
 	case errors.Is(err, pbwarranty.ErrUnverified):
 		fmt.Fprintf(output, "UNVERIFIED key=%s: %v\n", fpr, err)
 		return 2
 	case errors.Is(err, pbwarranty.ErrUnreviewed):
-		fmt.Fprintf(output, "UNREVIEWED key=%s: %v\n", fpr, err)
+		fmt.Fprintf(output, "UNREVIEWED key=%s: %v%s\n", fpr, err, issuerWords(ctx, repo, f))
 		return 3
 	default:
 		fmt.Fprintf(output, "INVALID: %v\n", err)
@@ -508,4 +507,17 @@ func reviewsAtHead(ctx context.Context, root string, all []reviews.RequirementRe
 		}
 	}
 	return kept
+}
+
+// issuerWords is W-INV-15 on a verify line: " issuer=<name>", then " issuer_unconfirmed" when the
+// clone does not declare the signing key under that name; nothing when the warranty names none.
+func issuerWords(ctx context.Context, repo string, f pbwarranty.File) string {
+	if f.Body.Issuer == "" {
+		return ""
+	}
+	out := " issuer=" + printableUnit(f.Body.Issuer)
+	if !pbwarranty.IssuerConfirmed(ctx, repo, f) {
+		out += " issuer_unconfirmed"
+	}
+	return out
 }

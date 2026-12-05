@@ -789,6 +789,11 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 			files = append(files, fixfwdRecordPath(req.Commit)+" (signed: the commits this review of the whole change covers)")
 		}
 		warnings := sealWarnings(edited)
+		// A draft is one per commit, so it may hold decisions saved under another of this page's keys;
+		// sealing signs them as the acting reviewer (CLI-INV-130).
+		if local, has := localDraft(s.root, req.Commit); has && local.DeclaredReviewer != "" && local.DeclaredReviewer != v.Actor.Name {
+			warnings = append(warnings, "these decisions were saved as "+printableUnit(local.DeclaredReviewer)+"; sealing signs them as "+printableUnit(v.Actor.Name))
+		}
 		switch err := checkDraftAgent(edited.Agent, edited); {
 		case edited.Agent == nil:
 		case errors.Is(err, errAgentStale):
@@ -829,7 +834,7 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		if prov, err := commitProvenance(r.Context(), s.root, sha); err == nil {
 			asked.Provenance = &prov
 		}
-		err := s.jobs.start(s.life, "agent", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
+		err := s.jobs.start(s.jobContext(r), "agent", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
 			rv, err := agentReviewCommit(ctx, s.root, asked, cfg, say)
 			if err != nil {
 				return nil, err
@@ -873,7 +878,7 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 			return
 		}
 		sha := req.Commit
-		err := s.jobs.start(s.life, "tests", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
+		err := s.jobs.start(s.jobContext(r), "tests", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
 			res, err := s.runTests(ctx, unit, say)
 			if err != nil {
 				return nil, err
@@ -933,7 +938,7 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 			return
 		}
 		sha := req.Commit
-		err = s.jobs.start(s.life, "seal", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
+		err = s.jobs.start(s.jobContext(r), "seal", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
 			defer os.RemoveAll(snapshot)
 			say("tests: running them again before sealing (a seal never trusts an earlier run)")
 			res, err := s.runTests(ctx, unit, say)
@@ -1044,8 +1049,12 @@ func commitPaths(ctx context.Context, root string, rels []string, message string
 	if out, err := gitRun(ctx, root, append([]string{"add", "-f", "--"}, rels...)...); err != nil {
 		return undo(out)
 	}
-	if out, err := gitRun(ctx, root, append([]string{"commit", "-q", "-m", message, "--"}, rels...)...); err != nil {
+	who, unsigned := pageCommitArgs(ctx, root) // the signer's identity (CLI-INV-132)
+	if out, err := gitRun(ctx, root, append(append(who, "commit", "-q", "-m", message, "--"), rels...)...); err != nil {
 		return undo(out)
+	}
+	if unsigned != "" {
+		return true, unsigned, nil
 	}
 	return true, "committed", nil
 }

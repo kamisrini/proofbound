@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +78,7 @@ func TestParseUI(t *testing.T) {
 	}
 	for in, want := range ok {
 		got, valid := parseUI(strings.Fields(in))
-		if !valid || got != want {
+		if !valid || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q = %+v %v, want %+v", in, got, valid, want)
 		}
 	}

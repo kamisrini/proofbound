@@ -255,7 +255,7 @@ func bundleKeyHints(ctx context.Context, root string, ix bundleIndex) []string {
 // bundleCompute builds a bundle's index and files in memory, signed with the local key; nothing is
 // written (the Audit room's Issue refuses a partial release before writing; ui-reviewer-spec §2.2).
 func bundleCompute(ctx context.Context, root string, ledger *store.Store, base string) (bundleIndex, map[string][]byte, error) {
-	keyPath, err := pbwarranty.KeyPath()
+	keyPath, err := signingKeyPath(ctx) // the browser's acting key, else the machine's (CLI-INV-131)
 	if err != nil {
 		return bundleIndex{}, nil, err
 	}

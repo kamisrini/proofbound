@@ -255,3 +255,23 @@ func artifactsAtHead(ctx context.Context, r *gitcmd.Repo, head string, b Body) e
 	}
 	return nil
 }
+
+// IssuerConfirmed is W-INV-15: a warranty that verifies has its signing key declared at the clone's
+// HEAD (W-INV-6), so its issuer is confirmed exactly when that key is declared under KeyName(issuer)
+// there. It is informational: it never changes VALID, UNREVIEWED or INVALID.
+func IssuerConfirmed(ctx context.Context, repo string, f File) bool {
+	pub, err := f.PublicKey()
+	if err != nil || repo == "" || KeyName(f.Body.Issuer) == "" {
+		return false
+	}
+	r, err := gitcmd.New(repo)
+	if err != nil {
+		return false
+	}
+	head, err := git(repo, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return false
+	}
+	declared, err := declaredKey(ctx, r, head, f.Body.Issuer)
+	return err == nil && declared != nil && declared.Equal(pub)
+}

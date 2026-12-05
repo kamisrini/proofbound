@@ -151,10 +151,10 @@ func newSignedFixture(t *testing.T) *signedFixture {
 	fixtureWrite(t, f.root, "specs/001-export/spec.md", []byte("# Feature: Export\n\n- **FR-001**: System MUST export reports as CSV.\n- **SC-001**: An export of 10k rows completes in under 2 seconds.\n"))
 	fixtureWrite(t, f.root, "specs/001-export/tasks.md", []byte("- [ ] T001 Export CSV\n"))
 	// The reviewers' keys are declared at the base; mallory's never is.
-	for _, name := range []string{"alice", "owner-a", "project-owner", "mallory", "alice-new", "bob", "carol", "claude"} {
+	for _, name := range []string{"alice", "owner-a", "project-owner", "mallory", "alice-new", "bob", "carol", "claude", "exporter"} {
 		f.newKey(t, name)
 	}
-	for _, name := range []string{"alice", "owner-a", "project-owner", "bob", "carol", "claude"} {
+	for _, name := range []string{"alice", "owner-a", "project-owner", "bob", "carol", "claude", "exporter"} {
 		fixtureWrite(t, f.root, pbwarranty.KeysDir+"/"+name+".pub", f.pubLine(name))
 	}
 	// olivia is declared with owner-a's key: the author under another name (review F4).
@@ -211,9 +211,10 @@ func newSignedFixture(t *testing.T) *signedFixture {
 	if err := reviewSeal(ctx, f.root, dir, fresh, &out); err != nil || !strings.Contains(out.String(), "signed as alice") {
 		t.Fatalf("seal: %v\n%s", err, out.String())
 	}
-	// From here on the local key is owner-a's, the exporter, never a reviewer: the cases run in
-	// parallel, so none of them sets the environment.
-	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
+	// From here on the local key is the exporter's, never a reviewer, and declared under one name (a
+	// warranty's issuer is its key's one declared name, CLI-INV-129; owner-a's key is also olivia's): the
+	// cases run in parallel, so none of them sets the environment.
+	t.Setenv("PROOFBOUND_KEY", f.keyPaths["exporter"])
 	fixtureGit(t, f.root, "add", "-A")
 	fixtureGit(t, f.root, "commit", "-q", "-m", "review "+f.short)
 	f.rr = verdictsDir + "RR-" + f.short + "-1.md"

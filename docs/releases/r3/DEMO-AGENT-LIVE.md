@@ -484,7 +484,7 @@ Drift:
   summary warranted=1 current=1 stale=0 other=0
 warranty /home/you/projects/proofbound-live-demo/release-2/warranty-1e7f031ca378.json commit=1e7f031ca37852682891377f312abb60b451674d claims=sdd:001-csv-export VALID reviewers=demo-reviewer:a2fc20519a021285
 bundle /home/you/projects/proofbound-live-demo/release-2 (e794a0ef497d..d238f05c1d8b): 1 of 1 claims verified (1 VALID, 0 UNREVIEWED); VERIFY.md, index.json, badge.svg
-VALID key=f63504d4c5965603 commit=1e7f031ca37852682891377f312abb60b451674d change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:a2fc20519a021285
+VALID key=f63504d4c5965603 commit=1e7f031ca37852682891377f312abb60b451674d change=sdd:001-csv-export obligations=2 reviewers=demo-reviewer:a2fc20519a021285 issuer=spec-owner
 ```
 
 To see the same in a browser, as a buyer would: `proofbound ui --bundle "$W/release-2" --repo "$W/buyer-clone" --open` (Ctrl-C when done).
