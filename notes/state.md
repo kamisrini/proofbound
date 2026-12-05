@@ -2,19 +2,19 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-03
+As of: 2026-12-05
 
-## Resume — 2026-12-03
+## Resume — 2026-12-05
 
-**Exact next action:** v0.3.2 is republished signed at `25ceed8` (2026-12-03: R2-F22/F23, the
-Acceptance page's status lines; the gate runs `sdd` alone, `DEF-EMBEDDED-PORT-EPHEMERAL-001`). Clean-HOME
-install got the new build (binary identical to the asset); the fresh-repo PR check re-ran WARRANTED 1 of 1.
-Next: the owner walks ScentBid from the top on the offline page `notes/tmp/first-warranty-scentbid.md`
-(install check: `grep -ac "so no test run is recorded for this change"` → 1). Never change ScentBid from
-here. Build every new finding in full, no trims. Launch Sunday 2026-12-06.
+**Exact next action:** the owner is walking ScentBid PR 2 on the offline page
+`notes/tmp/first-warranty-scentbid.md`, now browser-first (journal 2026-12-05): setup PR #2 merged
+(`700b6b2`), PR 2 rebased on it, at step 7 on the Review bench (ScentBid runs locally on a Postgres 16 in
+`~/projects/scentbid-pg`, no Docker). v0.3.2 is published signed at `25ceed8`. Recorded, not built:
+R2-F24 (warranty `issuer` is git user.name), R2-F25 (bundle page shows no acceptor),
+`DEF-BENCH-QE-STEPS-001` (QE manual-test box on the bench, later). Never change ScentBid from here.
 
-**Launch moved to Sunday 2026-12-06** (owner, 2026-11-29). Keep folding every finished change into
-v0.3.2 until Saturday 2026-12-05 (owner: "yes fold into same release").
+**Launch moved to Sunday 2026-12-13** (owner, 2026-12-05: "release moved to next sunday"; was
+2026-12-06). Whether finished changes keep folding into v0.3.2 until then is not yet confirmed.
 
 **Previous (2026-11-30):** v0.3.2 republished signed at `0dfc2d2` (2026-11-30
 evening, the UI-speed fix): clean-HOME install got the new build; the fresh-repo PR check re-ran
