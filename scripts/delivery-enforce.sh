@@ -3,7 +3,8 @@ set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
 mkdir -p .proofbound
-lock=.proofbound/delivery.lock
+lock=${PROOFBOUND_DELIVERY_LOCK:-.proofbound/delivery.lock}
+mkdir -p "$(dirname "$lock")"
 if ! mkdir "$lock" 2>/dev/null; then
   pid_file="$lock/pid"
   pid=''

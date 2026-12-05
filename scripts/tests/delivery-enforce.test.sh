@@ -4,23 +4,26 @@ cd "$(git rev-parse --show-toplevel)"
 tmp=$(mktemp -d)
 # On failure, show every captured workflow output before cleanup deletes it (gate review round 2,
 # F3: this self-test used to exit 1 with no output at all).
-trap 'status=$?; if ((status)); then for f in "$tmp"/*.out; do [[ -f $f ]] && { echo "--- ${f##*/}"; cat "$f"; }; done >&2; fi; rm -rf "$tmp" .proofbound/delivery.lock' EXIT
+trap 'status=$?; if ((status)); then for f in "$tmp"/*.out; do [[ -f $f ]] && { echo "--- ${f##*/}"; cat "$f"; }; done >&2; fi; rm -rf "$tmp"' EXIT
 bin="$tmp/bin"; mkdir "$bin"
 ln -s "$PWD/scripts/tests/delivery-shim.sh" "$bin/make"
 ln -s "$PWD/scripts/tests/delivery-shim.sh" "$bin/go"
 printf '#!/usr/bin/env bash\nprintf "gate\\n" >>"$PROOFBOUND_TEST_LOG"\n[[ ${PROOFBOUND_TEST_FAIL_TARGET:-} != gate ]]\n' >"$bin/gate"; chmod +x "$bin/gate"
-export PATH="$bin:$PATH" PROOFBOUND_TEST_LOG="$tmp/log" PROOFBOUND_INTENT_GATE="$bin/gate"
+# The workflow under test takes a lock of its own: the real .proofbound/delivery.lock may be held by
+# the `make delivery-enforce` that is running this very test (gate quirk, 2026-12-05).
+lock="$tmp/delivery.lock"
+export PATH="$bin:$PATH" PROOFBOUND_TEST_LOG="$tmp/log" PROOFBOUND_INTENT_GATE="$bin/gate" PROOFBOUND_DELIVERY_LOCK="$lock"
 
 PROOFBOUND_TEST_SLEEP=2 bash scripts/delivery-enforce.sh >"$tmp/first.out" 2>&1 &
 first=$!
-for _ in {1..40}; do [[ -d .proofbound/delivery.lock ]] && break; sleep 0.05; done
-if [[ ! -d .proofbound/delivery.lock ]]; then echo 'workflow did not acquire lock' >&2; exit 1; fi
+for _ in {1..40}; do [[ -d "$lock" ]] && break; sleep 0.05; done
+if [[ ! -d "$lock" ]]; then echo 'workflow did not acquire lock' >&2; exit 1; fi
 if bash scripts/delivery-enforce.sh >"$tmp/second.out" 2>&1; then
   echo 'concurrent workflow was accepted' >&2
   exit 1
 fi
 wait "$first" || { echo 'first delivery workflow failed' >&2; exit 1; }
-if [[ -d .proofbound/delivery.lock ]]; then echo 'lock was not cleaned after success' >&2; exit 1; fi
+if [[ -d "$lock" ]]; then echo 'lock was not cleaned after success' >&2; exit 1; fi
 mapfile -t actual <"$tmp/log"
 expected=(
   'make index-check-witnessed'
@@ -45,15 +48,15 @@ for i in "${!expected[@]}"; do
   fi
 done
 
-mkdir .proofbound/delivery.lock
-printf '999999\n' >.proofbound/delivery.lock/pid
+mkdir "$lock"
+printf '999999\n' >"$lock"/pid
 : >"$tmp/log"
 set +e
 PROOFBOUND_TEST_FAIL_TARGET=index-check-witnessed bash scripts/delivery-enforce.sh >"$tmp/fail.out" 2>&1
 failure_status=$?
 set -e
 if [[ $failure_status -eq 0 ]]; then echo 'failed witness was accepted' >&2; exit 1; fi
-if [[ -d .proofbound/delivery.lock ]]; then echo 'lock was not cleaned after failure' >&2; exit 1; fi
+if [[ -d "$lock" ]]; then echo 'lock was not cleaned after failure' >&2; exit 1; fi
 if grep -Eq '^go (all|enforce)$' "$tmp/log"; then
   echo 'failure did not stop before sync or enforcement' >&2
   exit 1
@@ -69,7 +72,7 @@ if ! grep -Eq '^go all$' "$tmp/log" || ! grep -Eq '^go enforce$' "$tmp/log"; the
   echo 'delivery boundary did not sync the complete chain before readiness enforcement' >&2
   exit 1
 fi
-if [[ -d .proofbound/delivery.lock ]]; then echo 'lock was not cleaned after readiness block' >&2; exit 1; fi
+if [[ -d "$lock" ]]; then echo 'lock was not cleaned after readiness block' >&2; exit 1; fi
 
 # The trailer gate runs after sync and before enforcement, and its failure stops enforcement.
 : >"$tmp/log"
@@ -81,4 +84,15 @@ if [[ $gate_status -eq 0 ]]; then echo 'failing intent gate was accepted' >&2; e
 if ! grep -qx 'gate' "$tmp/log" || grep -qx 'go enforce' "$tmp/log"; then
   echo 'intent gate did not run, or enforcement ran after it failed' >&2; exit 1
 fi
-if [[ -d .proofbound/delivery.lock ]]; then echo 'lock was not cleaned after gate failure' >&2; exit 1; fi
+if [[ -d "$lock" ]]; then echo 'lock was not cleaned after gate failure' >&2; exit 1; fi
+
+# The real lock may be held by the `make delivery-enforce` running this test: the workflow under test
+# must still run on its own lock, and must leave the real one, and its pid, in place (gate, 2026-12-05).
+real=.proofbound/delivery.lock
+made=0
+if [[ ! -d $real ]]; then mkdir -p "$real"; printf '%s\n' "$$" >"$real/pid"; made=1; fi
+before=$(cat "$real/pid")
+: >"$tmp/log"
+bash scripts/delivery-enforce.sh >"$tmp/held.out" 2>&1 || { echo 'workflow failed while the real lock was held' >&2; exit 1; }
+if [[ ! -d $real || $(cat "$real/pid") != "$before" ]]; then echo 'the real lock was removed or changed' >&2; exit 1; fi
+if ((made)); then rm -rf "$real"; fi
