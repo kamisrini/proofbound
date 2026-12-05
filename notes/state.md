@@ -6,12 +6,15 @@ As of: 2026-12-05
 
 ## Resume — 2026-12-05
 
-**Exact next action:** the owner is walking ScentBid PR 2 on the offline page
-`notes/tmp/first-warranty-scentbid.md`, now browser-first (journal 2026-12-05): setup PR #2 merged
-(`700b6b2`), PR 2 rebased on it, at step 7 on the Review bench (ScentBid runs locally on a Postgres 16 in
-`~/projects/scentbid-pg`, no Docker). v0.3.2 is published signed at `25ceed8`. Recorded, not built:
-R2-F24 (warranty `issuer` is git user.name), R2-F25 (bundle page shows no acceptor),
-`DEF-BENCH-QE-STEPS-001` (QE manual-test box on the bench, later). Never change ScentBid from here.
+**Exact next action:** the ScentBid walkthrough findings are built (2026-12-05): Batch A
+(`5994e2f`, `b056205`, `702bd0b`: R2-F25 acceptor on the release page, R2-F27 summaries on collapsed
+lines, R2-F28 plain-language AI note, the acceptance key hint, the delivery lock) and Batch B (`f17cc72`:
+R2-F24/F26, identity from the key: issuer, `ui --key` + Act as, page commits as the signer). Next: `make
+check` on HEAD, push, republish v0.3.2 (owner moves the tag), then re-run the browser flow on a scratch
+ScentBid with the new build and update `notes/tmp/first-warranty-scentbid.md` (one `ui --key "$OWNER_KEY"`,
+Act as, Seal and sign usable); the owner is at PR 2 step 9 (pull request #3 to open and merge). Batch C
+(agents from Co-Authored-By) dropped on assessment; the QE box is `DEF-BENCH-QE-STEPS-001` (reframed,
+after launch). Never change ScentBid from here.
 
 **Launch moved to Sunday 2026-12-13** (owner, 2026-12-05: "release moved to next sunday"; was
 2026-12-06). Whether finished changes keep folding into v0.3.2 until then is not yet confirmed.
