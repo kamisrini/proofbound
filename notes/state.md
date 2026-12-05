@@ -9,12 +9,13 @@ As of: 2026-12-05
 **Exact next action:** the ScentBid walkthrough findings are built (2026-12-05): Batch A
 (`5994e2f`, `b056205`, `702bd0b`: R2-F25 acceptor on the release page, R2-F27 summaries on collapsed
 lines, R2-F28 plain-language AI note, the acceptance key hint, the delivery lock) and Batch B (`f17cc72`:
-R2-F24/F26, identity from the key: issuer, `ui --key` + Act as, page commits as the signer). Next: `make
-check` on HEAD, push, republish v0.3.2 (owner moves the tag), then re-run the browser flow on a scratch
+R2-F24/F26, identity from the key: issuer, `ui --key` + Act as, page commits as the signer) and See it
+yourself (`a12f2b8`, VD-see-it-yourself-vqbw6s, CLI-INV-133..135). Next: `make check` on HEAD alone
+(nothing else running: the 69f3c54 run failed on port contention I caused), push, republish v0.3.2 (owner moves the tag), then re-run the browser flow on a scratch
 ScentBid with the new build and update `notes/tmp/first-warranty-scentbid.md` (one `ui --key "$OWNER_KEY"`,
 Act as, Seal and sign usable); the owner is at PR 2 step 9 (pull request #3 to open and merge). Batch C
 (agents from Co-Authored-By) dropped on assessment; the QE box is `DEF-BENCH-QE-STEPS-001` (reframed,
-after launch). Never change ScentBid from here.
+built: See it yourself). Never change ScentBid from here.
 
 **Launch moved to Sunday 2026-12-13** (owner, 2026-12-05: "release moved to next sunday"; was
 2026-12-06). Whether finished changes keep folding into v0.3.2 until then is not yet confirmed.
