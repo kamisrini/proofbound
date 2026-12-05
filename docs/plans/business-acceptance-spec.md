@@ -65,7 +65,9 @@ each promise N claims, and **no diff**:
   signed it, or "not reviewed yet";
 - **What the agent reviewer said** (owner scope: agent note), when the review recorded an AGENT record:
   its reason for this promise's Kept question, marked "AI: a separate AI session that read the change,
-  not the person who decides".
+  not the person who decides". Since 2026-12-05 (R2-F28) the note is the agent's plain-language answer,
+  from a verifying record of the counted reviewer only:
+  [r2-walkthrough-small-fixes-spec.md §3](r2-walkthrough-small-fixes-spec.md), CLI-INV-127.
 
 The owner decides each promise: **Accepted**, **Not what I meant** (a comment is required: what was
 meant), or **Can't tell** (a comment is required: what would let them tell). A comment is one line, at
@@ -96,7 +98,7 @@ BLOCKED, with the first applying reason, unless N's ACC record at HEAD holds:
 |---|---|
 | no record | `acceptance missing: a spec owner signs it on the Acceptance page` |
 | record names another commit or change, or another change-intent revision than N binds | `acceptance is of another commit` |
-| signature / key | `acceptance not signed`, `acceptance signature does not verify`, `acceptance key not declared at the base: <name>` (the name added by R2-F19), `acceptance key missing at HEAD`, `acceptance key shared by two names` |
+| signature / key | `acceptance not signed`, `acceptance signature does not verify`, `acceptance key not declared at the base: <name>` (the name added by R2-F19; the hint since CLI-INV-128, [r2-walkthrough-small-fixes-spec.md §4](r2-walkthrough-small-fixes-spec.md)), `acceptance key missing at HEAD`, `acceptance key shared by two names` |
 | not an owner, or not independent | `acceptance not by a spec owner`, `acceptance not independent: <name> is <role> of this change` |
 | a promise missing, or other words | `acceptance does not cover <id>`, `acceptance is of other words for <id>` |
 | a decision | `not accepted: <id> Not what I meant: <comment>`, `not accepted: <id> Can't tell: <comment>` |

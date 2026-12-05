@@ -30,7 +30,7 @@
         <li><strong>Review</strong> {{range $i, $r := .Reviewers}}{{if $i}}, {{end}}{{$r}}{{else}}<span class="muted">nobody yet</span>{{end}}</li>
         <li><strong>Check</strong> {{if eq .State "PASS"}}<span class="tag tag-passed">PASS</span>{{else if eq .State "FIXED FORWARD"}}<span class="tag tag-passed">FIXED FORWARD</span>{{else if eq .State "BLOCKED"}}<span class="tag tag-exception">BLOCKED</span>{{else}}<span class="tag tag-none">{{.State}}</span>{{end}}{{if .Label}} <strong>{{.Label}}</strong>{{end}}
           {{if .Causes}}<div class="why"><p class="why-h{{if eq .State "FIXED FORWARD"}} why-ok{{end}}">{{if eq .State "FIXED FORWARD"}}How it was fixed{{else}}Why it's blocked{{end}}</p>{{template "causes" (dict "Causes" .Causes "V" $.V "Commit" .Commit.Commit)}}</div>{{end}}
-          <details class="raw"><summary>Details</summary><p class="muted">{{.Gate}}</p></details>
+          <details class="raw"><summary>{{headline .Gate}}</summary><p class="muted">{{.Gate}}</p></details>
           {{$sha := .Commit.Commit}}{{with index $.V.States $sha}}{{if .Status}}<p><a href="{{$.V.Link "/review" "commit" $sha}}">Open the review</a></p>{{end}}{{end}}</li>
         <li><strong>Warranty</strong> {{if .Issued}}<span class="tag tag-passed">Issued</span> <code>{{.Issued}}</code>{{else if .Warranty}}<span class="muted">{{.Warranty}}</span>{{else}}<span class="muted">none</span>{{end}}</li>
       </ol>

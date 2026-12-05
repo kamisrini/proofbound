@@ -38,7 +38,11 @@ var uiKit embed.FS
 
 var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"short": func(s string) string { return short(s, 12) },
-	"lower": strings.ToLower,
+	// headline is what a collapsed section shows on its closed line (CLI-INV-126).
+	"headline": headline,
+	// printable is printableUnit for text an agent wrote (CLI-INV-127).
+	"printable": printableUnit,
+	"lower":     strings.ToLower,
 	// label is the reader's word for a control state; the JSON keeps the state itself.
 	"label": func(state string) string {
 		return map[string]string{auditHeld: "Passed", auditExcepted: "Exception", auditListed: "Disclosed", auditNone: "Not assessed"}[state]
@@ -983,3 +987,30 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	enc.SetIndent("", "  ")
 	_ = enc.Encode(v)
 }
+
+// headline is a text's first non-empty line, at most headlineMax runes: longer, it is cut at the last
+// space after half of that (a hard cut when there is none); "…" ends it whenever anything is left out.
+// A collapsed section shows it, so a person knows what is inside without expanding (R2-F27,
+// CLI-INV-126).
+func headline(s string) string {
+	lines := strings.Split(strings.TrimSpace(s), "\n")
+	line := strings.TrimSpace(lines[0])
+	more := len(lines) > 1
+	r := []rune(line)
+	if len(r) > headlineMax {
+		cut := r[:headlineMax]
+		for i := len(cut) - 1; i > headlineMax/2; i-- {
+			if cut[i] == ' ' {
+				cut = cut[:i]
+				break
+			}
+		}
+		line, more = strings.TrimRight(string(cut), " ,;:"), true
+	}
+	if more {
+		return line + "…"
+	}
+	return line
+}
+
+const headlineMax = 100

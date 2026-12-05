@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -126,6 +128,7 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 	// (code review M1).
 	reviewed := map[string]string{}
 	kept := map[string]bool{}
+	counted := map[string]bool{} // reviewers whose signed review of N counts (CLI-INV-98)
 	if ts, err := reviewTargets(ctx, ledger, st.N); err == nil {
 		var owners []string
 		for _, t := range ts {
@@ -136,6 +139,7 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 			k := t.requirementID + "\x00" + t.obligationID
 			for _, r := range t.verdicts {
 				if why := env.sr.rowReason(ctx, r, roles); why == "" {
+					counted[r.reviewer] = true
 					reviewed[k] = "Kept, signed by " + printableUnit(r.reviewer)
 					kept[k] = true
 					break
@@ -145,19 +149,10 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 			}
 		}
 	}
-	// What the agent reviewer said, from the review's AGENT record (a separate AI session).
-	agent := map[string]string{}
-	if data := headBlob(ctx, s.root, "HEAD", agentRecordPath(st.N)); data != nil {
-		var rec struct{ Answer string }
-		var reply agentReply
-		if json.Unmarshal(data, &rec) == nil && json.Unmarshal([]byte(rec.Answer), &reply) == nil {
-			for _, a := range reply.Answers {
-				if strings.HasPrefix(a.Question, "v-") && a.ObligationID != "" {
-					agent[a.ObligationID] = agentWord(a.Outcome) + ": " + a.Reason
-				}
-			}
-		}
-	}
+	// What the agent reviewer said: the AGENT record of N, only when it verifies, is of N, and is
+	// signed by a reviewer whose review of N counts (CLI-INV-127), so neither a key added in the range nor
+	// another commit's record can put words on this page. The verdict word comes first.
+	agent := acceptAgentNotes(ctx, s.root, st.N, counted)
 	decided := map[string]accDecision{}
 	for _, d := range st.Decisions {
 		decided[d.RequirementID+"\x00"+d.ObligationID] = d
@@ -351,4 +346,39 @@ func acceptTestsLine(recorded bool, baseline string, declared bool, cfgErr error
 	default:
 		return "The project's tests' result is not recorded yet (the technical review records it)."
 	}
+}
+
+// acceptAgentNotes is CLI-INV-127's AI note per obligation, from N's AGENT record at HEAD: used only
+// when its signature verifies with the keys declared at HEAD, its answer is the one its digest names,
+// its commit is n and its signer is one of the counted reviewers of n. Each note is the agent's verdict
+// word, then its plain-language answer, or (an answer from before plain existed) its technical reason.
+func acceptAgentNotes(ctx context.Context, root, n string, counted map[string]bool) map[string]string {
+	notes := map[string]string{}
+	data := headBlob(ctx, root, "HEAD", agentRecordPath(n))
+	if data == nil {
+		return notes
+	}
+	fields, err := verifyRecord(data, agentRecordSchema, declaredKeys(ctx, root, "HEAD"))
+	if err != nil || fields["commit"] != n || !counted[fields["by"]] {
+		return notes
+	}
+	sum := sha256.Sum256([]byte(fields["answer"]))
+	if hex.EncodeToString(sum[:]) != fields["answer_sha256"] {
+		return notes
+	}
+	var reply agentReply
+	if json.Unmarshal([]byte(fields["answer"]), &reply) != nil {
+		return notes
+	}
+	for _, a := range reply.Answers {
+		if !strings.HasPrefix(a.Question, "v-") || a.ObligationID == "" {
+			continue
+		}
+		if plain := strings.TrimSpace(a.Plain); plain != "" {
+			notes[a.ObligationID] = agentWord(a.Outcome) + ": " + printableUnit(plain)
+		} else {
+			notes[a.ObligationID] = agentWord(a.Outcome) + ": Technical note: " + printableUnit(a.Reason)
+		}
+	}
+	return notes
 }

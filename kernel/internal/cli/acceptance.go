@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -270,7 +272,7 @@ func (e *acceptanceEnv) acceptorProblem(ctx context.Context, by string, owners, 
 		return "acceptance key missing at HEAD"
 	}
 	if baseKey := e.sr.baseKeys[by]; baseKey == nil || !baseKey.Equal(headKey) {
-		return "acceptance key not declared at the base: " + printableUnit(by)
+		return "acceptance key not declared at the base: " + printableUnit(by) + " (added or changed in this range; declare it in an earlier pull request)"
 	}
 	for _, keys := range []map[string]ed25519.PublicKey{e.sr.baseKeys, e.sr.headKeys} {
 		for other, k := range keys {
@@ -644,11 +646,26 @@ func acceptedBy(ctx context.Context, repo string, b pbwarranty.Body) string {
 func acceptorOf(ctx context.Context, repo string, b pbwarranty.Body) string {
 	for _, ref := range b.Records {
 		if strings.HasPrefix(ref.Path, verdictsDir+"ACC-") && repo != "" {
-			var f struct{ By string }
-			if json.Unmarshal(headBlob(ctx, repo, "HEAD", ref.Path), &f) == nil && f.By != "" {
-				return f.By
-			}
+			return acceptorAtDigest(ctx, repo, ref)
 		}
 	}
 	return ""
+}
+
+// acceptorAtDigest is the `by` of a cited ACC record read at HEAD, only when its bytes are the ones the
+// warranty cites (closing LOW-4 of DEF-R2-RESTART-LOWS-001, CLI-INV-125); otherwise nobody.
+func acceptorAtDigest(ctx context.Context, repo string, ref pbwarranty.RecordRef) string {
+	data := headBlob(ctx, repo, "HEAD", ref.Path)
+	if data == nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	if hex.EncodeToString(sum[:]) != ref.SHA256 {
+		return ""
+	}
+	var f struct{ By string }
+	if json.Unmarshal(data, &f) != nil {
+		return ""
+	}
+	return printableUnit(f.By)
 }

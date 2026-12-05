@@ -161,7 +161,7 @@ func agentProblem(ctx context.Context, root, sha string, on bool) string {
 }
 
 // agentAnswerJSONSchema is what the default command asks Claude Code to answer with.
-const agentAnswerJSONSchema = `{"type":"object","additionalProperties":false,"required":["summary","overall","answers"],"properties":{"summary":{"type":"string"},"overall":{"type":"string","enum":["ready","needs_work"]},"answers":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","outcome","reason"],"properties":{"question":{"type":"string"},"outcome":{"type":"string"},"reason":{"type":"string"},"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line"],"properties":{"path":{"type":"string"},"line":{"type":"integer"}}}}}}}}}`
+const agentAnswerJSONSchema = `{"type":"object","additionalProperties":false,"required":["summary","overall","answers"],"properties":{"summary":{"type":"string"},"overall":{"type":"string","enum":["ready","needs_work"]},"answers":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","outcome","reason"],"properties":{"question":{"type":"string"},"outcome":{"type":"string"},"reason":{"type":"string"},"plain":{"type":"string"},"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line"],"properties":{"path":{"type":"string"},"line":{"type":"integer"}}}}}}}}}`
 
 // agentArgv is the command to run: the project's own, or Claude Code headless with no tools.
 func agentArgv(cfg agentConfig) []string {
@@ -219,11 +219,14 @@ type agentLine struct {
 // agentItem is the agent's answer to one question; ObligationID is filled by Proofbound from the
 // question, so an answer is never shown beside another obligation.
 type agentItem struct {
-	Question     string      `json:"question"`
-	ObligationID string      `json:"obligation_id,omitempty"`
-	Outcome      string      `json:"outcome"`
-	Reason       string      `json:"reason"`
-	Lines        []agentLine `json:"lines,omitempty"`
+	Question     string `json:"question"`
+	ObligationID string `json:"obligation_id,omitempty"`
+	Outcome      string `json:"outcome"`
+	Reason       string `json:"reason"`
+	// Plain is the same answer for a spec owner who does not read code (CLI-INV-127): only on a
+	// "does the code keep this promise?" (v-) question; shown on the bench and the Acceptance page.
+	Plain string      `json:"plain,omitempty"`
+	Lines []agentLine `json:"lines,omitempty"`
 }
 
 // agentReply is what the agent answers (proofbound.agent-review.v1).
@@ -293,8 +296,9 @@ func agentPrompt(sha string, qs []agentQuestion, specs []specText, diff string, 
 			fmt.Fprintf(&b, "- %s: %d line(s) with no recorded agent edit\n", f.Path, len(f.Unrecorded))
 		}
 	}
-	b.WriteString("\nANSWER with one JSON object and nothing else: {\"summary\": \"…\", \"overall\": \"ready\" or \"needs_work\", \"answers\": [{\"question\": \"<key>\", \"outcome\": \"<allowed outcome>\", \"reason\": \"<at most 500 characters>\", \"lines\": [{\"path\": \"<file>\", \"line\": <new line number of an added line>}]}]}.\n")
+	b.WriteString("\nANSWER with one JSON object and nothing else: {\"summary\": \"…\", \"overall\": \"ready\" or \"needs_work\", \"answers\": [{\"question\": \"<key>\", \"outcome\": \"<allowed outcome>\", \"reason\": \"<at most 500 characters>\", \"plain\": \"<v- questions only, at most 500 characters>\", \"lines\": [{\"path\": \"<file>\", \"line\": <new line number of an added line>}]}]}.\n")
 	b.WriteString("For a promise, cite the added lines that keep it or break it. For a requirement, say what is unclear when it is not VERIFIABLE.\n")
+	b.WriteString("For every v- question also give \"plain\": what the promise means in practice and whether this change does it, for the spec's owner, who does not read code. Name no code, file, function or commit. Give \"plain\" on no other question.\n")
 	return b.String()
 }
 
@@ -451,6 +455,15 @@ func checkAgentAnswer(a *agentReply, qs []agentQuestion, added map[agentLine]boo
 		}
 		if utf8.RuneCountInString(it.Reason) > agentMaxReason || !utf8.ValidString(it.Reason) {
 			return nil, fmt.Errorf("the agent's reason for %s is longer than %d characters", it.Question, agentMaxReason)
+		}
+		if strings.TrimSpace(it.Plain) == "" {
+			it.Plain = ""
+		}
+		if it.Plain != "" && !strings.HasPrefix(it.Question, "v-") {
+			return nil, fmt.Errorf("the agent gave a plain-language answer to %s, which is not a promise's kept question", it.Question)
+		}
+		if utf8.RuneCountInString(it.Plain) > agentMaxReason || !utf8.ValidString(it.Plain) {
+			return nil, fmt.Errorf("the agent's plain-language answer to %s is longer than %d characters", it.Question, agentMaxReason)
 		}
 		it.ObligationID = q.ObligationID
 		var kept []agentLine

@@ -145,7 +145,7 @@ func TestBundleKeyHints(t *testing.T) {
 		t.Fatalf("hints with nothing blocked by a key: %v", got)
 	}
 
-	ix.Entries = append(ix.Entries, blocked("ana"), blocked("bob"), bundleEntry{Commit: head, State: checkBlocked, Reason: "acceptance key not declared at the base: ana"})
+	ix.Entries = append(ix.Entries, blocked("ana"), blocked("bob"), bundleEntry{Commit: head, State: checkBlocked, Reason: "acceptance key not declared at the base: ana (added or changed in this range; declare it in an earlier pull request)"})
 	got := strings.Join(bundleKeyHints(ctx, dir, ix), "\n")
 	for _, want := range []string{
 		"note: ana's key was declared or changed in " + changed[:12] + " replace ana's key, after this bundle's base " + base[:12] + "; a key added in the range never counts",
