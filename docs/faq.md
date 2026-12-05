@@ -37,7 +37,7 @@ proofbound task start 001-shop --promises FR-001,FR-002 --as us1
 ```
 
 Its review decides whether the code keeps those promises only (it still asks whether every promise in
-the spec is clear enough to check), and the spec's other promises stay open, shown on the **Promises**
+the spec is clear enough to check), and the spec's other promises stay open, shown on the **Promise map**
 page until a later pull request delivers them. How: [Promises](promises.md). Decision:
 [VD-promise-unit-of-claim-68jqbw](decisions/VD-promise-unit-of-claim-68jqbw.md).
 
@@ -64,3 +64,103 @@ signed, the tests that name the promise, and an AI note. They mark each promise 
 meant, or Can't tell, and sign. With `required`, the change isn't warranted until they accept it; the
 warranty then names both the reviewer and the acceptor. Decision:
 [VD-business-acceptance-signoff-z4n8rr](decisions/VD-business-acceptance-signoff-z4n8rr.md).
+
+## Who does what? The three roles
+
+| Role | Does | Can't |
+|---|---|---|
+| **Writer** (a person, or a coding agent and whoever commits for it) | Starts the task, writes and commits the code; each commit claims the promises it is for | Review their own code |
+| **Reviewer** | Reads the change and decides, per promise, whether the code keeps it; signs the review with a key declared on `main` before the pull request | Be a writer of the change, or the spec's owner |
+| **Spec owner** (named under `owners` in `.proofbound/sdd-profile.json`) | Wrote the spec; when acceptance is on, accepts each promise ("is this what I asked for?"); issues warranties | Issue a warranty for a change they reviewed |
+
+Each signs only their own part, so the warranty names who checked the code and who accepted it. A
+commit counts as written by the name in its author e-mail, so a coding agent that commits under your
+e-mail makes you its writer.
+
+## What does a team set up, and what does each person do?
+
+- **Once per repository:** `proofbound init` (commit it), the pull-request check made required, the spec
+  owner named in `.proofbound/sdd-profile.json`, and, if wanted, `.proofbound/acceptance.json`
+  ([quick start](quickstart.md)).
+- **Once per reviewer or spec owner:** install Proofbound, run `proofbound keys init --name <you>` on
+  your own machine (the private key never leaves it), and merge your `.pub` file into `main`.
+- **Every change:** the writer runs `proofbound task start` and commits; someone else reviews and signs;
+  the spec owner accepts, if acceptance is on; the pull-request check gives the verdict.
+
+Settings and keys count only once they are on `main` before the pull request they apply to: a pull
+request cannot add the key that approves it, or switch off its own acceptance.
+
+## Which files under `.proofbound/` are committed?
+
+`init` ignores `.proofbound/*` (the local database, review drafts, locks and logs, all rebuilt or
+private to your machine) and un-ignores the files everyone must share: `sdd-profile.json`, `keys/`,
+`waivers/`, `tests.json`, `agent-review.json` and `acceptance.json`. They are settings the check reads
+from the repository, so your machine, a teammate's and CI apply the same rules. A repository set up
+before `acceptance.json` existed gets its line from `proofbound keys init`.
+
+## Can I do it in the browser instead of the terminal?
+
+Mostly. `proofbound ui --open` serves a local page (the link it prints is the key to it):
+
+- **Changes:** each spec change from its commits to its review, check and warranty, with your next step
+  and, when blocked, why.
+- **Review bench:** makes the review draft, shows the promises beside the code, and records and signs
+  your decisions (**Seal and sign** commits the review under your git identity).
+- **Acceptance** (started with the spec owner's key): **Accept this** signs the owner's decisions; you
+  commit the file it writes.
+- **Promise map:** every promise of every spec, and where its proof stands.
+- **Audit room:** controls and exceptions for a period, exports, and **Issue the warranty** for a
+  whole release.
+
+The terminal keeps git, `task start`/`task stop`, a single change's `warranty export`, `warranty
+verify` and `warranty bundle`; `proofbound ui --bundle <folder> --repo <clone>` then shows a release
+bundle read-only, as a customer checks it. To act as someone else, restart the page with their key
+(`PROOFBOUND_KEY=<their key file> proofbound ui`).
+
+## Why are some questions Kept / Not kept, and others Verifiable / Ambiguous?
+
+They are two questions:
+
+- **Does the code keep this promise?** (Kept, Not kept, Inconclusive) is about the code, asked only for
+  the promises the change claims. Not kept makes the review NEEDS_WORK; the writer fixes the code.
+- **Are the words clear enough to verify?** (Verifiable, Ambiguous, Untestable, Contradictory) is about
+  the sentence, asked for every promise of the spec, once per version of the spec, which is why a
+  review also lists promises its change does not claim. Anything but Verifiable needs a one-line
+  finding for the spec owner, who rewords the promise.
+
+A commit passes only when every promise it claims is both Kept and Verifiable (`2 of 2 obligations
+verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE`): "Kept" means little if the promise can be
+read two ways. An unclear promise the change does not claim never blocks it.
+
+## Where does my finding for the spec owner go? Are they notified?
+
+Nothing is sent: Proofbound has no accounts and sends no messages. The finding is in the signed review
+file (`docs/verification/verdicts/RR-<commit>-1.md`) in the pull request, and in `proofbound ui`: the
+**Promise map** shows it on the promise ("AMBIGUOUS said <reviewer>: …") and counts it under "Unclear
+to a reviewer", **Now** lists it with "edit the spec, then ask for a re-review", and the agent view
+tells a coding agent to stop and ask the spec owner. Mention it in the pull request too if your team
+works from notifications. Rewording the promise makes a new version of the spec, and the next review
+asks about the new words.
+
+## Do I review every promise again after new commits, or after `sync`?
+
+No. `sync` only records commits; it never asks for a review. What comes back depends on the commits:
+
+| New commits | Asked again |
+|---|---|
+| No code (notes, docs, review or acceptance records) | Nothing |
+| New code on the same change, such as a fix after review | That change's own promises, once, in one review of the whole change that also covers its earlier commits |
+| A new pull request claiming other promises | Only its promises; promises proven earlier stay proven |
+| None of the spec's words changed | The clarity questions are carried forward, never asked again |
+| A promise's words changed | The clarity questions come back; a proven promise shows "changed after proof" (drift) until reviewed against the new words |
+
+A review is bound to the exact commit it judged, so new code always needs one; anything that changes
+neither the code nor the spec's words carries forward.
+
+## Why can't my first release bundle start from our last release tag?
+
+A bundle counts a reviewer's key only when it is declared at the bundle's starting commit and still at
+its end; otherwise a key added inside the range could approve work in that same range. So when your
+last tag is older than the commit that declared your reviewers' keys, start the first bundle at or
+after that commit: `warranty bundle` says which commit with a `note:`. Decision:
+[VD-bundle-keys-at-base-du6uja](decisions/VD-bundle-keys-at-base-du6uja.md).
