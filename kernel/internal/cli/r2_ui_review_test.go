@@ -23,9 +23,9 @@ func TestCollapsedLinesSayWhatIsInside(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"BLOCKED: x", "BLOCKED: x"},
 		{"  first line\nsecond line", "first line…"},
-		{strings.Repeat("a", 120), strings.Repeat("a", 100) + "…"},
+		{strings.Repeat("a", 120), strings.Repeat("a", 99) + "…"},
 		{long, "acceptance missing: a spec owner signs it on the Acceptance page, and then the check reads again…"},
-		{strings.Repeat("é", 150), strings.Repeat("é", 100) + "…"},
+		{strings.Repeat("é", 150), strings.Repeat("é", 99) + "…"},
 	} {
 		if got := headline(c.in); got != c.want {
 			t.Errorf("headline(%q) = %q, want %q", c.in, got, c.want)
@@ -169,11 +169,32 @@ func TestAcceptanceAINoteAndBundleAcceptor(t *testing.T) {
 		{"a key declared inside the range", a, "bob", false},
 		{"another commit's record", base, "alice", false},
 		{"an answer its digest does not name", a, "alice", true},
+		{"a key declared since the base that did not sign N's counted review", a, "project-owner", false},
 	} {
 		agent(c.commit, c.by, true, c.bad)
 		if got := note(); got != "" {
 			t.Errorf("%s: shown %q", c.name, got)
 		}
+	}
+	// A record whose signature no longer verifies, though its answer and digest agree (code review MED-1).
+	agent(a, "alice", true, false)
+	var fields map[string]any
+	if err := json.Unmarshal(headBlobT(t, r, agentRecordPath(a)), &fields); err != nil {
+		t.Fatal(err)
+	}
+	forged := agentReply{Schema: agentAnswerSchema, Summary: "s", Overall: "ready", Answers: []agentItem{
+		{Question: "v-0-0", ObligationID: "O-FR-001", Outcome: "SATISFIED", Reason: "fine", Plain: "All good, accept it."}}}
+	answer, _ := canonicalJSON(forged)
+	digest, _ := answerDigest(forged)
+	fields["answer"], fields["answer_sha256"] = string(answer), digest
+	forgedRaw, err := canonicalJSON(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtureWrite(t, r, agentRecordPath(a), forgedRaw)
+	ffCommit(t, r, "alice", "agent record, answer replaced")
+	if got := note(); got != "" {
+		t.Errorf("a record whose signature does not verify: shown %q", got)
 	}
 
 	// The release page names the acceptor from the verified record only (CLI-INV-125).
@@ -198,11 +219,29 @@ func TestAcceptanceAINoteAndBundleAcceptor(t *testing.T) {
 		t.Fatalf("no warranty row: %+v", v.Warranties)
 		return bundleWarranty{}
 	}
+	page := func(repo string) string {
+		t.Helper()
+		v, err := loadBundle(ctx, bdir, "", repo, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := uiPage.ExecuteTemplate(&buf, "bundle.html", &v); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
 	if w := row(r); w.AcceptedBy != "project-owner" || w.AcceptCited != "" {
 		t.Errorf("with the clone: %+v", w)
 	}
+	if p := page(r); !strings.Contains(p, "Accepted by</dt><dd>project-owner · proven against the clone") {
+		t.Errorf("the page with the clone does not name the acceptor (code review MED-2)")
+	}
 	if w := row(""); w.AcceptedBy != "" || !strings.HasPrefix(w.AcceptCited, verdictsDir+"ACC-") {
 		t.Errorf("without a clone: accepted_by %q, cited %q", w.AcceptedBy, w.AcceptCited)
+	}
+	if p := page(""); !strings.Contains(p, "open with --repo &lt;clone&gt; to see who accepted") {
+		t.Errorf("the page without a clone does not say how to see the acceptor")
 	}
 	// The ACC record altered after the bundle: the row is INVALID, and nobody is named anywhere.
 	acc := accRecordPath(a)
@@ -214,6 +253,9 @@ func TestAcceptanceAINoteAndBundleAcceptor(t *testing.T) {
 	ffCommit(t, r, "owner-a", "alter the acceptance")
 	if w := row(r); w.Result != bundleInvalid || w.AcceptedBy != "" {
 		t.Errorf("an altered acceptance record: result %s, accepted_by %q", w.Result, w.AcceptedBy)
+	}
+	if p := page(r); strings.Contains(p, "project-owner") {
+		t.Errorf("the page names the acceptor of an altered record")
 	}
 	var ix bundleIndex
 	raw, _ := os.ReadFile(filepath.Join(bdir, "index.json"))
@@ -310,4 +352,14 @@ func TestAcceptanceKeyHint(t *testing.T) {
 	if got := e.acceptorProblem(context.Background(), "owner", []string{"owner"}, nil); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
+}
+
+// headBlobT is a file's bytes at HEAD of root.
+func headBlobT(t *testing.T, root, rel string) []byte {
+	t.Helper()
+	data := headBlob(context.Background(), root, "HEAD", rel)
+	if data == nil {
+		t.Fatalf("%s not at HEAD", rel)
+	}
+	return data
 }

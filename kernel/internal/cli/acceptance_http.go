@@ -138,11 +138,14 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 		for _, t := range ts {
 			k := t.requirementID + "\x00" + t.obligationID
 			for _, r := range t.verdicts {
+				// Every reviewer whose review counts may have signed the AGENT record (code review LOW-1);
+				// the page names the first.
 				if why := env.sr.rowReason(ctx, r, roles); why == "" {
 					counted[r.reviewer] = true
-					reviewed[k] = "Kept, signed by " + printableUnit(r.reviewer)
-					kept[k] = true
-					break
+					if !kept[k] {
+						reviewed[k] = "Kept, signed by " + printableUnit(r.reviewer)
+						kept[k] = true
+					}
 				} else if reviewed[k] == "" {
 					reviewed[k] = "Marked Kept by " + printableUnit(r.reviewer) + ", but it does not count yet: " + why
 				}

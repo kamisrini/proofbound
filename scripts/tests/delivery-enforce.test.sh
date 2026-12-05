@@ -86,13 +86,19 @@ if ! grep -qx 'gate' "$tmp/log" || grep -qx 'go enforce' "$tmp/log"; then
 fi
 if [[ -d "$lock" ]]; then echo 'lock was not cleaned after gate failure' >&2; exit 1; fi
 
-# The real lock may be held by the `make delivery-enforce` running this test: the workflow under test
-# must still run on its own lock, and must leave the real one, and its pid, in place (gate, 2026-12-05).
-real=.proofbound/delivery.lock
-made=0
-if [[ ! -d $real ]]; then mkdir -p "$real"; printf '%s\n' "$$" >"$real/pid"; made=1; fi
-before=$(cat "$real/pid")
-: >"$tmp/log"
-bash scripts/delivery-enforce.sh >"$tmp/held.out" 2>&1 || { echo 'workflow failed while the real lock was held' >&2; exit 1; }
-if [[ ! -d $real || $(cat "$real/pid") != "$before" ]]; then echo 'the real lock was removed or changed' >&2; exit 1; fi
-if ((made)); then rm -rf "$real"; fi
+# The real lock may be held by the `make delivery-enforce` running this test: the self-test must run on
+# its own lock and leave the real one, and its pid, in place, including after its own EXIT trap (gate,
+# 2026-12-05; code review MED-3). So the whole self-test runs again as a child, with the real lock held
+# by a live process, and the lock is checked after the child has exited.
+if [[ -z ${PROOFBOUND_DELIVERY_SELFTEST_CHILD:-} ]]; then
+  real=.proofbound/delivery.lock
+  holder=''
+  if [[ ! -d $real ]]; then
+    sleep 300 & holder=$!
+    mkdir -p "$real"; printf '%s\n' "$holder" >"$real/pid"
+  fi
+  before=$(cat "$real/pid")
+  PROOFBOUND_DELIVERY_SELFTEST_CHILD=1 bash "$0" >"$tmp/child.out" 2>&1 || { cat "$tmp/child.out" >&2; echo 'the self-test failed while the real lock was held' >&2; exit 1; }
+  if [[ ! -d $real || $(cat "$real/pid" 2>/dev/null) != "$before" ]]; then echo 'the self-test removed or changed the real lock' >&2; exit 1; fi
+  if [[ -n $holder ]]; then kill "$holder" 2>/dev/null || true; rm -rf "$real"; fi
+fi

@@ -32,8 +32,8 @@ now names someone only when the record at HEAD has the cited sha256: this closes
 
 **Rule, every page.** Collapsing is fine, but every `<details>` in `uikit/*.html` shows on its closed
 line a summary of what it holds, never one bare word. A template function `headline` gives a text's
-first non-empty line, at most 100 runes: longer, it is cut at the last space after rune 50 (a hard cut
-at 100 when there is none) and ends with "…"; "…" also ends it whenever text after the first line is
+first non-empty line, at most 100 runes counting the "…": longer, it is cut at the last space after
+rune 50 (a hard cut at 99 when there is none) and ends with "…"; "…" also ends it whenever text after the first line is
 left out. The three sections that broke the rule:
 - Changes, each commit's check: `Details` becomes `{{headline .Gate}}`;
 - Audit room, each gate exception: `Details` becomes `{{headline .Text}}`;
@@ -144,3 +144,16 @@ HEAD's keys: §3 now requires the record's `commit` to be N and its signer to be
 LOW-1 §1 says how the record is read (at HEAD, used only at the cited digest); LOW-2 the INVALID-row rule
 cited from its real home. LOW-3 (the summary test catches one-word summaries only) recorded: today
 every summary passes it and the two old ones fail it.
+
+## Code review (non-author, 2026-12-05): NEEDS_WORK, fixed
+The code matched the spec and no trust hole was found; three positive controls did not hold. MED-1 the
+AGENT record's signature check had no failing case: a record whose answer was replaced (signature no
+longer verifies, digest matching) and one signed by a key declared since the base that did not sign
+N's counted review now show no note (dropping `verifyRecord` fails the first). MED-2 the release page's
+"Accepted by" line was never rendered in a test: the page is rendered with and without the clone and
+after the record is altered (deleting the line fails it). MED-3 the lock test checked before the EXIT
+trap ran: the whole self-test now runs again as a child with the real lock held by a live process, and
+the lock is checked after the child exits (the old trap fails it: "the self-test removed or changed
+the real lock"). LOW-1 every counted reviewer may have signed the AGENT record. LOW-2 a cut headline is
+at most 100 runes with its "…". LOW-3 (the acceptor is read at `HEAD`, not the HEAD verification
+resolved; the digest check makes it the same bytes) recorded here.

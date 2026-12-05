@@ -998,7 +998,7 @@ func headline(s string) string {
 	more := len(lines) > 1
 	r := []rune(line)
 	if len(r) > headlineMax {
-		cut := r[:headlineMax]
+		cut := r[:headlineMax-1] // with "…", at most headlineMax runes (code review LOW-2)
 		for i := len(cut) - 1; i > headlineMax/2; i-- {
 			if cut[i] == ' ' {
 				cut = cut[:i]
