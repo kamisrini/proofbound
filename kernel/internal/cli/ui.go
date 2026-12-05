@@ -674,7 +674,7 @@ func (s *uiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				acting = o.Fingerprint
 			}
 		}
-		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/act/") && !(r.URL.Path == "/act/actor" && acting == "") {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/act/") && (r.URL.Path != "/act/actor" || acting != "") {
 			if got := r.Header.Get(actorHeader); !constantEqual(got, acting) {
 				name := "another key"
 				for _, o := range keys {
