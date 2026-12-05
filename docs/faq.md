@@ -164,3 +164,26 @@ its end; otherwise a key added inside the range could approve work in that same 
 last tag is older than the commit that declared your reviewers' keys, start the first bundle at or
 after that commit: `warranty bundle` says which commit with a `note:`. Decision:
 [VD-bundle-keys-at-base-du6uja](decisions/VD-bundle-keys-at-base-du6uja.md).
+
+## What happens when I mark a promise Ambiguous (or Untestable, or Contradictory)?
+
+You write a one-line finding for the spec owner, and the review still seals: it is not NEEDS_WORK,
+which only "Not kept" causes. What it blocks depends on whether the change claims the promise:
+
+- **A promise the change claims:** the commit stays BLOCKED (`… 1 of 2 requirement reviews
+  VERIFIABLE`), because a commit passes only when every promise it claims is Kept and Verifiable. The
+  spec owner rewords the promise; the change is then reviewed against the new words.
+- **A promise the change does not claim:** nothing is blocked now; the finding waits on the **Promise
+  map** and **Now**. Your answer is carried forward for that version of the spec, so the pull request
+  that later claims the promise is not asked about its clarity again, and stays blocked until the
+  promise is reworded.
+
+Mark a promise unclear only when you mean it: until its words change, it holds up whichever change
+delivers it.
+
+## Why did the browser page stop working, or its link stop opening?
+
+The page exists only while `proofbound ui` runs in a terminal: Ctrl-C, closing that terminal, or
+restarting it (for example with another person's key) stops it, and the old link then finds nothing.
+Each start also picks a new port and prints a new link, which is the key to that page, so an old link
+never opens a new page. Start it again and open the link it prints.
