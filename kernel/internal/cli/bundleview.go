@@ -129,6 +129,9 @@ type bundleWarranty struct {
 	// cited digest (CLI-INV-125); AcceptCited is that record's path when no clone was given.
 	AcceptedBy  string `json:"accepted_by,omitempty"`
 	AcceptCited string `json:"acceptance_cited,omitempty"`
+	// SawItWork are the promises the acceptor marked "I saw it work myself" (CLI-INV-135), from the
+	// same verified record.
+	SawItWork []string `json:"saw_it_work,omitempty"`
 	// Covers, Dropped and Records are a v2 body's (W-INV-14), shown as lists.
 	Covers  []string      `json:"covers,omitempty"`
 	Dropped []string      `json:"dropped,omitempty"`
@@ -338,7 +341,7 @@ func checkWarranty(ctx context.Context, row *bundleWarranty, data []byte, trustK
 		}
 	}
 	row.Promises, row.Reviews = bundlePromises(b)
-	row.AcceptedBy, row.AcceptCited = bundleAcceptor(ctx, b, repo, row.Result)
+	row.AcceptedBy, row.AcceptCited, row.SawItWork = bundleAcceptor(ctx, b, repo, row.Result)
 	row.Covers = b.Covers
 	for _, d := range b.Dropped {
 		row.Dropped = append(row.Dropped, short(d.Commit, 12)+" "+d.Requirement+" "+d.Obligation)
@@ -501,15 +504,20 @@ func runUIBundle(ctx context.Context, opts uiOptions, output io.Writer) error {
 // bundleAcceptor is CLI-INV-125: the acceptor of the ACC record a warranty cites. With a clone and a
 // row that verified, the record verification checked (present at HEAD with the cited digest) names
 // them; without a clone, only the cited path is known. Never the unsigned index's accepted_by.
-func bundleAcceptor(ctx context.Context, b pbwarranty.Body, repo, result string) (by, cited string) {
+func bundleAcceptor(ctx context.Context, b pbwarranty.Body, repo, result string) (by, cited string, seen []string) {
 	for _, ref := range b.Records {
 		if !strings.HasPrefix(ref.Path, verdictsDir+"ACC-") {
 			continue
 		}
 		if repo == "" || (result != bundleValid && result != bundleUnreviewed) {
-			return "", ref.Path
+			return "", ref.Path, nil
 		}
-		return acceptorAtDigest(ctx, repo, ref), ""
+		var ids []string
+		for _, t := range b.ChangeIntent.Targets {
+			ids = append(ids, t.ObligationIDs...)
+		}
+		by, seen := acceptanceAtDigest(ctx, repo, ref, ids...)
+		return by, "", seen
 	}
-	return "", ""
+	return "", "", nil
 }

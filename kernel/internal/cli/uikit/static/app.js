@@ -183,8 +183,11 @@
       acceptForm.querySelectorAll("fieldset.promise").forEach(function (f, i) {
         var picked = f.querySelector("input[type=radio]:checked");
         var comment = f.querySelector("input[name^=c-]");
+        var seen = f.querySelector("input[name^=s-]");
+        var note = f.querySelector("input[name^=n-]");
         decisions.push({ requirement_id: f.getAttribute("data-requirement"), requirement_sha256: f.getAttribute("data-requirement-sha"),
-          obligation_id: f.getAttribute("data-obligation"), decision: picked ? picked.value : "", comment: comment ? comment.value.trim() : "" });
+          obligation_id: f.getAttribute("data-obligation"), decision: picked ? picked.value : "", comment: comment ? comment.value.trim() : "",
+          saw_it_work: !!(seen && seen.checked), saw_note: note ? note.value.trim() : "" });
       });
       post("/act/accept-sign", { base: base, change: document.body.getAttribute("data-change"), decisions: decisions }).then(function (res) {
         if (res.error) { say(amsg, res.error, true); return; }

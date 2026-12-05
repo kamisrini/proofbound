@@ -161,7 +161,7 @@ func agentProblem(ctx context.Context, root, sha string, on bool) string {
 }
 
 // agentAnswerJSONSchema is what the default command asks Claude Code to answer with.
-const agentAnswerJSONSchema = `{"type":"object","additionalProperties":false,"required":["summary","overall","answers"],"properties":{"summary":{"type":"string"},"overall":{"type":"string","enum":["ready","needs_work"]},"answers":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","outcome","reason"],"properties":{"question":{"type":"string"},"outcome":{"type":"string"},"reason":{"type":"string"},"plain":{"type":"string"},"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line"],"properties":{"path":{"type":"string"},"line":{"type":"integer"}}}}}}}}}`
+const agentAnswerJSONSchema = `{"type":"object","additionalProperties":false,"required":["summary","overall","answers"],"properties":{"summary":{"type":"string"},"overall":{"type":"string","enum":["ready","needs_work"]},"answers":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","outcome","reason"],"properties":{"question":{"type":"string"},"outcome":{"type":"string"},"reason":{"type":"string"},"plain":{"type":"string"},"see_it":{"type":"object","additionalProperties":false,"required":["start","steps"],"properties":{"start":{"type":"string","maxLength":200},"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","additionalProperties":false,"required":["do","expect"],"properties":{"do":{"type":"string","maxLength":200},"expect":{"type":"string","maxLength":200}}}}}},"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line"],"properties":{"path":{"type":"string"},"line":{"type":"integer"}}}}}}}}}`
 
 // agentArgv is the command to run: the project's own, or Claude Code headless with no tools.
 func agentArgv(cfg agentConfig) []string {
@@ -225,9 +225,29 @@ type agentItem struct {
 	Reason       string `json:"reason"`
 	// Plain is the same answer for a spec owner who does not read code (CLI-INV-127): only on a
 	// "does the code keep this promise?" (v-) question; shown on the bench and the Acceptance page.
-	Plain string      `json:"plain,omitempty"`
+	Plain string `json:"plain,omitempty"`
+	// SeeIt is the agent's suggestion of how a person sees the promise work in the running application
+	// (VD-see-it-yourself-vqbw6s, CLI-INV-133): v- questions only.
+	SeeIt *agentSee   `json:"see_it,omitempty"`
 	Lines []agentLine `json:"lines,omitempty"`
 }
+
+// agentSee is "See it yourself": where to begin, then at most agentMaxSteps Do -> Expect steps.
+type agentSee struct {
+	Start string       `json:"start"`
+	Steps []agentSeeDo `json:"steps"`
+}
+
+// agentSeeDo is one step of agentSee.
+type agentSeeDo struct {
+	Do     string `json:"do"`
+	Expect string `json:"expect"`
+}
+
+const (
+	agentMaxSteps   = 8   // steps in one See it yourself guide
+	agentMaxSeeText = 200 // runes in its start, each do and each expect
+)
 
 // agentReply is what the agent answers (proofbound.agent-review.v1).
 type agentReply struct {
@@ -296,9 +316,10 @@ func agentPrompt(sha string, qs []agentQuestion, specs []specText, diff string, 
 			fmt.Fprintf(&b, "- %s: %d line(s) with no recorded agent edit\n", f.Path, len(f.Unrecorded))
 		}
 	}
-	b.WriteString("\nANSWER with one JSON object and nothing else: {\"summary\": \"…\", \"overall\": \"ready\" or \"needs_work\", \"answers\": [{\"question\": \"<key>\", \"outcome\": \"<allowed outcome>\", \"reason\": \"<at most 500 characters>\", \"plain\": \"<v- questions only, at most 500 characters>\", \"lines\": [{\"path\": \"<file>\", \"line\": <new line number of an added line>}]}]}.\n")
+	b.WriteString("\nANSWER with one JSON object and nothing else: {\"summary\": \"…\", \"overall\": \"ready\" or \"needs_work\", \"answers\": [{\"question\": \"<key>\", \"outcome\": \"<allowed outcome>\", \"reason\": \"<at most 500 characters>\", \"plain\": \"<v- questions only, at most 500 characters>\", \"see_it\": {\"start\": \"<v- questions only: where to begin>\", \"steps\": [{\"do\": \"<one action>\", \"expect\": \"<what the screen shows>\"}]}, \"lines\": [{\"path\": \"<file>\", \"line\": <new line number of an added line>}]}]}.\n")
 	b.WriteString("For a promise, cite the added lines that keep it or break it. For a requirement, say what is unclear when it is not VERIFIABLE.\n")
 	b.WriteString("For every v- question also give \"plain\": what the promise means in practice and whether this change does it, for the spec's owner, who does not read code. Name no code, file, function or commit. Give \"plain\" on no other question.\n")
+	b.WriteString("For every v- question also give \"see_it\": how a person who does not read code sees the promise work in the running application: \"start\" names the screen or address to begin at (never a command to run), then 1 to 8 steps, each one action (\"do\") and what the screen then shows (\"expect\"), each at most 200 characters, in the words on screen (buttons, fields, messages). Name no code, file, function or commit; quote a message only when the change contains that exact text. Give \"see_it\" on no other question.\n")
 	return b.String()
 }
 
@@ -464,6 +485,10 @@ func checkAgentAnswer(a *agentReply, qs []agentQuestion, added map[agentLine]boo
 		}
 		if utf8.RuneCountInString(it.Plain) > agentMaxReason || !utf8.ValidString(it.Plain) {
 			return nil, fmt.Errorf("the agent's plain-language answer to %s is longer than %d characters", it.Question, agentMaxReason)
+		}
+		// A malformed guide is dropped with a note, never the whole run (spec review M3).
+		if why := checkAgentSee(it); why != "" {
+			notes = append(notes, it.Question+": its See it yourself guide is dropped: "+why)
 		}
 		it.ObligationID = q.ObligationID
 		var kept []agentLine
@@ -768,4 +793,46 @@ func reviewAgent(ctx context.Context, root string, ledger *store.Store, arg stri
 	}
 	_, err = fmt.Fprintf(output, "wrote %s (the agent's answer; you still decide every answer, then `proofbound review seal`)\n", filepath.ToSlash(filepath.Join(".proofbound", "drafts", sha, "draft.json")))
 	return err
+}
+
+// checkAgentSee is CLI-INV-133: a guide only on a v- question, a non-blank start, 1 to agentMaxSteps
+// steps each with a non-blank action and result, every field at most agentMaxSeeText runes. Anything
+// else drops the guide (it.SeeIt = nil) and says why; a guide with a blank start and no step is dropped
+// silently (the agent gave none).
+func checkAgentSee(it *agentItem) string {
+	g := it.SeeIt
+	if g == nil {
+		return ""
+	}
+	if strings.TrimSpace(g.Start) == "" && len(g.Steps) == 0 {
+		it.SeeIt = nil
+		return ""
+	}
+	long := func(s string) bool { return utf8.RuneCountInString(s) > agentMaxSeeText || !utf8.ValidString(s) }
+	why := ""
+	switch {
+	case !strings.HasPrefix(it.Question, "v-"):
+		why = "it is not a promise's kept question"
+	case strings.TrimSpace(g.Start) == "":
+		why = "it says nowhere to start"
+	case len(g.Steps) == 0 || len(g.Steps) > agentMaxSteps:
+		why = fmt.Sprintf("it has %d steps (1 to %d)", len(g.Steps), agentMaxSteps)
+	case long(g.Start):
+		why = fmt.Sprintf("its start is longer than %d characters", agentMaxSeeText)
+	default:
+		for _, st := range g.Steps {
+			if strings.TrimSpace(st.Do) == "" || strings.TrimSpace(st.Expect) == "" {
+				why = "a step has no action or no result"
+				break
+			}
+			if long(st.Do) || long(st.Expect) {
+				why = fmt.Sprintf("a step is longer than %d characters", agentMaxSeeText)
+				break
+			}
+		}
+	}
+	if why != "" {
+		it.SeeIt = nil
+	}
+	return why
 }

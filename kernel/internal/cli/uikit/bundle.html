@@ -41,7 +41,7 @@
     <div><dt>File</dt><dd><code>{{.File}}</code>{{if .Key}} · signed by key <code>{{.Key}}</code>{{end}}</dd></div>
     {{if .Issuer}}<div><dt>Issued</dt><dd>{{.IssuedAt}} by {{.Issuer}}{{if .IssuerNote}} · {{.IssuerNote}}{{end}}{{if .RepoHint}} · repository hint <code>{{.RepoHint}}</code>{{end}}</dd></div>{{end}}
     {{if .Reviewers}}<div><dt>Reviewers</dt><dd>{{join .Reviewers}}{{if .Proven}} · proven against the clone: {{join .Proven}}{{end}}</dd></div>{{end}}
-    {{if .AcceptedBy}}<div><dt>Accepted by</dt><dd>{{.AcceptedBy}} · proven against the clone</dd></div>{{else if .AcceptCited}}<div><dt>Accepted by</dt><dd>cited (<code>{{.AcceptCited}}</code>); open with --repo &lt;clone&gt; to see who accepted</dd></div>{{end}}
+    {{if .AcceptedBy}}<div><dt>Accepted by</dt><dd>{{.AcceptedBy}} · proven against the clone{{if .SawItWork}}<br>saw it work: {{join .SawItWork}}{{end}}</dd></div>{{else if .AcceptCited}}<div><dt>Accepted by</dt><dd>cited (<code>{{.AcceptCited}}</code>); open with --repo &lt;clone&gt; to see who accepted</dd></div>{{end}}
     {{if .Cosigners}}<div><dt>Cosigned by keys</dt><dd>{{join .Cosigners}}</dd></div>{{end}}
     {{if .Covers}}<div><dt>Fixes forward</dt><dd><ul>{{range .Covers}}<li><code>{{.}}</code></li>{{end}}</ul></dd></div>{{end}}
     {{if .Dropped}}<div><dt>Promises dropped</dt><dd><ul>{{range .Dropped}}<li>{{.}}</li>{{end}}</ul></dd></div>{{end}}

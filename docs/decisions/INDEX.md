@@ -41,6 +41,7 @@
 - [VD-sdd-change-scoped-r2-k7q3wz: Release 2 warrants changes, read history-natively; the main-spec lifecycle is deferred](VD-sdd-change-scoped-r2-k7q3wz.md) — Accepted (2026-11-16)
 - [VD-sdd-m1-openspec-first-2026-11-17: R2 M1 maps OpenSpec only, over a literal-path profile](VD-sdd-m1-openspec-first-2026-11-17.md) — Accepted (2026-11-17)
 - [VD-sdd-m3-git-binding-2026-11-19: How tenant commits bind to sdd change intents, and how review artifacts wait for what they cite](VD-sdd-m3-git-binding-2026-11-19.md) — Accepted (2026-11-19)
+- [VD-see-it-yourself-vqbw6s: People check a change by seeing it work, and the spec owner's check is a signed part of their acceptance, never a QE test plan](VD-see-it-yourself-vqbw6s.md) — Accepted (2026-12-05)
 - [VD-stack-go-fid9mi: Go all the way — kernel, CLI, connectors](VD-stack-go-fid9mi.md) — Accepted (2026-08-07)
 - [VD-verdicts-are-artifacts-rl0rab: a verification verdict is committed to the repo on receipt, verbatim](VD-verdicts-are-artifacts-rl0rab.md) — Accepted (2026-08-14)
 - [VD-verification-asymmetry-2dyjnd: finding defects converges; fixing them does not — mechanism is the only lever that has moved either](VD-verification-asymmetry-2dyjnd.md) — Accepted (2026-08-14)

@@ -27,6 +27,7 @@
     <legend><strong>{{$p.ID}}</strong> {{$p.Statement}}</legend>
     <p><b>What the technical reviewer decided:</b> {{$p.Reviewer}}</p>
     {{if $p.AgentNote}}<p class="agent-says"><span class="tag tag-agent">AI</span> <b>A separate AI session that read the change, not the person who decides:</b> {{$p.AgentNote}}</p>{{end}}
+    {{template "seeIt" $p.SeeIt}}
     <details class="accept-tests"{{if $p.Tests}} open{{end}}>
       <summary>The tests that name {{$p.ID}} ({{len $p.Tests}})</summary>
       <p class="hint">Written with the change, by its author or coding agent. A passing test run shows they ran, not that they check this promise; the technical reviewer's decision above is the check on them.</p>
@@ -36,6 +37,9 @@
     <label class="choice"><input type="radio" name="d-{{$i}}" value="NOT_WHAT_I_MEANT"{{if eq $p.Decision "NOT_WHAT_I_MEANT"}} checked{{end}}> Not what I meant</label>
     <label class="choice"><input type="radio" name="d-{{$i}}" value="CANT_TELL"{{if eq $p.Decision "CANT_TELL"}} checked{{end}}> Can't tell</label>
     <label class="field">Comment (required unless Accepted: what you meant, or what would let you tell; one line, at most 300 characters) <input name="c-{{$i}}" value="{{$p.Comment}}" maxlength="300" autocomplete="off"></label>
+    <label class="choice"><input type="checkbox" name="s-{{$i}}"> I saw it work myself</label>
+    <label class="field">What you did (optional, one line, at most 300 characters) <input name="n-{{$i}}" value="" maxlength="300" autocomplete="off"></label>
+    {{if $p.SawItWork}}<p class="muted small">{{$p.SawBy}} marked: I saw it work myself{{if $p.SawNote}} — {{$p.SawNote}}{{end}}.</p>{{end}}
   </fieldset>
 {{end}}
   <div class="buttons"><button type="button" data-act="accept-sign"{{if .Refusal}} disabled title="{{.Refusal}}"{{end}}>Sign the acceptance</button></div>

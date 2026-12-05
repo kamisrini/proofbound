@@ -46,6 +46,10 @@ type accDecision struct {
 	ObligationID      string `json:"obligation_id"`
 	Decision          string `json:"decision"`
 	Comment           string `json:"comment"`
+	// SawItWork and SawNote are the spec owner's "I saw it work myself" (VD-see-it-yourself-vqbw6s,
+	// CLI-INV-135): recorded, never counted; omitted when not marked, so older records keep their bytes.
+	SawItWork bool   `json:"saw_it_work,omitempty"`
+	SawNote   string `json:"saw_note,omitempty"`
 }
 
 // acceptanceConfig is .proofbound/acceptance.json.
@@ -540,6 +544,18 @@ func checkAccComment(decision, comment string) error {
 	return nil
 }
 
+// checkAccSaw is CLI-INV-135's note rule: a note only with "I saw it work myself", one line of at most
+// accMaxComment characters.
+func checkAccSaw(seen bool, note string) error {
+	if strings.TrimSpace(note) != "" && !seen {
+		return errors.New(`a note on what you saw needs "I saw it work myself" ticked`)
+	}
+	if len([]rune(note)) > accMaxComment || strings.ContainsAny(note, "\n\r\x00") {
+		return fmt.Errorf("a note on what you saw is one line of at most %d characters", accMaxComment)
+	}
+	return nil
+}
+
 // changeOfCommit is the one change commit sha claims, "" when it claims none or several.
 func changeOfCommit(ctx context.Context, root, sha string) string {
 	names, malformed := claimLines(gitOutput(ctx, root, "log", "-1", "--format=%B", sha))
@@ -655,17 +671,43 @@ func acceptorOf(ctx context.Context, repo string, b pbwarranty.Body) string {
 // acceptorAtDigest is the `by` of a cited ACC record read at HEAD, only when its bytes are the ones the
 // warranty cites (closing LOW-4 of DEF-R2-RESTART-LOWS-001, CLI-INV-125); otherwise nobody.
 func acceptorAtDigest(ctx context.Context, repo string, ref pbwarranty.RecordRef) string {
+	by, _ := acceptanceAtDigest(ctx, repo, ref)
+	return by
+}
+
+// acceptanceAtDigest is acceptorAtDigest's record read once: its acceptor and the promises the owner
+// marked "I saw it work myself", each "<id>" or "<id> (<note>)" (CLI-INV-135); nothing at another digest.
+// targets, when given, keeps only the marks of those obligation ids (code review LOW-6).
+func acceptanceAtDigest(ctx context.Context, repo string, ref pbwarranty.RecordRef, targets ...string) (string, []string) {
 	data := headBlob(ctx, repo, "HEAD", ref.Path)
 	if data == nil {
-		return ""
+		return "", nil
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != ref.SHA256 {
-		return ""
+		return "", nil
 	}
-	var f struct{ By string }
+	var f struct {
+		By        string `json:"by"`
+		Decisions string `json:"decisions"`
+	}
 	if json.Unmarshal(data, &f) != nil {
-		return ""
+		return "", nil
 	}
-	return printableUnit(f.By)
+	var ds []accDecision
+	_ = json.Unmarshal([]byte(f.Decisions), &ds)
+	var seen []string
+	for _, d := range ds {
+		if len(targets) > 0 && !containsString(targets, d.ObligationID) {
+			continue
+		}
+		if d.SawItWork {
+			id := printableUnit(strings.TrimPrefix(d.ObligationID, "O-"))
+			if note := strings.TrimSpace(d.SawNote); note != "" {
+				id += " (" + printableUnit(note) + ")"
+			}
+			seen = append(seen, id)
+		}
+	}
+	return printableUnit(f.By), seen
 }

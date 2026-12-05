@@ -42,7 +42,9 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"headline": headline,
 	// printable is printableUnit for text an agent wrote (CLI-INV-127).
 	"printable": printableUnit,
-	"lower":     strings.ToLower,
+	// inc numbers a 0-based index from 1 (the See it yourself steps, CLI-INV-134).
+	"inc":   func(i int) int { return i + 1 },
+	"lower": strings.ToLower,
 	// label is the reader's word for a control state; the JSON keeps the state itself.
 	"label": func(state string) string {
 		return map[string]string{auditHeld: "Passed", auditExcepted: "Exception", auditListed: "Disclosed", auditNone: "Not assessed"}[state]

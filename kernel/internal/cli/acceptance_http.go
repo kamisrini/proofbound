@@ -30,8 +30,14 @@ type acceptPromise struct {
 	Tests          []acceptTestLine `json:"tests"`
 	Reviewer       string           `json:"reviewer"`
 	AgentNote      string           `json:"agent_note,omitempty"`
-	Decision       string           `json:"decision,omitempty"`
-	Comment        string           `json:"comment,omitempty"`
+	// SeeIt is the agent's See it yourself guide, from the same trusted record as AgentNote (CLI-INV-134).
+	SeeIt    *agentSee `json:"see_it,omitempty"`
+	Decision string    `json:"decision,omitempty"`
+	Comment  string    `json:"comment,omitempty"`
+	// SawItWork and SawNote are what the signed ACC record at HEAD says the owner marked (CLI-INV-135).
+	SawItWork bool   `json:"saw_it_work,omitempty"`
+	SawNote   string `json:"saw_note,omitempty"`
+	SawBy     string `json:"saw_by,omitempty"`
 	// kept: a counted verdict marks it Kept (CLI-INV-118), for the page's review line (CLI-INV-124).
 	kept bool
 }
@@ -155,14 +161,14 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 	// What the agent reviewer said: the AGENT record of N, only when it verifies, is of N, and is
 	// signed by a reviewer whose review of N counts (CLI-INV-127), so neither a key added in the range nor
 	// another commit's record can put words on this page. The verdict word comes first.
-	agent := acceptAgentNotes(ctx, s.root, st.N, counted)
+	agent, see := acceptAgentNotes(ctx, s.root, st.N, counted)
 	decided := map[string]accDecision{}
 	for _, d := range st.Decisions {
 		decided[d.RequirementID+"\x00"+d.ObligationID] = d
 	}
 	for _, t := range targets {
 		ap := acceptPromise{RequirementID: t.RequirementID, RequirementSHA: t.RequirementSHA, ObligationID: t.ObligationID,
-			ID: strings.TrimPrefix(t.ObligationID, "O-"), Statement: t.Statement, Tests: []acceptTestLine{}, AgentNote: agent[t.ObligationID]}
+			ID: strings.TrimPrefix(t.ObligationID, "O-"), Statement: t.Statement, Tests: []acceptTestLine{}, AgentNote: agent[t.ObligationID], SeeIt: see[t.ObligationID]}
 		if pl := named[t.ObligationID]; pl != nil {
 			for _, ref := range pl.Tests {
 				ap.Tests = append(ap.Tests, acceptTestLine{Path: ref.Path, Line: ref.Line, Text: printableUnit(text[ref.Path+"\x00"+fmt.Sprint(ref.Line)])})
@@ -175,6 +181,11 @@ func (s *uiServer) acceptDataWith(ctx context.Context, ledger *store.Store, v ui
 		}
 		if d, ok := decided[t.RequirementID+"\x00"+t.ObligationID]; ok {
 			ap.Decision, ap.Comment = d.Decision, d.Comment
+			// Shown only from a record that verified for N (its signer is known) and only for the words
+			// it was given for (spec review M1, M2).
+			if st.By != "" && d.RequirementSHA256 == t.RequirementSHA {
+				ap.SawItWork, ap.SawNote, ap.SawBy = d.SawItWork, printableUnit(d.SawNote), printableUnit(st.By)
+			}
 		}
 		p.Promises = append(p.Promises, ap)
 		if !containsString(p.Owners, t.Owner) {
@@ -278,6 +289,11 @@ func (s *uiServer) serveAcceptAct(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": pr.ID + ": " + err.Error()})
 			return
 		}
+		d.SawNote = strings.TrimSpace(d.SawNote) // a blank note is no note (spec review M5)
+		if err := checkAccSaw(d.SawItWork, d.SawNote); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": pr.ID + ": " + err.Error()})
+			return
+		}
 		out = append(out, d)
 	}
 	if len(got) != len(out) {
@@ -355,27 +371,31 @@ func acceptTestsLine(recorded bool, baseline string, declared bool, cfgErr error
 // when its signature verifies with the keys declared at HEAD, its answer is the one its digest names,
 // its commit is n and its signer is one of the counted reviewers of n. Each note is the agent's verdict
 // word, then its plain-language answer, or (an answer from before plain existed) its technical reason.
-func acceptAgentNotes(ctx context.Context, root, n string, counted map[string]bool) map[string]string {
-	notes := map[string]string{}
+func acceptAgentNotes(ctx context.Context, root, n string, counted map[string]bool) (map[string]string, map[string]*agentSee) {
+	notes, guides := map[string]string{}, map[string]*agentSee{}
 	data := headBlob(ctx, root, "HEAD", agentRecordPath(n))
 	if data == nil {
-		return notes
+		return notes, guides
 	}
 	fields, err := verifyRecord(data, agentRecordSchema, declaredKeys(ctx, root, "HEAD"))
 	if err != nil || fields["commit"] != n || !counted[fields["by"]] {
-		return notes
+		return notes, guides
 	}
 	sum := sha256.Sum256([]byte(fields["answer"]))
 	if hex.EncodeToString(sum[:]) != fields["answer_sha256"] {
-		return notes
+		return notes, guides
 	}
 	var reply agentReply
 	if json.Unmarshal([]byte(fields["answer"]), &reply) != nil {
-		return notes
+		return notes, guides
 	}
 	for _, a := range reply.Answers {
 		if !strings.HasPrefix(a.Question, "v-") || a.ObligationID == "" {
 			continue
+		}
+		// The guide from the same trusted record (CLI-INV-134), checked again as the bench checks it.
+		if it := a; checkAgentSee(&it) == "" && it.SeeIt != nil {
+			guides[a.ObligationID] = it.SeeIt
 		}
 		if plain := strings.TrimSpace(a.Plain); plain != "" {
 			notes[a.ObligationID] = agentWord(a.Outcome) + ": " + printableUnit(plain)
@@ -383,5 +403,5 @@ func acceptAgentNotes(ctx context.Context, root, n string, counted map[string]bo
 			notes[a.ObligationID] = agentWord(a.Outcome) + ": Technical note: " + printableUnit(a.Reason)
 		}
 	}
-	return notes
+	return notes, guides
 }
