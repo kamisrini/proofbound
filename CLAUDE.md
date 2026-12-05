@@ -42,6 +42,7 @@ Proofbound is the trust layer for AI-built software: an event-sourced delivery r
 | Quality gates + advisory registry | `docs/gates.md` | — |
 | Plan | `ROADMAP.md` | — |
 | Package contracts | `kernel/internal/<pkg>/SPEC.md` | code cites spec |
+| User-facing questions and answers | `docs/faq.md` (the owner's product questions, generalized) | link, never re-answer elsewhere |
 | Throwaway work | `notes/tmp/` (gitignored) | nothing load-bearing, ever |
 
 **Rule of thumb: if losing a file would cost more than 30 minutes, it goes in git this session.**
@@ -63,6 +64,8 @@ The `/proofbound-*` commands below are catalogued in [docs/session-commands.md](
   asks to resume, or names the item in a work request. Do not repeatedly ask or remind the owner;
   preserve the row and skip it while selecting other authorized work.
 - **Decisions during work:** `/proofbound-decide` immediately, not at session end.
+- **Questions:** a product question the owner asks is answered, then added to `docs/faq.md` (the
+  `faq-capture` UserPromptSubmit hook reminds; environment-only questions are skipped).
 - **Before merging a meaningful chunk:** `/proofbound-review` (adversarial pass against these laws + the spec).
 - **Parallel sessions:** exactly one session owns `notes/` writes and `/proofbound-wrap` at a time; subagents never write `notes/state.md` or the journal — they return results to the owning session; parallel worktree sessions write journal fragments to `notes/tmp/` and the owner merges at wrap.
 - Sessions run **from this directory** — hooks and commands only load here.
