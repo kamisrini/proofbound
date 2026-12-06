@@ -247,10 +247,26 @@ func runTaskArgs(root string, ta taskArgs, output io.Writer) error {
 		_, err := fmt.Fprintf(output, "task sdd:%s: commits that change code now end with `Intent: sdd:%s`; `proofbound task stop` when done\n", name, name)
 		return err
 	case "stop":
+		// Say what it did (CLI-INV-140): which task stopped, that none was active, or that a malformed
+		// task file (never "no task", CLI-INV-34) was removed.
+		// A path that cannot be read is an error and nothing is removed; only well-read contents that
+		// are not one sdd:<change> count as malformed.
+		if _, err := os.ReadFile(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		claim, readErr := currentTask(root)
+		if errors.Is(readErr, errNoTask) {
+			_, err := fmt.Fprintln(output, "no task to stop")
+			return err
+		}
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
-		_, err := fmt.Fprintln(output, "no task")
+		if readErr != nil {
+			_, err := fmt.Fprintln(output, "stopped task (the task file was not a valid sdd:<change>)")
+			return err
+		}
+		_, err := fmt.Fprintf(output, "stopped task %s\n", claim)
 		return err
 	default:
 		claim, err := currentTask(root)

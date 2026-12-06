@@ -289,6 +289,9 @@ type draftVerdictObligation struct {
 	Statement      string   `json:"statement"`
 	Outcome        string   `json:"outcome"`
 	EvidenceRefs   []string `json:"evidence_refs"`
+	// Reason is the reviewer's one line on a Not kept or Inconclusive outcome (CLI-INV-136): written
+	// in the OV artifact's signed text, shown and never counted. Absent keeps a draft's bytes.
+	Reason string `json:"reason,omitempty"`
 }
 
 func draftDir(root, sha string) string { return filepath.Join(root, ".proofbound", "drafts", sha) }
@@ -801,11 +804,20 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 		})
 		requirements := append([]connectorintent.Reference{}, verdict.Requirements...)
 		sort.Slice(requirements, func(a, b int) bool { return referenceSortKey(requirements[a]) < referenceSortKey(requirements[b]) })
+		why, err := verdictWhyBlock(verdict, obligations)
+		if err != nil {
+			return err
+		}
+		if why != "" && signer == nil {
+			if _, err := fmt.Fprintln(output, "seal: the reasons are written, but a review that is not signed never shows them"); err != nil {
+				return err
+			}
+		}
 		id := fmt.Sprintf("OV-%s-%d", short, i+1)
 		path := "docs/verification/verdicts/" + id + ".md"
 		data, err := sealArtifact(path, func(digest string) any {
 			return connectorreviews.ObligationVerdict{Schema: "proofbound.obligation-verdict.v2", VerdictID: id, Status: status, DeclaredReviewer: reviewer, ReviewedCommit: draft.Commit, ChangeIntent: verdict.ChangeIntent, Requirements: requirements, Obligations: obligations, Findings: []connectorreviews.Finding{}, ArtifactPath: path, ArtifactSHA256: digest}
-		}, func(data []byte) error { _, err := connectorreviews.ParseObligationVerdict(path, data); return err }, draft.Commit, reviewer)
+		}, func(data []byte) error { _, err := connectorreviews.ParseObligationVerdict(path, data); return err }, draft.Commit, reviewer, why)
 		if err != nil {
 			return err
 		}
@@ -1006,7 +1018,7 @@ func mergeDecisions(truth, edited draftFile) (draftFile, error) {
 	verdicts := map[string]decision{}
 	for _, v := range edited.Verdicts {
 		for _, o := range v.Obligations {
-			verdicts[referenceSortKey(v.ChangeIntent)+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decision{o.Outcome, ""}
+			verdicts[referenceSortKey(v.ChangeIntent)+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decision{o.Outcome, o.Reason}
 		}
 	}
 	mismatch := func(what string) error {
@@ -1053,7 +1065,7 @@ func mergeDecisions(truth, edited draftFile) (draftFile, error) {
 			if !ok {
 				return draftFile{}, mismatch("verdict obligation " + o.RequirementID + " " + o.ObligationID + " is missing")
 			}
-			o.Outcome = d.outcome
+			o.Outcome, o.Reason = d.outcome, d.finding
 			used++
 		}
 	}
@@ -1079,13 +1091,13 @@ func mergeDecisions(truth, edited draftFile) (draftFile, error) {
 }
 
 // sealArtifact renders one artifact with its self-digest and proves the reviews connector accepts it.
-func sealArtifact(path string, build func(digest string) any, parse func([]byte) error, commit, reviewer string) ([]byte, error) {
+func sealArtifact(path string, build func(digest string) any, parse func([]byte) error, commit, reviewer string, extra ...string) ([]byte, error) {
 	render := func(digest string) ([]byte, error) {
 		front, err := json.Marshal(build(digest))
 		if err != nil {
 			return nil, err
 		}
-		body := fmt.Sprintf("\nReview of commit %s by %s, written by `proofbound review seal`.\n", commit, reviewer)
+		body := fmt.Sprintf("\nReview of commit %s by %s, written by `proofbound review seal`.\n", commit, reviewer) + strings.Join(extra, "")
 		return []byte("---\n" + string(front) + "\n---\n" + body), nil
 	}
 	draft, err := render(strings.Repeat("0", 64))

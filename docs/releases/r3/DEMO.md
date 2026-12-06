@@ -322,7 +322,7 @@ add a greeting
 
 Intent: sdd:002-totals-row
 $ proofbound task stop
-no task
+stopped task sdd:002-totals-row
 $ git commit --no-verify -m "sneak in a change"      # skips the hooks: no claim
 $ proofbound check <before these commits>
 Proofbound: NOT WARRANTED (0 of 1 claiming commits verified; 1 commit changes code without claiming a spec)

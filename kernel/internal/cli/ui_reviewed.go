@@ -56,7 +56,12 @@ type reviewedView struct {
 
 // fileSignature checks a review file's .sig at HEAD against the key HEAD declares for its reviewer.
 func fileSignature(ctx context.Context, root, path string, data []byte, reviewer string, keys map[string]ed25519.PublicKey) (string, bool) {
-	sig, err := gitBytes(ctx, root, "show", "HEAD:"+path+".sig")
+	return fileSignatureAt(ctx, root, "HEAD", path, data, reviewer, keys)
+}
+
+// fileSignatureAt is fileSignature at another revision (CLI-INV-136: the view's head).
+func fileSignatureAt(ctx context.Context, root, rev, path string, data []byte, reviewer string, keys map[string]ed25519.PublicKey) (string, bool) {
+	sig, err := gitBytes(ctx, root, "show", rev+":"+path+".sig")
 	if err != nil {
 		return "not signed", false
 	}
@@ -106,8 +111,13 @@ func buildReviewed(ctx context.Context, root string, rep auditReport, c auditCom
 			}
 			f := reviewedFile{Path: p, Kind: "verdict", By: printableUnit(v.DeclaredReviewer), Status: v.Status}
 			f.Signature, f.Verified = fileSignature(ctx, root, p, data, v.DeclaredReviewer, keys)
+			// The reviewer's reasons, only from a verdict whose signature holds (CLI-INV-136).
+			why := map[string]string{}
+			if f.Verified {
+				why = verdictWhy(data, v)
+			}
 			for _, o := range v.Obligations {
-				f.Outcomes = append(f.Outcomes, reviewedOutcome{ID: o.ObligationID, Statement: printableUnit(statements[o.ObligationID]), Outcome: o.Outcome})
+				f.Outcomes = append(f.Outcomes, reviewedOutcome{ID: o.ObligationID, Statement: printableUnit(statements[o.ObligationID]), Outcome: o.Outcome, Finding: printableUnit(why[whyKey(o.RequirementID, o.ArtifactSHA256, o.ObligationID)])})
 			}
 			if view.Status != "NEEDS_WORK" {
 				view.Status = v.Status

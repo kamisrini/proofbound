@@ -306,6 +306,9 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(
 .readonly { max-width: 1120px; margin: 12px auto 0; padding: 12px 24px; border: 1px solid var(--disc); border-radius: 6px; background: var(--disc-bg); font-size: 14px; }
 .readonly .ro-step { margin: 6px 0 0; }
 .readonly button.copy { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.acting { max-width: 1120px; margin: 12px auto 0; padding: 10px 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--navy-soft); font-size: 14px; }
+.acting p { margin: 4px 0; }
+.acting button { min-height: 28px; padding: 2px 10px; font-size: 13px; }
 .newwork { max-width: 1120px; margin: 10px auto 0; padding: 8px 24px; border: 1px solid var(--link); border-radius: 6px; background: var(--navy-soft); font-size: 14px; }
 .newwork[hidden] { display: none; }
 .newwork button { min-height: 28px; padding: 2px 8px; }
@@ -319,7 +322,7 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; background: var(
 .blocked-note a { color: var(--disc); }
 .dl:target { outline: 2px solid var(--link); }
 @media print {
-  .readonly, .newwork, .tfilter, .ex-links a, .tabs { display: none !important; }
+  .readonly, .acting, .newwork, .tfilter, .ex-links a, .tabs { display: none !important; }
   details > * { display: block; }
   .tablewrap { overflow: visible; border: 0; }
   .tablewrap .grid th:first-child, .tablewrap .grid td:first-child { position: static; }

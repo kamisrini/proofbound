@@ -29,6 +29,13 @@
     {{if .AlsoCovers}}<span class="muted also-covers">Reviews the whole change: also covers {{range $i, $c := .AlsoCovers}}{{if $i}}, {{end}}<code>{{short $c.Commit}}</code> {{$c.Subject}}{{end}}</span>{{end}}
   </a>
   {{end}}
+  {{if .NeedsCommit}}
+  <h2>Needs a new commit</h2>
+  <p class="muted">A review of the whole change covered these and does not pass. They are not reviewed on their own: the writer fixes the change in a new commit claiming the same spec, and its review of the whole change covers them.</p>
+  {{range .NeedsCommit}}
+  <p class="q-item needs-commit"><code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">{{.Text}}</span>{{if .Change}} <a href="{{$.V.Link "/change" "claim" .Change}}">Open the change</a>{{end}}</p>
+  {{end}}
+  {{end}}
   {{if .Reviewed}}
   <h2>Reviewed</h2>
   <p class="muted">Every reviewed change of the period, passed or needs work. Open one to read what was decided, by whom, on which line. A NEEDS_WORK change is fixed in a new commit claiming the same spec; its review of the whole change covers the earlier one.</p>
@@ -117,6 +124,7 @@
         <label class="choice"><input type="radio" name="v-{{$gi}}-{{$oi}}" value="SATISFIED"{{if eq $o.Outcome "SATISFIED"}} checked{{end}}> Kept</label>
         <label class="choice"><input type="radio" name="v-{{$gi}}-{{$oi}}" value="NOT_SATISFIED"{{if eq $o.Outcome "NOT_SATISFIED"}} checked{{end}}> Not kept</label>
         <label class="choice"><input type="radio" name="v-{{$gi}}-{{$oi}}" value="INCONCLUSIVE"{{if eq $o.Outcome "INCONCLUSIVE"}} checked{{end}}> Inconclusive</label>
+        <label class="field">Why, when Not kept or Inconclusive (one line, for the writer and the spec owner; signed with the review) <input name="f-v-{{$gi}}-{{$oi}}" value="{{$o.Reason}}" maxlength="500" autocomplete="off"></label>
       </fieldset>
       {{end}}
     {{end}}

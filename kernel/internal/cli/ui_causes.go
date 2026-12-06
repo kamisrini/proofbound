@@ -14,40 +14,45 @@ import (
 
 // Cause kinds. A kind is what the page marks (data-cause) and what the C1 label follows.
 const (
-	causeNoReview        = "no-review"
-	causeUnbound         = "unbound"
-	causeUnseen          = "not-in-record"
-	causeMalformed       = "malformed-claim"
-	causeIncomplete      = "review-incomplete"
-	causeNotKept         = "promise-not-kept"
-	causeAreaRejected    = "area-rejected"
-	causeTestsRejected   = "uncaught-rejected"
-	causeTestsBaseline   = "tests-do-not-pass"
-	causeTestsUnreliable = "tests-unreliable"
-	causeTestsWhole      = "whole-change-not-caught"
-	causeUnreadable      = "status-unreadable"
-	causeNeedsWork       = "needs-work-unmarked"
-	causeUnsigned        = "review-unsigned"
-	causeBadSignature    = "review-bad-signature"
-	causeKeyNotAtBase    = "key-not-at-base"
-	causeKeyMissing      = "key-missing-at-head"
-	causeKeyShared       = "key-shared"
-	causeNotIndependent  = "review-not-independent"
-	causeRecordNotAtHead = "record-not-at-head"
-	causeRecordDeleted   = "record-deleted"
-	causeRecordRewritten = "record-rewritten"
-	causeRecordReverted  = "record-reverted"
-	causeNoSignedReview  = "no-signed-review"
-	causeFFIntervening   = "fixfwd-intervening"
-	causeFFBase          = "fixfwd-base"
-	causeFFSignature     = "fixfwd-signature"
-	causeFFSigner        = "fixfwd-signer"
-	causeFFRecords       = "fixfwd-records"
-	causeFFCovers        = "fixfwd-covers"
-	causeFFIndependence  = "fixfwd-not-independent"
-	causeFFOther         = "fixfwd-refused"
-	causeFFLeftOut       = "fixfwd-left-out"
-	causeFixedForward    = "fixed-forward"
+	causeNoReview     = "no-review"
+	causeInconclusive = "inconclusive"
+	// causeCoveredNeedsWork: a NO REVIEW commit a whole-change review covers that does not pass
+	// (CLI-INV-139); it replaces causeNoReview.
+	causeCoveredNeedsWork  = "covered-needs-work"
+	causeCoveredNotPassing = "covered-not-passing"
+	causeUnbound           = "unbound"
+	causeUnseen            = "not-in-record"
+	causeMalformed         = "malformed-claim"
+	causeIncomplete        = "review-incomplete"
+	causeNotKept           = "promise-not-kept"
+	causeAreaRejected      = "area-rejected"
+	causeTestsRejected     = "uncaught-rejected"
+	causeTestsBaseline     = "tests-do-not-pass"
+	causeTestsUnreliable   = "tests-unreliable"
+	causeTestsWhole        = "whole-change-not-caught"
+	causeUnreadable        = "status-unreadable"
+	causeNeedsWork         = "needs-work-unmarked"
+	causeUnsigned          = "review-unsigned"
+	causeBadSignature      = "review-bad-signature"
+	causeKeyNotAtBase      = "key-not-at-base"
+	causeKeyMissing        = "key-missing-at-head"
+	causeKeyShared         = "key-shared"
+	causeNotIndependent    = "review-not-independent"
+	causeRecordNotAtHead   = "record-not-at-head"
+	causeRecordDeleted     = "record-deleted"
+	causeRecordRewritten   = "record-rewritten"
+	causeRecordReverted    = "record-reverted"
+	causeNoSignedReview    = "no-signed-review"
+	causeFFIntervening     = "fixfwd-intervening"
+	causeFFBase            = "fixfwd-base"
+	causeFFSignature       = "fixfwd-signature"
+	causeFFSigner          = "fixfwd-signer"
+	causeFFRecords         = "fixfwd-records"
+	causeFFCovers          = "fixfwd-covers"
+	causeFFIndependence    = "fixfwd-not-independent"
+	causeFFOther           = "fixfwd-refused"
+	causeFFLeftOut         = "fixfwd-left-out"
+	causeFixedForward      = "fixed-forward"
 	// Business acceptance (CLI-INV-119): a required change's spec owner has not accepted it.
 	causeAccWaiting  = "acceptance-waiting"
 	causeAccNotMeant = "acceptance-not-what-i-meant"
@@ -102,6 +107,10 @@ type causeInput struct {
 	Tests   *testsResult
 	// LinesNotRead: the AREA and TESTS records were not read (a past moment of the Audit room).
 	LinesNotRead bool
+	// CoverCommit and CoverStatus: for a NO REVIEW commit covered by a whole-change review that does
+	// not pass, the newest covering commit's 12-character prefix and its review status at the head
+	// (CLI-INV-139), filled by commitStates before changeCauses runs.
+	CoverCommit, CoverStatus string
 }
 
 // signedReasons are `check`'s CLI-INV-98 reasons, by their fixed prefix (signed_reviews.go).
@@ -219,6 +228,18 @@ func changeCauses(in causeInput) []blockCause {
 		by := upTo(strings.TrimPrefix(reason, "fixed forward by "), " (")
 		return []blockCause{{Kind: causeFixedForward, Words: "Fixed forward: the review of the whole change in " + by + " passed and covers this commit."}}
 	case checkNoReview:
+		if in.CoverCommit != "" {
+			// CLI-INV-139 (commitStates decides it with coveredCommits): in place of "Not reviewed
+			// yet", and its covering notes dropped.
+			_, notes = coveringNotes(notes)
+			c := in.CoverCommit
+			if in.CoverStatus == "NEEDS_WORK" {
+				out = append(out, blockCause{Kind: causeCoveredNeedsWork, Words: "Covered by the review of the whole change at " + c + ", which needs work: a later review of the whole change that passes fixes this commit forward."})
+			} else {
+				out = append(out, blockCause{Kind: causeCoveredNotPassing, Words: "Covered by the review of the whole change at " + c + ", which does not pass yet: see " + c + "."})
+			}
+			break
+		}
 		out = append(out, blockCause{Kind: causeNoReview, Words: "Not reviewed yet: someone who didn't write it reviews it in the Review bench."})
 	case checkUnbound:
 		switch {
@@ -280,18 +301,30 @@ func changeCauses(in causeInput) []blockCause {
 // needsWorkCauses are the promises and lines a NEEDS_WORK review marked.
 func needsWorkCauses(in causeInput) []blockCause {
 	var out []blockCause
+	// Every promise the review left Not kept or Inconclusive, with the reviewer's reason (CLI-INV-137).
 	for _, p := range in.Promises {
-		if p.State != promiseNotKept {
+		var w, kind string
+		switch p.State {
+		case promiseNotKept:
+			w, kind = "Promise "+p.ID+" not kept", causeNotKept
+			if p.Why != "" {
+				w += ": " + p.Why
+			}
+			if p.Finding != "" {
+				w += " (unclear: " + p.Finding + ")"
+			}
+		case promiseUnsure:
+			w, kind = "Promise "+p.ID+" inconclusive: the reviewer could not confirm it", causeInconclusive
+			if p.Why != "" {
+				w += ": " + p.Why
+			}
+		default:
 			continue
-		}
-		w := "Promise " + p.ID + " not kept"
-		if p.Finding != "" {
-			w += ": " + p.Finding
 		}
 		if p.Reviewer != "" {
 			w += " (reviewed by " + p.Reviewer + ")"
 		}
-		out = append(out, blockCause{Kind: causeNotKept, Words: w + "."})
+		out = append(out, blockCause{Kind: kind, Words: w + "."})
 	}
 	by := func(name string) string {
 		if name == "" {
@@ -333,35 +366,38 @@ func needsWorkCauses(in causeInput) []blockCause {
 
 // c1Labels are the C1 exception titles by the first cause's kind (CLI-INV-88).
 var c1Labels = map[string]string{
-	causeNoReview:        "Not reviewed yet",
-	causeUnbound:         "Claim not bound to a committed spec",
-	causeUnseen:          "Not in the record yet",
-	causeMalformed:       "Claim line malformed",
-	causeIncomplete:      "Review incomplete",
-	causeNotKept:         "Review asked for changes",
-	causeAreaRejected:    "Review asked for changes",
-	causeTestsRejected:   "Review asked for changes",
-	causeTestsBaseline:   "Review asked for changes",
-	causeTestsUnreliable: "Review asked for changes",
-	causeTestsWhole:      "Review asked for changes",
-	causeNeedsWork:       "Review asked for changes",
-	causeUnreadable:      "Review status unreadable",
-	causeUnsigned:        "Review not signed",
-	causeBadSignature:    "Review signature does not verify",
-	causeKeyNotAtBase:    "Reviewer's key not declared before this change",
-	causeKeyMissing:      "Reviewer's key not declared at HEAD",
-	causeKeyShared:       "Reviewer's key shared by two names",
-	causeNotIndependent:  "Review not independent",
-	causeRecordNotAtHead: "Review record not committed",
-	causeRecordDeleted:   "Review record deleted",
-	causeRecordRewritten: "Review record rewritten",
-	causeRecordReverted:  "Review record reverted",
-	causeNoSignedReview:  "No signed review counts",
-	causeFixedForward:    "Fixed forward",
-	causeAccWaiting:      "Waiting for the spec owner's acceptance",
-	causeAccNotMeant:     "Not what the owner meant",
-	causeAccCantTell:     "The owner can't tell",
-	causeAccProblem:      "Acceptance does not count",
+	causeNoReview:          "Not reviewed yet",
+	causeCoveredNeedsWork:  "Covered by a review that needs work",
+	causeCoveredNotPassing: "Covered by a review that does not pass yet",
+	causeUnbound:           "Claim not bound to a committed spec",
+	causeUnseen:            "Not in the record yet",
+	causeMalformed:         "Claim line malformed",
+	causeIncomplete:        "Review incomplete",
+	causeNotKept:           "Review asked for changes",
+	causeInconclusive:      "Review asked for changes",
+	causeAreaRejected:      "Review asked for changes",
+	causeTestsRejected:     "Review asked for changes",
+	causeTestsBaseline:     "Review asked for changes",
+	causeTestsUnreliable:   "Review asked for changes",
+	causeTestsWhole:        "Review asked for changes",
+	causeNeedsWork:         "Review asked for changes",
+	causeUnreadable:        "Review status unreadable",
+	causeUnsigned:          "Review not signed",
+	causeBadSignature:      "Review signature does not verify",
+	causeKeyNotAtBase:      "Reviewer's key not declared before this change",
+	causeKeyMissing:        "Reviewer's key not declared at HEAD",
+	causeKeyShared:         "Reviewer's key shared by two names",
+	causeNotIndependent:    "Review not independent",
+	causeRecordNotAtHead:   "Review record not committed",
+	causeRecordDeleted:     "Review record deleted",
+	causeRecordRewritten:   "Review record rewritten",
+	causeRecordReverted:    "Review record reverted",
+	causeNoSignedReview:    "No signed review counts",
+	causeFixedForward:      "Fixed forward",
+	causeAccWaiting:        "Waiting for the spec owner's acceptance",
+	causeAccNotMeant:       "Not what the owner meant",
+	causeAccCantTell:       "The owner can't tell",
+	causeAccProblem:        "Acceptance does not count",
 }
 
 // c1Label is the C1 exception's title: it follows the first cause ("Unreviewed change" is retired).
@@ -438,14 +474,30 @@ func commitStates(ctx context.Context, root string, rep auditReport, promises []
 		return out
 	}
 	verdicts := strings.Split(strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "-r", "--name-only", "HEAD", "--", verdictsDir)), "\n")
+	// Read every commit's inputs first: a covered commit names its covering commit's status, and that
+	// commit usually comes after it (CLI-INV-139).
+	ins, byPrefix := map[string]causeInput{}, map[string]string{}
+	for _, c := range rep.Commits {
+		if _, ok := lines[c.Commit]; ok {
+			ins[c.Commit] = read(ctx, c.Commit, verdicts)
+		}
+		byPrefix[short(c.Commit, 12)] = c.Commit
+	}
+	covered := coveredCommits(rep)
 	for _, c := range rep.Commits {
 		line, ok := lines[c.Commit]
 		if !ok {
 			continue
 		}
 		change, ps := promisesOf(commitClaims(ctx, root, c.Commit), promises)
-		in := read(ctx, c.Commit, verdicts)
+		in := ins[c.Commit]
 		in.Commit, in.State, in.Reason, in.Promises = c.Commit, line[0], line[1], ps
+		if c12, ok := covered[c.Commit]; ok {
+			in.CoverCommit = c12
+			if full, ok := byPrefix[c12]; ok {
+				in.CoverStatus = ins[full].Status
+			}
+		}
 		causes := changeCauses(in)
 		sv := commitStateView{State: line[0], Reason: line[1], Causes: causes, Change: change, Status: in.Status}
 		if line[0] != checkPass {

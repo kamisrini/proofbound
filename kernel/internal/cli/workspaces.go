@@ -41,7 +41,12 @@ type promiseView struct {
 	// Via names the promise slice whose review decided this promise of the whole change
 	// (promise-unit-spec.md §4): a change's row is then its per-spec coverage.
 	Via string `json:"via,omitempty"`
-	seq int64 // the ledger position of the verdict that decided State; 0 when none did
+	// Why is the reviewer's reason on a Not kept or Inconclusive outcome (CLI-INV-136), read from the
+	// deciding verdict's signed text by fillWhy; display only.
+	Why string `json:"why,omitempty"`
+	seq int64  // the ledger position of the verdict that decided State; 0 when none did
+	// The deciding verdict's file, its digest, and the obligation's key in it (for fillWhy).
+	verdictPath, verdictSHA, whyKey string
 }
 
 type promiseChange struct {
@@ -87,11 +92,13 @@ func computePromises(events []promiseEvent) []promiseChange {
 	type decided struct {
 		outcome, reviewer string
 		seq               int64
+		path, sha, key    string // the deciding verdict's file, digest and obligation key (CLI-INV-136)
 	}
 	verdicts := map[string]decided{} // requirement source/id/sha + obligation -> latest outcome
 	type proof struct {
 		reqKey, outcome, reviewer string
 		seq                       int64
+		path, sha, key            string
 	}
 	latestAny := map[string]proof{}   // change intent + obligation -> its latest verdict, on any revision
 	reviewsOf := map[string]decided{} // requirement source/id/sha + obligation -> review outcome
@@ -117,8 +124,9 @@ func computePromises(events []promiseEvent) []promiseChange {
 			// A verdict belongs to one change intent: it never proves another change's promise.
 			ci := v.ChangeIntent.RecordID
 			for _, o := range v.Obligations {
-				verdicts[ci+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decided{o.Outcome, v.DeclaredReviewer, ev.seq}
-				latestAny[ci+"\x00"+o.ObligationID] = proof{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome, v.DeclaredReviewer, ev.seq}
+				wk := whyKey(o.RequirementID, o.ArtifactSHA256, o.ObligationID)
+				verdicts[ci+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decided{o.Outcome, v.DeclaredReviewer, ev.seq, v.ArtifactPath, v.ArtifactSHA256, wk}
+				latestAny[ci+"\x00"+o.ObligationID] = proof{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome, v.DeclaredReviewer, ev.seq, v.ArtifactPath, v.ArtifactSHA256, wk}
 			}
 		case core.KindRequirementReview:
 			var r connectorreviews.RequirementReview
@@ -127,7 +135,7 @@ func computePromises(events []promiseEvent) []promiseChange {
 			}
 			for _, o := range r.Outcomes {
 				k := r.Requirement.Source + "\x00" + r.Requirement.RecordID + "\x00" + r.Requirement.ArtifactSHA256 + "\x00" + o.ObligationID
-				reviewsOf[k] = decided{o.Outcome, r.DeclaredReviewer, ev.seq}
+				reviewsOf[k] = decided{outcome: o.Outcome, reviewer: r.DeclaredReviewer, seq: ev.seq}
 				findings[k] = o.Finding
 			}
 		case core.KindCommitRecorded:
@@ -168,8 +176,10 @@ func computePromises(events []promiseEvent) []promiseChange {
 					p.State, p.Reviewer, p.seq = promiseProven, printableUnit(v.reviewer), v.seq
 				case ok && v.outcome == "NOT_SATISFIED":
 					p.State, p.Reviewer, p.seq = promiseNotKept, printableUnit(v.reviewer), v.seq
+					p.verdictPath, p.verdictSHA, p.whyKey = v.path, v.sha, v.key
 				case ok:
 					p.State, p.Reviewer, p.seq = promiseUnsure, printableUnit(v.reviewer), v.seq
+					p.verdictPath, p.verdictSHA, p.whyKey = v.path, v.sha, v.key
 				case latestAny[id+"\x00"+oid].outcome != "":
 					// Reviewed on an earlier revision (a spec edit gives the requirement a new id and digest).
 					// Only the latest verdict counts (review ui-u2-review-20261122 F4): with the same words it
@@ -185,8 +195,10 @@ func computePromises(events []promiseEvent) []promiseChange {
 						p.State, p.Reviewer = promiseProven, printableUnit(last.reviewer)
 					case same && last.outcome == "NOT_SATISFIED":
 						p.State, p.Reviewer = promiseNotKept, printableUnit(last.reviewer)
+						p.verdictPath, p.verdictSHA, p.whyKey = last.path, last.sha, last.key
 					case same:
 						p.State, p.Reviewer = promiseUnsure, printableUnit(last.reviewer)
+						p.verdictPath, p.verdictSHA, p.whyKey = last.path, last.sha, last.key
 					case last.outcome == "SATISFIED":
 						p.State = promiseStale
 					case len(claims[id]) > 0:
@@ -246,6 +258,7 @@ func withSliceCoverage(out []promiseChange, latest map[string]connectorintent.Ch
 			}
 			if b, ok := best[out[i].Change+"\x00"+p.ID]; ok {
 				p.State, p.Reviewer, p.Via = b.p.State, b.p.Reviewer, b.slice
+				p.Why, p.verdictPath, p.verdictSHA, p.whyKey = b.p.Why, b.p.verdictPath, b.p.verdictSHA, b.p.whyKey
 			}
 		}
 	}
@@ -277,6 +290,7 @@ type nowItem struct {
 func nowItems(rep auditReport, promises []promiseChange, states map[string]commitStateView, steps map[string]personStep) []nowItem {
 	items := []nowItem{}
 	base := rep.Base
+	covered := coveredCommits(rep)
 	for _, c := range rep.Controls {
 		if c.ID != "C1" {
 			continue
@@ -286,6 +300,9 @@ func nowItems(rep auditReport, promises []promiseChange, states map[string]commi
 			st := states[e.Commit]
 			switch state {
 			case checkNoReview:
+				if _, ok := covered[e.Commit]; ok {
+					continue // CLI-INV-139: the covering commit's own item says what to do
+				}
 				items = append(items, nowItem{Kind: "review", Commit: e.Commit, Title: "Waiting for a reviewer who did not write it", Why: "Nothing it claims counts as proven until someone independent reviews it.", Command: "proofbound review draft " + short(e.Commit, 12), Link: uiLink(base, "/review", "commit", e.Commit)})
 			case checkBlocked, checkUnbound:
 				it := nowItem{Kind: "blocked", Commit: e.Commit, Title: "Claims a spec but is " + state, Why: reason, Link: uiLink(base, "/change", "claim", st.Change, "#", commitAnchor(e.Commit))}
@@ -450,6 +467,7 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 			ans.Change = &promises[i]
 		}
 	}
+	covered := coveredCommits(rep)
 	for _, c := range rep.Controls {
 		if c.ID != "C1" {
 			continue
@@ -487,6 +505,9 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 	for _, cv := range ans.Commits {
 		switch cv.State {
 		case checkNoReview:
+			if _, ok := covered[cv.Commit]; ok {
+				continue // CLI-INV-139: covered by a whole-change review that does not pass
+			}
 			unreviewed = true
 			ans.Blocking = append(ans.Blocking, agentBlock{Kind: "needs_independent_review", Commit: cv.Commit, Who: "not the author, not an agent on it, not the spec owner", YouMay: false})
 		case checkBlocked:
@@ -504,7 +525,10 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 		case p.Unclear != "":
 			ans.Next = append(ans.Next, agentStep{Do: "stop_and_ask_spec_owner", Why: p.ID + " is " + strings.ToLower(p.Unclear) + ": " + p.Finding})
 		case p.State == promiseNotKept:
-			ans.Next = append(ans.Next, agentStep{Do: "fix_code", Why: p.ID + " was reviewed as not kept", Command: "commit a fix with the task active"})
+			ans.Next = append(ans.Next, agentStep{Do: "fix_code", Why: p.ID + " was reviewed as not kept" + whySuffix(p.Why), Command: "commit a fix with the task active"})
+		case p.State == promiseUnsure:
+			// CLI-INV-138: the reviewer could not confirm it; the way out may be making it checkable.
+			ans.Next = append(ans.Next, agentStep{Do: "fix_or_make_checkable", Why: p.ID + " was reviewed as inconclusive: the reviewer could not confirm it" + whySuffix(p.Why), Command: "commit a fix, or what makes it checkable (a test, run steps), with the task active"})
 		case p.State == promiseStale:
 			ans.Next = append(ans.Next, agentStep{Do: "hand_off_for_re_review", Why: p.ID + " changed after it was proven"})
 		}

@@ -170,6 +170,7 @@ type benchNote struct {
 	Commit auditCommit `json:"commit"`
 	Text   string      `json:"text"`
 	Pass   bool        `json:"pass"`
+	Change string      `json:"change,omitempty"`
 }
 
 // reviewPage is the review bench (O-2): the queue, or one commit.
@@ -201,8 +202,11 @@ type reviewPage struct {
 	FlaggedPast   []string    `json:"flagged_past_cut,omitempty"`
 	ProvError     string      `json:"provenance_error,omitempty"`
 	NeedsWork     []benchNote `json:"needs_work"`
-	Sealed        *benchNote  `json:"sealed,omitempty"`
-	Job           *benchJob   `json:"job,omitempty"`
+	// NeedsCommit are the commits a whole-change review covers that does not pass (CLI-INV-139): out
+	// of the queue, with their cause's words and a link to their change.
+	NeedsCommit []benchNote `json:"needs_commit,omitempty"`
+	Sealed      *benchNote  `json:"sealed,omitempty"`
+	Job         *benchJob   `json:"job,omitempty"`
 	// agent-reviewer-spec §1: whether this page may ask the agent (AgentWhy says why not, always
 	// shown since VD-agent-reviewer-on-by-default-d6238a), and its answer by question key.
 	AgentOn  bool         `json:"agent_on"`
@@ -287,7 +291,27 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			p.Sealed = &benchNote{Commit: c, Text: gateText[c.Commit], Pass: strings.HasPrefix(gateText[c.Commit], checkPass+":")}
 		}
 	}
+	// CLI-INV-139: a commit a whole-change review covers that does not pass is never offered; it is
+	// listed under "Needs a new commit" until a new commit of its change waits for review.
+	covered := coveredCommits(v.Report)
+	hasNew := map[string]bool{}
 	for _, c := range v.Report.Commits {
+		if _, cov := covered[c.Commit]; waiting[c.Commit] && !cov {
+			hasNew[v.States[c.Commit].Change] = true
+		}
+	}
+	for _, c := range v.Report.Commits {
+		if _, cov := covered[c.Commit]; cov {
+			st := v.States[c.Commit]
+			if !hasNew[st.Change] {
+				note := benchNote{Commit: c, Change: st.Change, Text: "Covered by a review of the whole change that does not pass: fix it in a new commit."}
+				if len(st.Causes) > 0 {
+					note.Text = st.Causes[0].Words
+				}
+				p.NeedsCommit = append(p.NeedsCommit, note)
+			}
+			continue
+		}
 		d, ok := drafts[c.Commit]
 		if !waiting[c.Commit] || !ok {
 			continue
@@ -573,7 +597,16 @@ func applyDecisions(d draftFile, reviewer string, decisions []reviewDecision) (d
 			if o.ObligationID != dec.ObligationID {
 				return d, errors.New("the commit's promises changed; reload the page")
 			}
-			o.Outcome = dec.Outcome
+			// The reviewer's reason is kept, and checked, only on Not kept and Inconclusive (CLI-INV-136);
+			// a refused reason changes nothing.
+			reason := ""
+			if dec.Outcome == "NOT_SATISFIED" || dec.Outcome == "INCONCLUSIVE" {
+				if err := checkReasonOrEmpty(dec.Finding); err != nil {
+					return d, err
+				}
+				reason = strings.TrimSpace(dec.Finding)
+			}
+			o.Outcome, o.Reason = dec.Outcome, reason
 		case "area":
 			if dec.Index < 0 || dec.Index >= len(d.OutOfArea) {
 				return d, errors.New("a decision names no line range of this commit")
@@ -1236,6 +1269,7 @@ func queueFolds(ctx context.Context, root string, rep auditReport) map[string]qu
 		}
 	}
 	byChange, latest := map[string][]string{}, map[string]string{}
+	covered := coveredCommits(rep)
 	for _, c := range rep.Commits {
 		if !waiting[c.Commit] {
 			continue
@@ -1243,7 +1277,10 @@ func queueFolds(ctx context.Context, root string, rep auditReport) map[string]qu
 		// Rule 1: exactly one claim, an exact sdd:<change>, and not a merge (coveringChange).
 		if ch := coveringChange(ctx, root, c.Commit); ch != "" {
 			byChange[ch] = append(byChange[ch], c.Commit)
-			latest[ch] = c.Commit
+			// A covered commit folds under a later one but never heads a fold (CLI-INV-139).
+			if _, cov := covered[c.Commit]; !cov {
+				latest[ch] = c.Commit
+			}
 		}
 	}
 	for ch, l := range latest {

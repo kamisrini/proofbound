@@ -83,7 +83,7 @@ type stepPeriod struct {
 }
 
 // needsWorkKinds are the causes of a NEEDS_WORK review.
-var needsWorkKinds = map[string]bool{causeNotKept: true, causeAreaRejected: true, causeTestsRejected: true, causeTestsBaseline: true, causeTestsUnreliable: true, causeTestsWhole: true, causeNeedsWork: true}
+var needsWorkKinds = map[string]bool{causeNotKept: true, causeInconclusive: true, causeAreaRejected: true, causeTestsRejected: true, causeTestsBaseline: true, causeTestsUnreliable: true, causeTestsWhole: true, causeNeedsWork: true}
 
 // nextStep is the person's next step for change (rows in the spec's order; the first that applies).
 // owners are the change's spec owners (the requirement owners a ledger draft names).
@@ -110,7 +110,9 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 		}
 	}
 	for _, c := range commits {
-		if c.State != checkNoReview {
+		// A commit covered by a whole-change review that does not pass is not offered for review
+		// (CLI-INV-139): the change's step comes from the covering commit.
+		if k := first(c).Kind; c.State != checkNoReview || k == causeCoveredNeedsWork || k == causeCoveredNotPassing {
 			continue
 		}
 		if ok, _ := eligible(viewer.Name, c.Commit, owners); viewer.Usable && ok {

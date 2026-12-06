@@ -181,14 +181,17 @@ A review that needs work (a promise **Not kept** or **Inconclusive**) is not sen
 sees it by asking: `proofbound check` (BLOCKED, "the reviewer recorded NEEDS_WORK"), the pull request's
 check, or the agent view, which says to commit a fix and hand off for a re-review. The spec owner sees
 it on **Changes** (Blocked) and the **Promise map** (each promise's outcome and reviewer); acceptance
-waits for a passing review. An outcome carries no reason yet, so tell the writer what you found.
+waits for a passing review. On the bench, give each Not kept or Inconclusive promise a one-line **Why**:
+it is signed with the review and shown on **Changes**, the **Promise map** and to the agent, and still
+worth saying in the chat with the writer.
 
 ## How do I point the writing agent at a review that needs work?
 
 In its chat: nothing sends the review to it. Ask it to run `proofbound check main` and read the line
 for the reviewed commit, and to read your signed review,
 `docs/verification/verdicts/OV-<commit>-1.md`, whose `obligations` list each promise's outcome. Then
-say what you found or could not check, since an outcome carries no reason yet, and ask for a new commit
+say what you found or could not check (the review's **Why** lines carry your reasons, but a chat
+message is what the agent acts on), and ask for a new commit
 with the task still active (a fix, or whatever makes the promise checkable), and how to see it work.
 Then stop the task and review the whole change again at that commit. Never give an agent the
 `proofbound ui` link: it is the key to a page that holds signing keys.
@@ -208,13 +211,13 @@ No. `sync` only records commits; it never asks for a review. What comes back dep
 A review is bound to the exact commit it judged, so new code always needs one; anything that changes
 neither the code nor the spec's words carries forward.
 
-## Why do earlier commits say "Not reviewed yet" after I reviewed the whole change?
+## What happens to earlier commits when my review of the whole change needs work?
 
 A review of a change's last code commit covers its earlier commits only when it passes: they are then
 **fixed forward** by it. A review that records Not kept or Inconclusive is NEEDS_WORK, so it stands in
-for nothing, and each earlier commit falls back to its own state: no review of its own. The audit row
-says so in its second line ("Not fixed forward: … itself does not pass"). The way out is not to review
-the earlier commit alone: the writer makes a new commit on the same change (a fix, or whatever makes the
+for nothing yet: each earlier commit reads "Covered by a review that needs work", is not offered for
+review on its own, and is listed under **Needs a new commit** on the Review bench. The way out is not to
+review the earlier commit alone: the writer makes a new commit on the same change (a fix, or whatever makes the
 promise checkable), and you review the whole change again at that commit. A sealed review is never
 redone for the same commit. Detail: [VD-needs-work-fix-forward-kkb4sf](decisions/VD-needs-work-fix-forward-kkb4sf.md).
 

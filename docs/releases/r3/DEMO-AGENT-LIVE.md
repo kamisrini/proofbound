@@ -314,7 +314,7 @@ proofbound check demo-base
 ```
 
 ```text
-no task
+stopped task sdd:001-csv-export
  src/export.sh        | 39 ++++++++++++++++++++++++++++++++++
  src/pricing.sh       |  2 +-
  tests/export_test.sh | 59 ++++++++++++++++++++++++++++++++++++++++++++++++++++

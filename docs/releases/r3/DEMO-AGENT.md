@@ -246,7 +246,7 @@ sh tests/export_test.sh
 ```
 
 ```text
-no task
+stopped task sdd:001-csv-export
 implement CSV export
 
 Co-Authored-By: Claude <noreply@anthropic.com>
@@ -569,7 +569,7 @@ proofbound task stop
 
 ```text
 PASS: export starts with the header row
-no task
+stopped task sdd:001-csv-export
 ```
 
 ## Step 16 — The reviewer checks the redo the same way
@@ -722,7 +722,7 @@ proofbound review draft fix-1 --base demo-base
 ```text
 task sdd:001-csv-export: commits that change code now end with `Intent: sdd:001-csv-export`; `proofbound task stop` when done
 PASS: export starts with the header row
-no task
+stopped task sdd:001-csv-export
 tests: running `sh tests/export_test.sh` with each hunk of code undone (this runs the commit's own code)
 review of the whole change sdd:001-csv-export from 19936d6dc927: it covers 41e63d55f43e, which did not pass; it judges `git diff --no-renames 19936d6dc927 56ccf93500fe` over the change's paths
 area: src/export.sh is inside the area, but holds (or took over, in a move) a part an earlier review of this change rejected, so its hunks below need a decision again

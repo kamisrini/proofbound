@@ -66,6 +66,7 @@ func (s *uiServer) storeCompute(ctx context.Context, base string) (ledgerView, s
 		var events []promiseEvent
 		if events, err = readPromiseEvents(ctx, ledger); err == nil {
 			lv.Promises = computePromises(events)
+			fillWhy(ctx, s.root, lv.Report.Head, lv.Promises)
 		}
 	}
 	if err == nil {

@@ -158,6 +158,7 @@ func asOfCompute(ctx context.Context, root, databaseURL, base, commit string) (l
 			var events []promiseEvent
 			if events, err = readPromiseEvents(ctx, ledger); err == nil {
 				lv.Promises = computePromises(events)
+				fillWhy(ctx, wt, lv.Report.Head, lv.Promises)
 			}
 		}
 		if err == nil {

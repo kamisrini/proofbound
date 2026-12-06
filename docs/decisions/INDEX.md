@@ -37,6 +37,7 @@
 - [VD-release-signing-ssh-keygen-he4a5k: Releases are signed with ssh-keygen, and install.sh refuses an unsigned one](VD-release-signing-ssh-keygen-he4a5k.md) — Accepted (2026-11-29)
 - [VD-repo-structure-55mzvd: the repo root is the mono-home; vision docs stay at root](VD-repo-structure-55mzvd.md) — Accepted (2026-08-07)
 - [VD-review-ceremony-tiers-v2b6kp: review ceremony is tiered by package class, and the parallel round comes EARLY](VD-review-ceremony-tiers-v2b6kp.md) — Accepted (2026-08-10)
+- [VD-review-reason-in-text-zigyca: A reviewer's reason for Not kept or Inconclusive is signed text, not a schema field](VD-review-reason-in-text-zigyca.md) — Accepted (2026-12-06)
 - [VD-sdd-accountable-identity-ypcx7x: SDD owner and sponsor are declared in the tenant's committed profile](VD-sdd-accountable-identity-ypcx7x.md) — Accepted (2026-11-16)
 - [VD-sdd-change-scoped-r2-k7q3wz: Release 2 warrants changes, read history-natively; the main-spec lifecycle is deferred](VD-sdd-change-scoped-r2-k7q3wz.md) — Accepted (2026-11-16)
 - [VD-sdd-m1-openspec-first-2026-11-17: R2 M1 maps OpenSpec only, over a literal-path profile](VD-sdd-m1-openspec-first-2026-11-17.md) — Accepted (2026-11-17)
