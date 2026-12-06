@@ -41,6 +41,27 @@ the spec is clear enough to check), and the spec's other promises stay open, sho
 page until a later pull request delivers them. How: [Promises](promises.md). Decision:
 [VD-promise-unit-of-claim-68jqbw](decisions/VD-promise-unit-of-claim-68jqbw.md).
 
+## How do I prompt a Spec Kit agent so its work is claimed and reviewable?
+
+Start the task yourself first (`proofbound task start <feature> --promises … --as <slice>`, and commit
+the promises file it writes), then give the agent Spec Kit's implement command with the slice's tasks
+and Proofbound's rules. The command is `/speckit-implement` in recent Spec Kit versions and
+`/speckit.implement` in older ones; it is typed in the agent's chat, never in a shell. Spec Kit does not
+commit by default, so ask for it:
+
+```text
+/speckit-implement Phase 3 only (US2): tasks T020–T026 in specs/<feature>/tasks.md. Work on the current
+branch. The Proofbound task sdd:<feature>--us2 is active; do not run `proofbound task stop` or start
+another task. Commit after each task or small group of tasks, and mark each task [X] in tasks.md. When
+all are done, run your own code review and fix HIGH/MED findings in new commits. Do not push or open a
+pull request.
+```
+
+When a review needs work, a plain chat message is enough (see "How do I point the writing agent at a
+review that needs work?" below); if the fix belongs in the tasks, `/speckit-implement` with "fix
+<what> from the Proofbound review, in a new commit" works the same way. Stop the task only after the
+last fix is committed.
+
 ## I work alone. Who reviews?
 
 The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
