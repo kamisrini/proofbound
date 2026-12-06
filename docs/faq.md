@@ -46,6 +46,17 @@ page until a later pull request delivers them. How: [Promises](promises.md). Dec
 The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
 a writer. See [Working alone?](quickstart.md#4-declare-the-reviewers-signing-keys) in the quick start.
 
+## Why start a task when an agent writes the code?
+
+The task does no work: it says which promises the coming commits are meant to keep. While it is
+active, every commit that changes code ends with `Intent: sdd:<change>`, added for you, so the agent
+cannot forget or misname the claim, and the review, the check and the warranty know which promises to
+ask about. In Claude Code, Proofbound's hooks also refuse an edit while no task is active, or outside
+the spec's area. `--promises … --as <slice>` limits the claim to part of a spec. The person who owns
+the work (or the agent) starts it before the first code commit, and `proofbound task stop` ends it once
+the work and its fixes are committed: a later fix needs the task started again. `proofbound task` with
+no argument shows the active task.
+
 ## Why does the review say "no recorded agent edit" for code my agent wrote?
 
 Proofbound's Claude Code hook logs the lines an agent adds with its Edit, Write and MultiEdit tools.
