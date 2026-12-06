@@ -156,6 +156,12 @@ tells a coding agent to stop and ask the spec owner. Mention it in the pull requ
 works from notifications. Rewording the promise makes a new version of the spec, and the next review
 asks about the new words.
 
+A review that needs work (a promise **Not kept** or **Inconclusive**) is not sent either. The writer
+sees it by asking: `proofbound check` (BLOCKED, "the reviewer recorded NEEDS_WORK"), the pull request's
+check, or the agent view, which says to commit a fix and hand off for a re-review. The spec owner sees
+it on **Changes** (Blocked) and the **Promise map** (each promise's outcome and reviewer); acceptance
+waits for a passing review. An outcome carries no reason yet, so tell the writer what you found.
+
 ## Do I review every promise again after new commits, or after `sync`?
 
 No. `sync` only records commits; it never asks for a review. What comes back depends on the commits:
