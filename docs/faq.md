@@ -105,9 +105,11 @@ Mostly. `proofbound ui --open` serves a local page (the link it prints is the ke
 - **Changes:** each spec change from its commits to its review, check and warranty, with your next step
   and, when blocked, why.
 - **Review bench:** makes the review draft, shows the promises beside the code, and records and signs
-  your decisions (**Seal and sign** commits the review under your git identity).
-- **Acceptance** (started with the spec owner's key): **Accept this** signs the owner's decisions; you
-  commit the file it writes.
+  your decisions: decide each promise, click **Review what sealing writes** at the bottom of the bench
+  to see the files, then **Seal and sign** under that list. The commit is authored as the person whose
+  key signed, not as the clone's git identity.
+- **Acceptance** (the spec owner's key, added with `--key` and chosen with **Act as**): **Accept this**
+  signs the owner's decisions; you commit the file it writes.
 - **Promise map:** every promise of every spec, and where its proof stands.
 - **Audit room:** controls and exceptions for a period, exports, and **Issue the warranty** for a
   whole release.
