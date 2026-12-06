@@ -162,6 +162,16 @@ check, or the agent view, which says to commit a fix and hand off for a re-revie
 it on **Changes** (Blocked) and the **Promise map** (each promise's outcome and reviewer); acceptance
 waits for a passing review. An outcome carries no reason yet, so tell the writer what you found.
 
+## How do I point the writing agent at a review that needs work?
+
+In its chat: nothing sends the review to it. Ask it to run `proofbound check main` and read the line
+for the reviewed commit, and to read your signed review,
+`docs/verification/verdicts/OV-<commit>-1.md`, whose `obligations` list each promise's outcome. Then
+say what you found or could not check, since an outcome carries no reason yet, and ask for a new commit
+with the task still active (a fix, or whatever makes the promise checkable), and how to see it work.
+Then stop the task and review the whole change again at that commit. Never give an agent the
+`proofbound ui` link: it is the key to a page that holds signing keys.
+
 ## Do I review every promise again after new commits, or after `sync`?
 
 No. `sync` only records commits; it never asks for a review. What comes back depends on the commits:
