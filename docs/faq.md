@@ -124,7 +124,8 @@ bundle read-only, as a customer checks it. To act as someone else, restart the p
 They are two questions:
 
 - **Does the code keep this promise?** (Kept, Not kept, Inconclusive) is about the code, asked only for
-  the promises the change claims. Not kept makes the review NEEDS_WORK; the writer fixes the code.
+  the promises the change claims. Not kept or Inconclusive makes the review NEEDS_WORK; the writer
+  fixes the code, or makes it checkable.
 - **Are the words clear enough to verify?** (Verifiable, Ambiguous, Untestable, Contradictory) is about
   the sentence, asked for every promise of the spec, once per version of the spec, which is why a
   review also lists promises its change does not claim. Anything but Verifiable needs a one-line
@@ -158,6 +159,16 @@ No. `sync` only records commits; it never asks for a review. What comes back dep
 
 A review is bound to the exact commit it judged, so new code always needs one; anything that changes
 neither the code nor the spec's words carries forward.
+
+## Why do earlier commits say "Not reviewed yet" after I reviewed the whole change?
+
+A review of a change's last code commit covers its earlier commits only when it passes: they are then
+**fixed forward** by it. A review that records Not kept or Inconclusive is NEEDS_WORK, so it stands in
+for nothing, and each earlier commit falls back to its own state: no review of its own. The audit row
+says so in its second line ("Not fixed forward: … itself does not pass"). The way out is not to review
+the earlier commit alone: the writer makes a new commit on the same change (a fix, or whatever makes the
+promise checkable), and you review the whole change again at that commit. A sealed review is never
+redone for the same commit. Detail: [VD-needs-work-fix-forward-kkb4sf](decisions/VD-needs-work-fix-forward-kkb4sf.md).
 
 ## Why can't my first release bundle start from our last release tag?
 
