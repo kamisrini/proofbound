@@ -338,7 +338,14 @@ func emptySnapshot() projections.Snapshot {
 
 func testStore(t *testing.T) *store.Store {
 	t.Helper()
-	config := store.Config{Root: t.TempDir(), Port: 55440, DatabaseURL: os.Getenv("DATABASE_URL")}
+	// A port the OS hands out now, not a fixed one: a fixed port inside the ephemeral range can be held
+	// as a source port by another package's connection for the whole gate run, and every test here then
+	// skipped (DEF-EMBEDDED-PORT-EPHEMERAL-001, CI-twin-test-free-port-fi9zdi).
+	port, err := temporaryPort()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := store.Config{Root: t.TempDir(), Port: port, DatabaseURL: os.Getenv("DATABASE_URL")}
 	s, err := store.Open(context.Background(), config)
 	if err != nil {
 		t.Skipf("embedded postgres unavailable: %v", err)
