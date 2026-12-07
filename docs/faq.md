@@ -109,6 +109,23 @@ Each signs only their own part, so the warranty names who checked the code and w
 commit counts as written by the name in its author e-mail, so a coding agent that commits under your
 e-mail makes you its writer.
 
+## Does the agent reviewer's answer count as a review?
+
+No. **Ask the agent reviewer** on the Review bench gives a first pass, and the person decides. The
+agent answers every question (each promise Kept / Not kept / Inconclusive with the lines it cites, each
+requirement's clarity, accept or reject for each flagged part) and its answers appear beside the
+questions. None is preselected. Before you seal, the page lists every question where your answer
+differs from the agent's. It informs and never blocks.
+
+The agent never decides, seals, signs or counts as the reviewer. Only your signed review makes a
+commit reviewed. When you seal after asking it, an `AGENT-<commit>.json` record beside your verdict
+keeps what the agent said and which command and model said it, so the record shows that an agent went
+first. It runs only when you click (it sends the change, the spec and the test results to the
+configured agent, by default Claude Code, and may cost money). Turn it off with `{"enabled": false}`
+in `.proofbound/agent-review.json`, or for one session with `proofbound ui --no-agent-review`.
+Try it in the [live agent demo](releases/r3/DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional);
+the full contract is [agent-reviewer-spec.md](plans/agent-reviewer-spec.md).
+
 ## What does a team set up, and what does each person do?
 
 - **Once per repository:** `proofbound init` (commit it), the pull-request check made required, the spec
