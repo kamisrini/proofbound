@@ -24,6 +24,12 @@ twin `TestReplay*` skips (fixed port 55440 in the ephemeral range); the owner OK
 `DEF-EMBEDDED-PORT-EPHEMERAL-001`). Two untracked files predate this session and are not ours to
 commit without the owner: `docs/plans/P5-intent-provenance-plan.md`, `kernel/cmd/p6dbprobe/`.
 
+**Branch / health (2026-12-06 EOD):** `main` = `origin/main`; gate green at `8e5b037`; v0.3.2 tag at
+`ace681d`. Unverified: the new build on the owner's real ScentBid (the covered-commit wording and the
+Why field are proven by the cli tests only: no browser run of the new build yet, and not yet seen by the owner on PR 3). Untracked and
+predating this session, left alone: `docs/plans/P5-intent-provenance-plan.md`, `kernel/cmd/p6dbprobe/`.
+Offered, not built: a lint against fixed test ports (LESSON class `fixed-test-port-ephemeral`).
+
 **Launch moved to Sunday 2026-12-13** (owner, 2026-12-05: "release moved to next sunday"; was
 2026-12-06). Whether finished changes keep folding into v0.3.2 until then is not yet confirmed.
 
