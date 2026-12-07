@@ -13,6 +13,10 @@ product**, de-risked over a multi-year arc, with the **2029 milestone "Proofboun
 done-line. This is years of scope. The foundation is solid; three of the four revenue-bearing organs
 are largely unbuilt.
 
+> **Superseded for status and sequence (2026-12-07):** see the position table in
+> [ROADMAP.md](../../ROADMAP.md) ("Where we stand against the long-term plan") and
+> `VD-p8-living-promises-2026-12-07`. The table and recommendation below are history.
+
 ## Status against the vision build order (§9)
 
 | # | Build-order step | Status |

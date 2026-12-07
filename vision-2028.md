@@ -263,6 +263,8 @@ Model-driven architecture, formal methods, business-process engines, industrial 
 
 ## 9. Build order (de-risking the vision sequentially)
 
+*Where we stand on this order, and the sequence from here: [ROADMAP.md](ROADMAP.md), "Where we stand against the long-term plan" (`VD-p8-living-promises-2026-12-07`).*
+
 1. **The Flight Recorder** — witness substrate + claim ledger + gates-as-data. Standalone 10x business ("what did our agents actually do — prove it — and stop the bad thing at the boundary"). Every later organ is an app on this ledger.
 2. **Behavior locks + witnessed regeneration** (Intent Fabric v1): code-as-cattle for dependency upgrades and rewrites — the safest, most demonstrable wedge.
 2b. **Regeneration-as-repair** (added 2026-08-11): when an invariant fails, discard the implementation and re-derive it against the lock plus the new counterexample, instead of patching. The evidence for this is that PATCHING is the measured expensive act — on the first package, each remediation cycle introduced one to three new defects, for four consecutive cycles, while generation was cheap and verification was reliable. **Gated, and the gate is the point:** regeneration is only as good as the lock, and our best lock — 1,609 lines, 70 invariant rows — still shipped five residual items, any of which a regenerated implementation could satisfy-and-reopen. So 2b unlocks only where aggregate **detector power** is measured and high. 2 and 2b are one mechanism at two confidence levels, not two ideas.

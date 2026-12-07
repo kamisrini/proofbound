@@ -271,7 +271,9 @@ portable warranties, and the 2029 self-hosting milestone) is sequenced in
 [product-completion-plan-2026-11-05.md](docs/plans/product-completion-plan-2026-11-05.md), with each
 item's gate and the release/hardening gaps. The recommended next step *was* #2b, spec-first; as of
 2026-11-16 the release line places the SDD Warranty Connector (Release 2) ahead of it, and #2b now
-leads Release 3 (still spec-first).
+leads Release 3 (still spec-first). As of 2026-12-07 the sequence is P8 living promises first
+(`VD-p8-living-promises-2026-12-07`); position: the section "Where we stand against the long-term plan"
+below.
 
 **Release line (redrawn 2026-11-16, VD-release-line-r2-sdd-t5j34p; supersedes VD-release-line-kwdh4v).**
 A three-release line over the phase record: **Release 1 = "the Trust Record"** (P1–P3 + P5 + P7 B1 —
@@ -284,5 +286,50 @@ Spec Kit), carrying all of R1; plan in
 revenue organs, starting with slice 1 of the Trust Engine, the portable signed warranty (built
 2026-11-19, owner-accepted 2026-11-20, LOWs recorded not fixed; `VD-r3-warranty-first-s59ktv`, [docs/releases/r3/](docs/releases/r3/DEMO.md)), (#2b full loop, #3 Twin product, #4 Governor, #5 Trust Engine) plus embedded-DB
 redistribution. The maintained scope split is in [RELEASE-PLAN.md](docs/plans/RELEASE-PLAN.md).
+
+## Where we stand against the long-term plan (as of 2026-12-07)
+
+The releases are increments toward the long-term plan, not detours from it
+(`VD-p8-living-promises-2026-12-07`). What real use teaches adjusts the order and the shape of the
+next step, never the destination. This table is the single position record. Every phase review
+updates it, and the [product-completion plan](docs/plans/product-completion-plan-2026-11-05.md) and
+[RELEASE-PLAN.md](docs/plans/RELEASE-PLAN.md) defer to it for status.
+
+| Long-term step (vision-2028 §9) | Where we are | Built by |
+|---|---|---|
+| 1. Flight Recorder | ✅ done for 10x, except the witness *substrate* (sandboxed runs signed by the substrate, not the agent) and offline append-and-merge | P1–P3, P6; every release since |
+| 2. Behavior locks (Intent Fabric) | 🟡 **intent half in users' hands:** Spec Kit and OpenSpec specs as intents, the promise as the unit of claim, clarity rulings carried forward. Locks exist only inside this repository's replay | P5, P7, R2, v0.3.2 |
+| 2b. Regeneration as repair | 🟡 the gate that decides whether a rebuild can be trusted (R3 preview); the per-change detector-power floor (C11) ships to users; no rebuilder | P7, v0.3.2 |
+| 3. Twin: replay + prediction ledger | 🟡 `twin replay` and the Audit room's time rail (the past is navigable); no prediction ledger or calibration a user sees | P4, P7 B1, v0.3.2 |
+| 4. Governor: autonomy ratchet + decision router | 🟡 **seeds:** change area as a per-task envelope, hook guard, agent track record, expiring waivers, the Now attention list; no ratchet, no router | v0.3.2 |
+| 5. Trust Engine: portable warranties + verifier market | 🟡 **slice 1 in users' hands:** signed independent reviews, line provenance, portable signed warranty, offline verifier page, release bundle, compliance map; no decay of verified claims, no production signal, no market | R3, v0.3.2 |
+| 2029: Proofbound builds Proofbound | 🟡 this repo is its own first tenant (record + intent chain); its own changes do not yet carry Proofbound warranties | P1–P6 |
+
+**Against the north star** (vision-100x: three things persist): **the record** is built; **the
+promise ledger** is half built (promises are recomputed, but only the spec side is watched over time,
+and P8 adds the code side); **the precedent corpus** has one seed (clarity carry-forward), which P10
+generalizes.
+
+**Sequence from here** (`VD-p8-living-promises-2026-12-07`): P8 living promises → P9 trust ratchet
+→ P10 precedent ledger → runnable behavior locks (2 / 2b). Each is re-decided when reached.
+Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
+
+## P8 — Living promises (decided 2026-12-07)
+
+A promise is kept or broken by the code, so the Promise map watches the code after the merge, not
+only the spec. Decision: `VD-p8-living-promises-2026-12-07`. The spec (Law 6) comes first.
+
+**DoD:**
+1. A spec, accepted after at most two non-author rounds, decides tests over time, granularity and
+   which area applies (leans: review doc §3.A).
+2. The Promise map's rule (`computePromises`) marks a PROVEN promise when a later commit touched its
+   change's area without claiming it, and when its proving change was reverted or overwritten. Each
+   case names the commit, and both use the existing state vocabulary.
+3. `proofbound report promises [--json]` prints every promise's state today. The Promise map and the
+   Now page show the same states.
+4. One non-author code review; HIGH and MED findings fixed.
+5. **Payoff (Law 11):** on a real repository, a script anyone can rerun proves a promise, then
+   rewrites its code in an unclaimed commit, and `report promises` shows the promise is no longer
+   simply PROVEN and names that commit.
 
 **Standing rules across all phases:** meta-tax within budget (docs/gates.md) · no new primitive without a feed · no hand-authored fact rows · Go ≥1.26 + golangci-lint installed at P1 start (VD-stack-go-fid9mi).

@@ -67,7 +67,9 @@ OpenSpec main specs or `design.md`.
 
 ## Release 3 — the revenue organs + turnkey redistribution (everything else)
 
-Marked R3 by default: anything not in the R1 or R2 sets above is Release 3. (This is the former
+Marked R3 by default: anything not in the R1 or R2 sets above is Release 3. **Status and sequence as of
+2026-12-07:** the position table in [ROADMAP.md](../../ROADMAP.md) ("Where we stand against the long-term plan")
+supersedes the Status column below; P8 is living promises (`VD-p8-living-promises-2026-12-07`). (This is the former
 Release 2 scope, unchanged — only the label moved from R2 to R3 on 2026-11-16.)
 
 | Item | Vision step | Status | Notes |

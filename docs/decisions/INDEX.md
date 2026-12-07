@@ -30,6 +30,7 @@
 - [VD-p7-readiness-manifest-2026-10-17: case/evidence manifest shape](VD-p7-readiness-manifest-2026-10-17.md) — ACCEPTED FOR DOCUMENTARY PLANNING — round-1 non-author review on 2026-10-19; (2026-10-17)
 - [VD-p7-replay-lock-companion-api-boundary-2026-10-23: VD-p7-replay-lock-companion-api-boundary-2026-10-23](VD-p7-replay-lock-companion-api-boundary-2026-10-23.md) — OWNER-ACCEPTED DOCUMENTARY RECOMMENDATION; not an accepted live API decision. (undated)
 - [VD-p7-snapshot-provider-skip-2026-10-01: retain the conditional snapshot-provider skip](VD-p7-snapshot-provider-skip-2026-10-01.md) — Accepted (2026-10-01)
+- [VD-p8-living-promises-2026-12-07: P8 is living promises; releases are increments toward the long-term plan](VD-p8-living-promises-2026-12-07.md) — Accepted (2026-12-07)
 - [VD-promise-unit-of-claim-68jqbw: The promise is Proofbound's unit of claim; spec tools are only promise sources](VD-promise-unit-of-claim-68jqbw.md) — Accepted (2026-12-01)
 - [VD-r3-warranty-first-s59ktv: Release 3 starts with a portable signed warranty, ahead of witnessed regeneration](VD-r3-warranty-first-s59ktv.md) — Accepted (2026-11-19)
 - [VD-release-line-kwdh4v: Release 1 is the Trust Record; the revenue organs are Release 2](VD-release-line-kwdh4v.md) — Superseded by VD-release-line-r2-sdd-t5j34p (2026-11-10)

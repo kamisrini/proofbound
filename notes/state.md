@@ -2,18 +2,30 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-06
+As of: 2026-12-07
 
-## Resume — 2026-12-06
+## Resume — 2026-12-07
 
-**Exact next action:** v0.3.2 is republished signed at `ace681d` (2026-12-06 night) with the R3
-walkthrough fixes: clean-HOME install identical, fresh-repo PR check WARRANTED 1 of 1. The owner's
-installed binary is still the old build: the walkthrough page `notes/tmp/first-warranty-scentbid.md`
-now has "Get today's build first" before P3-6, then P3-6 (Why box), P3-7, P3-8 (`stopped task …`).
-The daily-workflow page (artifact 1K7w7JEsRqouUowqFz21QV v3; builder in the session scratchpad
-`daily/build.py`, local copy `notes/tmp/scentbid-daily-workflow.md`) matches the new build. Next:
-support the owner through ScentBid PR 3 from the reinstall; build any new finding in full. Never
-change ScentBid from here; the owner now builds ScentBid for real with Proofbound.
+**Exact next action:** write the P8 spec (Law 6) for **living promises**: the Promise map's rule
+(`computePromises`, kernel/internal/cli/workspaces.go) also watches the code after proof (a later
+unclaimed commit touching the change's area; the proving change reverted or overwritten), in the
+existing state vocabulary, plus `proofbound report promises [--json]`. The spec settles the three
+decisions in `docs/plans/P8-vision-review-2026-12-07.md` §3.A (leans: tests re-checked on demand by
+re-running the change's undo sweep; change-level granularity; area as of the proving commit). Then at
+most two non-author spec rounds, a change intent, and the build. DoD: ROADMAP.md "P8 — Living promises".
+
+**Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
+vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
+increments toward the long-term plan, not diversions; ROADMAP.md now holds the single position table
+"Where we stand against the long-term plan"; sequence P8 living promises → P9 trust ratchet → P10
+precedent ledger → runnable behavior locks, each re-decided when reached. The phase review had one
+non-author fact check (NEEDS_WORK; all findings folded into draft 2). ScentBid PR 3 support is
+paused by the owner, not dropped; the launch (2026-12-13) and item 12 are unchanged.
+
+**Previous resume (2026-12-06), kept for ScentBid:** v0.3.2 is republished signed at `ace681d` with the R3
+walkthrough fixes. The owner's installed binary is still the old build; the walkthrough page
+`notes/tmp/first-warranty-scentbid.md` has "Get today's build first" before P3-6. Never change
+ScentBid from here.
 
 **Done 2026-12-06:** the three deferrals from walking PR 3 are RESOLVED in `981ca66`
 (`DEF-R3-INCONCLUSIVE-SURFACE-001`, `DEF-TASK-STOP-WORDS-001`, `DEF-UI-ACTING-BAR-LAYOUT-001`; spec

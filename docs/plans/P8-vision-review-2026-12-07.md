@@ -1,7 +1,8 @@
 # Vision review and P8 proposal — 2026-12-07
 
-**Status:** proposal, planning only. Nothing here is built or authorized. It becomes a decision
-(`/proofbound-decide`) and a ROADMAP entry only when the owner picks a P8. Draft 2: draft 1 had one
+**Status:** accepted by the owner 2026-12-07 ("okay, update roadmap"): P8 = A, recorded in
+`VD-p8-living-promises-2026-12-07`; position and sequence live in [ROADMAP.md](../../ROADMAP.md).
+This file is the phase review behind that decision. Nothing in P8 is built yet. Draft 2: draft 1 had one
 non-author fact check (NEEDS_WORK, 2 HIGH, 8 MED, 3 LOW). Every finding is folded in here; the LOWs
 were one-line wording fixes, so they are fixed rather than recorded.
 **Asked by:** the owner, 2026-12-07 ("lets move our focus to proofbound longterm vision").
@@ -13,15 +14,17 @@ were one-line wording fixes, so they are fixed rather than recorded.
 The north star asks two questions at every phase review: *did we build what we planned?* and *did we
 imagine hard enough?* Sections 1 and 2 answer them. Section 3 proposes P8.
 
-## 1. Did we build what we planned? No, and the detour was the right call
+## 1. Did we build what we planned? On course, adjusted by real use
 
 The plan was the vision's build order (vision-2028 §9): Flight Recorder (step 1), behavior locks
 (step 2), regeneration (step 2b), twin (step 3), Governor (step 4), and Trust Engine (step 5). The
-product followed users instead. After R1 and R2, the release line put the **portable warranty
+releases did not follow that order step by step, and they were not a detour from it: each is an
+increment toward the same destination, and what real use taught us adjusted the order (owner,
+2026-12-07). After R1 and R2, the release line put the **portable warranty
 first** (`VD-r3-warranty-first-s59ktv`) and then the **vertical MVP** (`VD-vertical-mvp-first-ai3dhn`).
 That produced v0.3.2: a warranty for each change an AI agent makes.
 
-So the product never climbed the steps in order. It grew a **small, per-change seed of every organ**:
+The result is a **small, per-change seed of every organ**, each the first increment of its step:
 
 | Organ (build-order step) | What v0.3.2 ships (runnable) | What is still missing |
 |---|---|---|
@@ -35,9 +38,9 @@ So the product never climbed the steps in order. It grew a **small, per-change s
 
 1. **The stated build order is stale in three places.** vision-2028 §9, the R3 table in
    RELEASE-PLAN.md (Governor and Trust Engine "not started") and the product-completion plan's
-   "recommended next: #2b" all predate v0.3.2. Each still reads as current. They should be corrected
-   once P8 is decided (see §4), not before.
-2. **The seeds are better than the steps would have been.** Each one is proven on a real repository
+   "recommended next: #2b" all predate v0.3.2. Each still reads as current. Corrected 2026-12-07: each now
+   points to the position table in ROADMAP.md.
+2. **Seeding every step at once was the right adjustment.** Each seed is proven on a real repository
    (ScentBid, three PRs walked) and sized to a single change. The vision's own graveyard check names
    *adoption asymmetry* as what killed earlier attempts. Seeds that pay off on the first PR are that
    cure.
