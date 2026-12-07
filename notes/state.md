@@ -2,16 +2,28 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-05
+As of: 2026-12-06
 
-## Resume — 2026-12-05
+## Resume — 2026-12-06
 
-**Exact next action:** v0.3.2 is republished signed at `55142c2` (2026-12-05 night): every walkthrough
-finding of 2026-12-05 built (R2-F24..F28, the acceptance key hint, the delivery lock) and See it
-yourself (`VD-see-it-yourself-vqbw6s`). Verified: gate green, clean-HOME install, fresh-repo PR check,
-and the new browser flow end to end on a scratch ScentBid. Next: the owner walks PR 3 on the offline
-page `notes/tmp/first-warranty-scentbid.md` (PR 2 is merged as GitHub #3; one `ui --key` page, Act as,
-Seal and sign, See it yourself); build any new finding in full. Never change ScentBid from here.
+**Exact next action:** ask the owner whether to republish v0.3.2 with the R3 walkthrough fixes
+(`981ca66`, pushed with `8e5b037`; gate green on `8e5b037`), then republish if yes. After the new
+build ships, update the owner's daily-workflow page (`scratchpad` build.py → artifact
+1K7w7JEsRqouUowqFz21QV, local copy `notes/tmp/scentbid-daily-workflow.md`) and the walkthrough page
+`notes/tmp/first-warranty-scentbid.md`: `task stop` now says `stopped task sdd:<change>`, the bench
+has a Why field for Not kept/Inconclusive, "Covered by a review that needs work" replaces "Not
+reviewed yet" for covered commits. Then support the owner through ScentBid PR 3 from P3-5 (the
+first review recorded every promise Inconclusive; the task `sdd:001-scentbid-v1--us2` is active).
+Never change ScentBid from here; the owner now builds ScentBid for real with Proofbound.
+
+**Done 2026-12-06:** the three deferrals from walking PR 3 are RESOLVED in `981ca66`
+(`DEF-R3-INCONCLUSIVE-SURFACE-001`, `DEF-TASK-STOP-WORDS-001`, `DEF-UI-ACTING-BAR-LAYOUT-001`; spec
+`docs/plans/r3-walkthrough-fixes-spec.md`, CLI-INV-136..140, `VD-review-reason-in-text-zigyca`;
+two spec rounds, one code round, LOWs in `DEF-R3-FIXES-LOWS-001`). The gate failed three times on
+twin `TestReplay*` skips (fixed port 55440 in the ephemeral range); the owner OK'd the test-only fix
+`8e5b037` (`CI-twin-test-free-port-fi9zdi`; product 55432 stays open in
+`DEF-EMBEDDED-PORT-EPHEMERAL-001`). Two untracked files predate this session and are not ours to
+commit without the owner: `docs/plans/P5-intent-provenance-plan.md`, `kernel/cmd/p6dbprobe/`.
 
 **Launch moved to Sunday 2026-12-13** (owner, 2026-12-05: "release moved to next sunday"; was
 2026-12-06). Whether finished changes keep folding into v0.3.2 until then is not yet confirmed.
