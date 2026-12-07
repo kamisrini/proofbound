@@ -6,15 +6,14 @@ As of: 2026-12-06
 
 ## Resume — 2026-12-06
 
-**Exact next action:** ask the owner whether to republish v0.3.2 with the R3 walkthrough fixes
-(`981ca66`, pushed with `8e5b037`; gate green on `8e5b037`), then republish if yes. After the new
-build ships, update the owner's daily-workflow page (`scratchpad` build.py → artifact
-1K7w7JEsRqouUowqFz21QV, local copy `notes/tmp/scentbid-daily-workflow.md`) and the walkthrough page
-`notes/tmp/first-warranty-scentbid.md`: `task stop` now says `stopped task sdd:<change>`, the bench
-has a Why field for Not kept/Inconclusive, "Covered by a review that needs work" replaces "Not
-reviewed yet" for covered commits. Then support the owner through ScentBid PR 3 from P3-5 (the
-first review recorded every promise Inconclusive; the task `sdd:001-scentbid-v1--us2` is active).
-Never change ScentBid from here; the owner now builds ScentBid for real with Proofbound.
+**Exact next action:** v0.3.2 is republished signed at `ace681d` (2026-12-06 night) with the R3
+walkthrough fixes: clean-HOME install identical, fresh-repo PR check WARRANTED 1 of 1. The owner's
+installed binary is still the old build: the walkthrough page `notes/tmp/first-warranty-scentbid.md`
+now has "Get today's build first" before P3-6, then P3-6 (Why box), P3-7, P3-8 (`stopped task …`).
+The daily-workflow page (artifact 1K7w7JEsRqouUowqFz21QV v3; builder in the session scratchpad
+`daily/build.py`, local copy `notes/tmp/scentbid-daily-workflow.md`) matches the new build. Next:
+support the owner through ScentBid PR 3 from the reinstall; build any new finding in full. Never
+change ScentBid from here; the owner now builds ScentBid for real with Proofbound.
 
 **Done 2026-12-06:** the three deferrals from walking PR 3 are RESOLVED in `981ca66`
 (`DEF-R3-INCONCLUSIVE-SURFACE-001`, `DEF-TASK-STOP-WORDS-001`, `DEF-UI-ACTING-BAR-LAYOUT-001`; spec
