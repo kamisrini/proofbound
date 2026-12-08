@@ -39,6 +39,11 @@ locks and the twin product wait behind P8 to P10. P8 also lands before the comme
 `VD-vertical-mvp-first-ai3dhn` has reported back from outside users, so its value is judged on the
 owner's own repositories first.
 
+**Amended 2026-12-07 (P8 spec draft 2):** decision 2 is refined by the spec's non-author review.
+The code watched is the files the proving change actually changed, not its `scope.paths` area. The
+signal is a field beside the state ("PROVEN, code changed since"), not a new state, so the state
+vocabulary stays exactly as it is. Detail: [p8-living-promises-spec.md](../plans/p8-living-promises-spec.md).
+
 **Amended 2026-12-07:** P9 is the **earned review fast lane**, the client-facing form of the trust
 ratchet, approved in principle by the owner the same day ("okay, but human still needs visibility to
 these on review bench, with option to override"). It targets the 2028 problem of change volume far beyond human review capacity. Published research

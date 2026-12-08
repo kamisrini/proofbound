@@ -328,9 +328,10 @@ promise of a large estate. Decision: `VD-p8-living-promises-2026-12-07`. The spe
 **DoD:**
 1. A spec, accepted after at most two non-author rounds, decides tests over time, granularity and
    which area applies (leans: review doc §3.A).
-2. The Promise map's rule (`computePromises`) marks a PROVEN promise when a later commit touched its
-   change's area without claiming it, and when its proving change was reverted or overwritten. Each
-   case names the commit, and both use the existing state vocabulary.
+2. A PROVEN promise whose proven code (the files its change actually changed, not its area) has
+   different content at HEAD than at its proof commit carries the signal "PROVEN, code changed
+   since", naming the commits since and any revert. The state vocabulary does not change. Settled in
+   [p8-living-promises-spec.md](docs/plans/p8-living-promises-spec.md).
 3. `proofbound report promises [--json]` prints every promise's state today. The Promise map and the
    Now page show the same states.
 4. One non-author code review; HIGH and MED findings fixed.
