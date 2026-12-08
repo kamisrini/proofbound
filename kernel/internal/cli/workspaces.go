@@ -27,6 +27,9 @@ const (
 	promiseStale      = "CHANGED AFTER PROOF"
 	promiseUnreviewed = "CLAIMED, NOT REVIEWED"
 	promiseUnclaimed  = "NOT CLAIMED"
+	// promiseCodeChanged is the label of a PROVEN promise whose proven code changed since its proof
+	// (P8, CLI-INV-142): shown beside the state, never a seventh state.
+	promiseCodeChanged = "PROVEN, code changed since"
 )
 
 type promiseView struct {
@@ -44,9 +47,26 @@ type promiseView struct {
 	// Why is the reviewer's reason on a Not kept or Inconclusive outcome (CLI-INV-136), read from the
 	// deciding verdict's signed text by fillWhy; display only.
 	Why string `json:"why,omitempty"`
-	seq int64  // the ledger position of the verdict that decided State; 0 when none did
+	// CodeSinceProof is set by fillCodeSince on a PROVEN promise whose proven code changed after its
+	// proof, or whose proof's commit is missing (P8, CLI-INV-141/142); derived on read, never counted.
+	CodeSinceProof *codeSinceProof `json:"code_since_proof,omitempty"`
+	seq            int64           // the ledger position of the verdict that decided State; 0 when none did
 	// The deciding verdict's file, its digest, and the obligation's key in it (for fillWhy).
 	verdictPath, verdictSHA, whyKey string
+	// proofIntent is the change intent a PROVEN state came from (its own, or the slice's when Via),
+	// and proofCommits every reviewed commit whose own latest same-words verdict on the obligation
+	// is SATISFIED (CLI-INV-141); fillCodeSince picks the proof commit R from them.
+	proofIntent  string
+	proofCommits []string
+}
+
+// ShownState is the state as the page and the text show it: a PROVEN promise whose code changed
+// since its proof reads "PROVEN, code changed since" (CLI-INV-142); the State field is unchanged.
+func (p promiseView) ShownState() string {
+	if p.State == promiseProven && p.CodeSinceProof != nil && p.CodeSinceProof.Changed {
+		return promiseCodeChanged
+	}
+	return p.State
 }
 
 type promiseChange struct {
@@ -56,6 +76,19 @@ type promiseChange struct {
 	Promises []promiseView `json:"promises"`
 	// FixedForward are the change's commits the period's check counts FIXED FORWARD (spec §3).
 	FixedForward []string `json:"fixed_forward,omitempty"`
+	// facts are what fillCodeSince needs from the same ledger pass (shared by every change).
+	facts *promiseFacts
+}
+
+// promiseFacts are the maps computePromises derives for the code post-pass (P8 §1a), still pure:
+// each recorded commit's claimed intents (a commit in the ledger that claims none maps to an empty
+// list), each (intent, reviewed commit)'s latest v2 verdict status, each intent's claiming commits,
+// and each intent's change name.
+type promiseFacts struct {
+	claimedBy map[string][]string // commit -> claimed intents; present for every recorded commit
+	status    map[string]string   // intent + "\x00" + reviewed commit -> ACCEPTABLE or NEEDS_WORK
+	claims    map[string][]string // intent -> claiming commits
+	names     map[string]string   // intent -> change name
 }
 
 // promiseEvent is the slice of a ledger event the promise rule needs.
@@ -104,6 +137,13 @@ func computePromises(events []promiseEvent) []promiseChange {
 	reviewsOf := map[string]decided{} // requirement source/id/sha + obligation -> review outcome
 	findings := map[string]string{}   // same key -> finding
 	claims := map[string][]string{}   // change intent id -> claiming commits
+	// P8 (CLI-INV-141): every v2 verdict of each (intent, obligation, reviewed commit), in ledger order,
+	// and the facts the code post-pass needs.
+	type proofEntry struct {
+		reqKey, outcome string
+	}
+	history := map[string]map[string][]proofEntry{} // intent + obligation -> reviewed commit -> verdicts
+	facts := &promiseFacts{claimedBy: map[string][]string{}, status: map[string]string{}, claims: claims, names: map[string]string{}}
 	for _, ev := range events {
 		switch ev.kind {
 		case core.KindChangeIntent:
@@ -123,7 +163,17 @@ func computePromises(events []promiseEvent) []promiseChange {
 			}
 			// A verdict belongs to one change intent: it never proves another change's promise.
 			ci := v.ChangeIntent.RecordID
+			if v.ReviewedCommit != "" {
+				facts.status[ci+"\x00"+v.ReviewedCommit] = v.Status
+			}
 			for _, o := range v.Obligations {
+				if v.ReviewedCommit != "" {
+					hk := ci + "\x00" + o.ObligationID
+					if history[hk] == nil {
+						history[hk] = map[string][]proofEntry{}
+					}
+					history[hk][v.ReviewedCommit] = append(history[hk][v.ReviewedCommit], proofEntry{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome})
+				}
 				wk := whyKey(o.RequirementID, o.ArtifactSHA256, o.ObligationID)
 				verdicts[ci+"\x00"+o.Source+"\x00"+o.RequirementID+"\x00"+o.ArtifactSHA256+"\x00"+o.ObligationID] = decided{o.Outcome, v.DeclaredReviewer, ev.seq, v.ArtifactPath, v.ArtifactSHA256, wk}
 				latestAny[ci+"\x00"+o.ObligationID] = proof{o.Source + "\x00" + o.RequirementID + "\x00" + o.ArtifactSHA256, o.Outcome, v.DeclaredReviewer, ev.seq, v.ArtifactPath, v.ArtifactSHA256, wk}
@@ -143,9 +193,15 @@ func computePromises(events []promiseEvent) []promiseChange {
 			if json.Unmarshal(ev.payload, &c) != nil {
 				continue
 			}
+			if _, seen := facts.claimedBy[c.SHA]; !seen {
+				facts.claimedBy[c.SHA] = []string{}
+			}
 			for _, ref := range c.IntentRefs {
 				if ref.Provider == "sdd" && !containsString(claims[ref.RecordID], c.SHA) {
 					claims[ref.RecordID] = append(claims[ref.RecordID], c.SHA)
+				}
+				if ref.Provider == "sdd" && !containsString(facts.claimedBy[c.SHA], ref.RecordID) {
+					facts.claimedBy[c.SHA] = append(facts.claimedBy[c.SHA], ref.RecordID)
 				}
 			}
 		}
@@ -155,10 +211,34 @@ func computePromises(events []promiseEvent) []promiseChange {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	for _, id := range ids {
+		facts.names[id] = changeName(latest[id].ArtifactPath)
+	}
+	// proofsOf are the reviewed commits whose own latest verdict on obligation oid of intent, among
+	// the verdicts on a revision whose words for oid are words, is SATISFIED (CLI-INV-141, round 2):
+	// a commit whose SATISFIED verdict was later superseded by NOT_SATISFIED is not a proof commit.
+	proofsOf := func(intent, oid, words string) []string {
+		var out []string
+		for commit, entries := range history[intent+"\x00"+oid] {
+			last := ""
+			for _, e := range entries {
+				for _, o := range requirements[e.reqKey].Obligations {
+					if o.ID == oid && o.Statement == words {
+						last = e.outcome
+					}
+				}
+			}
+			if last == "SATISFIED" {
+				out = append(out, commit)
+			}
+		}
+		sort.Strings(out)
+		return out
+	}
 	out := []promiseChange{}
 	for _, id := range ids {
 		ci := latest[id]
-		pc := promiseChange{Change: changeName(ci.ArtifactPath), IntentID: id, Owners: []string{}, Promises: []promiseView{}}
+		pc := promiseChange{Change: changeName(ci.ArtifactPath), IntentID: id, Owners: []string{}, Promises: []promiseView{}, facts: facts}
 		for _, t := range ci.Targets {
 			req := requirements[t.Source+"\x00"+t.RecordID+"\x00"+t.ArtifactSHA256]
 			if o := printableUnit(req.DeclaredOwner); o != "" && !containsString(pc.Owners, o) {
@@ -174,6 +254,7 @@ func computePromises(events []promiseEvent) []promiseChange {
 				switch v, ok := verdicts[id+"\x00"+k]; {
 				case ok && v.outcome == "SATISFIED":
 					p.State, p.Reviewer, p.seq = promiseProven, printableUnit(v.reviewer), v.seq
+					p.proofIntent, p.proofCommits = id, proofsOf(id, oid, statements[oid])
 				case ok && v.outcome == "NOT_SATISFIED":
 					p.State, p.Reviewer, p.seq = promiseNotKept, printableUnit(v.reviewer), v.seq
 					p.verdictPath, p.verdictSHA, p.whyKey = v.path, v.sha, v.key
@@ -193,6 +274,7 @@ func computePromises(events []promiseEvent) []promiseChange {
 					switch {
 					case same && last.outcome == "SATISFIED":
 						p.State, p.Reviewer = promiseProven, printableUnit(last.reviewer)
+						p.proofIntent, p.proofCommits = id, proofsOf(id, oid, statements[oid])
 					case same && last.outcome == "NOT_SATISFIED":
 						p.State, p.Reviewer = promiseNotKept, printableUnit(last.reviewer)
 						p.verdictPath, p.verdictSHA, p.whyKey = last.path, last.sha, last.key
@@ -259,6 +341,8 @@ func withSliceCoverage(out []promiseChange, latest map[string]connectorintent.Ch
 			if b, ok := best[out[i].Change+"\x00"+p.ID]; ok {
 				p.State, p.Reviewer, p.Via = b.p.State, b.p.Reviewer, b.slice
 				p.Why, p.verdictPath, p.verdictSHA, p.whyKey = b.p.Why, b.p.verdictPath, b.p.verdictSHA, b.p.whyKey
+				// The proof the slice's row decided, with its own intent (P8, CLI-INV-141).
+				p.proofIntent, p.proofCommits = b.p.proofIntent, b.p.proofCommits
 			}
 		}
 	}
@@ -331,9 +415,17 @@ func nowItems(rep auditReport, promises []promiseChange, states map[string]commi
 			items = append(items, nowItem{Kind: "uncovered", Commit: e.Commit, Title: "Code without a spec", Why: e.Text, Command: step.Command, Link: step.Link})
 		}
 	}
+	seenCode := map[string]bool{} // intent + R: one code-changed item each (CLI-INV-144)
 	for _, pc := range promises {
 		for _, p := range pc.Promises {
 			at := uiLink(base, "/promises", "#", "p-"+pc.Change+"-"+p.ID)
+			if codeChanged(p) {
+				cs := p.CodeSinceProof
+				if k := cs.Intent + "\x00" + cs.ProvedAt; !seenCode[k] {
+					seenCode[k] = true
+					items = append(items, codeChangedItem(pc, p, at))
+				}
+			}
 			switch {
 			case p.State == promiseStale:
 				items = append(items, nowItem{Kind: "drift", Title: pc.Change + " " + p.ID + " changed after it was proven", Why: "The words changed; nobody has checked the code against the new words.", Command: "proofbound report drift", Link: at})
@@ -345,6 +437,27 @@ func nowItems(rep auditReport, promises []promiseChange, states map[string]commi
 		}
 	}
 	return items
+}
+
+// codeChangedItem is Now's item for one (intent, R) whose proven code changed (CLI-INV-144): named by
+// the proving change (a slice's own name when the proof came Via it, so the parent's row and the
+// slice's give one item), why naming the newest commit since and its relations.
+func codeChangedItem(pc promiseChange, p promiseView, at string) nowItem {
+	cs := p.CodeSinceProof
+	change := pc.Change
+	if pc.facts != nil && pc.facts.names[cs.Intent] != "" {
+		change = pc.facts.names[cs.Intent]
+	}
+	why := "The code it was proven on has changed since " + short(cs.ProvedAt, 12) + ": "
+	switch {
+	case cs.ProofNotInHistory:
+		why += wordsNotInHistory + "."
+	case len(cs.Since) > 0:
+		why += "newest " + sinceWords(cs.Since[0]) + "."
+	default:
+		why += strings.Join(cs.ChangedFiles, ", ") + " differ."
+	}
+	return nowItem{Kind: "code-changed", Title: change + ": its code changed after it was proven", Why: why + " Re-check the tests, then ask for a re-review if it matters.", Command: recheckCommand(pc.Change), Link: at}
 }
 
 // worktreeTask is one worktree and the agent task it holds.
@@ -532,6 +645,19 @@ func agentNext(rep auditReport, promises []promiseChange, task string) agentAnsw
 		case p.State == promiseStale:
 			ans.Next = append(ans.Next, agentStep{Do: "hand_off_for_re_review", Why: p.ID + " changed after it was proven"})
 		}
+	}
+	// P8 (CLI-INV-144): every promise proven, but code some proof covered changed since: re-check,
+	// then ask for a re-review, never "done".
+	allProven, changed := len(ans.Change.Promises) > 0, []string{}
+	for _, p := range ans.Change.Promises {
+		allProven = allProven && p.State == promiseProven
+		if codeChanged(p) {
+			changed = append(changed, p.ID)
+		}
+	}
+	if allProven && len(changed) > 0 {
+		ans.Next = append(ans.Next, agentStep{Do: "recheck_then_re_review", Command: recheckCommand(ans.Change.Change),
+			Why: "every promise is proven, but the code " + strings.Join(changed, ", ") + " was proven on has changed since: re-check whether the tests still notice, then hand off for a re-review"})
 	}
 	if unreviewed {
 		for _, b := range ans.Blocking {

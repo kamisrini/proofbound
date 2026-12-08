@@ -119,6 +119,13 @@ func testsUnits(ctx context.Context, root, sha string, cfg testsConfig) ([]tests
 // unitTestsUnits is testsUnits for a review unit: a review of the whole change undoes the hunks of
 // the diff from its base (fix-forward-spec §1); the config is still read from the commit's parent.
 func unitTestsUnits(ctx context.Context, root string, u reviewUnit, cfg testsConfig) ([]testsUnit, []byte, error) {
+	return unitTestsUnitsContext(ctx, root, u, cfg, 0)
+}
+
+// unitTestsUnitsContext is unitTestsUnits with that many lines of context around each hunk: C11
+// uses none; the re-check (P8 §4, CLI-INV-145) uses 3, so a hunk whose surroundings changed fails to
+// apply instead of landing at a stale line, and hunks within six lines of each other are one part.
+func unitTestsUnitsContext(ctx context.Context, root string, u reviewUnit, cfg testsConfig, contextLines int) ([]testsUnit, []byte, error) {
 	sha, from := u.Commit, u.From
 	raw, err := gitBytes(ctx, root, u.diff("diff", "--no-renames", "--no-ext-diff", "--ignore-submodules=none", "--name-status", "-z")...)
 	if err != nil {
@@ -136,7 +143,7 @@ func unitTestsUnits(ctx context.Context, root string, u reviewUnit, cfg testsCon
 		if housekeepingPath(p) || agentInstructionPath(p) || inArea(cfg.Paths, p) {
 			continue
 		}
-		diff, err := gitBytes(ctx, root, "--literal-pathspecs", "diff", "-U0", "--no-renames", "--no-ext-diff", "--no-color", "--binary", from, sha, "--", p)
+		diff, err := gitBytes(ctx, root, "--literal-pathspecs", "diff", fmt.Sprintf("-U%d", contextLines), "--no-renames", "--no-ext-diff", "--no-color", "--binary", from, sha, "--", p)
 		if err != nil {
 			return nil, nil, fmt.Errorf("tests: cannot diff %s in %s", p, sha)
 		}
@@ -271,18 +278,29 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 	if err != nil {
 		return res, err
 	}
+	err = runSweep(ctx, root, sha, cfg, units, whole, []string{"--unidiff-zero"}, &res, tell)
+	return res, err
+}
+
+// runSweep is the sweep's runs (spec §1, review F1): the tree exported (tree) and the unit undone
+// (units, whole) are separate inputs, so C11 exports the reviewed commit and the re-check (P8 §4)
+// exports HEAD. It runs the tests with nothing undone, with each part undone (applied with `git
+// apply -R` and applyFlags), with the whole change undone, and with nothing undone again. Every run
+// gets a fresh copy of the tree's files with no .git, so the tests cannot ask git what was undone
+// and nothing they leave behind reaches the next run.
+func runSweep(ctx context.Context, root, tree string, cfg testsConfig, units []testsUnit, whole []byte, applyFlags []string, res *testsResult, tell func(string, ...any)) error {
 	dir, err := os.MkdirTemp("", "proofbound-tests-")
 	if err != nil {
-		return res, err
+		return err
 	}
 	defer os.RemoveAll(dir)
 	pristine, run := filepath.Join(dir, "files"), filepath.Join(dir, "run")
-	archive, err := gitBytes(ctx, root, "archive", "--format=tar", sha)
+	archive, err := gitBytes(ctx, root, "archive", "--format=tar", tree)
 	if err != nil {
-		return res, fmt.Errorf("tests: cannot export %s", sha[:12])
+		return fmt.Errorf("tests: cannot export %s", short(tree, 12))
 	}
 	if err := extractTar(archive, pristine); err != nil {
-		return res, fmt.Errorf("tests: cannot export %s: %v", sha[:12], err)
+		return fmt.Errorf("tests: cannot export %s: %v", short(tree, 12), err)
 	}
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
 	fresh := func() error {
@@ -292,7 +310,8 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 		return copyTree(pristine, run)
 	}
 	undo := func(patch []byte) bool {
-		cmd := exec.CommandContext(ctx, "git", "apply", "-R", "--unidiff-zero", "--whitespace=nowarn", "-")
+		args := append(append([]string{"apply", "-R"}, applyFlags...), "--whitespace=nowarn", "-")
+		cmd := exec.CommandContext(ctx, "git", args...)
 		cmd.Dir = run
 		cmd.Env = testsEnv(run)
 		cmd.Stdin = bytes.NewReader(patch)
@@ -309,7 +328,7 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 	}
 	first, err := attempt(nil)
 	if err != nil {
-		return res, err
+		return err
 	}
 	res.Baseline, res.Whole = first, testsNotRun
 	tell("tests: `%s` with nothing undone: %s", printableUnit(cfg.Run), first)
@@ -318,7 +337,7 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 		if first == testsPass && len(u.patch) > 0 {
 			got, err := attempt(u.patch)
 			if err != nil {
-				return res, err
+				return err
 			}
 			h.Result = caughtWord(got)
 		}
@@ -326,12 +345,12 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 		res.Hunks = append(res.Hunks, h)
 	}
 	if first != testsPass {
-		return res, nil
+		return nil
 	}
 	if len(whole) > 0 {
 		got, err := attempt(whole)
 		if err != nil {
-			return res, err
+			return err
 		}
 		res.Whole = caughtWord(got)
 		if res.Whole == testsUndoFailed {
@@ -342,12 +361,12 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 	}
 	again, err := attempt(nil)
 	if err != nil {
-		return res, err
+		return err
 	}
 	if again != testsPass {
 		res.Baseline = testsUnreliable
 	}
-	return res, nil
+	return nil
 }
 
 // extractTar writes git archive's tar into dir: regular files, directories and symlinks only.

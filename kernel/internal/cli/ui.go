@@ -98,6 +98,8 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 			return "exception"
 		case promiseStale, promiseUnsure:
 			return "disclosed"
+		case promiseCodeChanged:
+			return "codechanged" // its own class, never "none" (CLI-INV-144)
 		}
 		return "none"
 	},

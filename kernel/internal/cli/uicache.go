@@ -32,6 +32,8 @@ type uiCache struct {
 	mu      sync.Mutex
 	gen     int
 	entries map[string]uiCacheEntry
+	// paths are each claiming commit's own paths, by commit SHA (P8 §1a): immutable, so never cleared.
+	paths codeMemo
 }
 
 type uiCacheEntry struct {
@@ -67,6 +69,8 @@ func (s *uiServer) storeCompute(ctx context.Context, base string) (ledgerView, s
 		if events, err = readPromiseEvents(ctx, ledger); err == nil {
 			lv.Promises = computePromises(events)
 			fillWhy(ctx, s.root, lv.Report.Head, lv.Promises)
+			// P8 (CLI-INV-141..142): each proven promise's code since its proof, at the report's head.
+			fillCodeSinceMemo(ctx, s.root, lv.Report.Head, lv.Promises, &s.cache.paths)
 		}
 	}
 	if err == nil {

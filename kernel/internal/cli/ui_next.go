@@ -158,6 +158,12 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 			return personStep{Words: "The words of " + p.ID + " changed after its review: a reviewer reviews it again", Link: link("/review")}
 		}
 	}
+	for _, p := range promises {
+		if codeChanged(p) {
+			// P8 (CLI-INV-144): the same re-check step as the agent's.
+			return personStep{Words: "The code " + p.ID + " was proven on changed after its review: re-check the tests, then ask a reviewer to review it again", Command: recheckCommand(change), Link: link("/promises", "#", "p-"+change+"-"+p.ID)}
+		}
+	}
 	if len(period.Blockers) > 0 {
 		return personStep{Words: "Passed its check. The release waits on: " + strings.Join(period.Blockers, "; "), Link: link("/audit", "#", "exc")}
 	}

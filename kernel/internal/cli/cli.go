@@ -54,6 +54,8 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound verify",
 	"proofbound report {week|github|drift|intent <id>|requirement <id>}",
 	"proofbound report agents <base> [--json]",
+	"proofbound report promises [--json]   # every promise today, and whether its proven code changed since",
+	"proofbound report promises --recheck <change>   # re-run the proof's tests at HEAD (runs HEAD's code)",
 	"proofbound intent check --commit <sha>",
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
@@ -125,6 +127,7 @@ const (
 	commandKeysGitSign
 	commandWaiverSign
 	commandReportAgents
+	commandReportPromises
 )
 
 func parseCommand(args []string) command {
@@ -181,6 +184,11 @@ func parseCommand(args []string) command {
 		return commandReportDrift
 	case (len(args) == 3 || len(args) == 4 && args[3] == "--json") && args[0] == "report" && args[1] == "agents" && args[2] != "" && !strings.HasPrefix(args[2], "-"):
 		return commandReportAgents
+	case len(args) >= 2 && args[0] == "report" && args[1] == "promises":
+		if _, _, ok := parseReportPromises(args); ok {
+			return commandReportPromises
+		}
+		return commandInvalid
 	case len(args) == 2 && args[0] == "report" && args[1] == "github":
 		return commandReportGitHub
 	case len(args) == 3 && args[0] == "report" && args[1] == "intent" && args[2] != "":
@@ -1055,6 +1063,9 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			return writeTrackJSON(output, tr)
 		}
 		return writeTrack(output, tr)
+	case commandReportPromises:
+		// Living promises (CLI-INV-143, CLI-INV-145): syncs first, as report agents does.
+		return runReportPromises(ctx, root, databaseURL, args, output)
 	case commandReportDrift:
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {

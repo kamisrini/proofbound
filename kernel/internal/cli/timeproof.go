@@ -159,6 +159,8 @@ func asOfCompute(ctx context.Context, root, databaseURL, base, commit string) (l
 			if events, err = readPromiseEvents(ctx, ledger); err == nil {
 				lv.Promises = computePromises(events)
 				fillWhy(ctx, wt, lv.Report.Head, lv.Promises)
+				// P8 (CLI-INV-144): the same post-pass, in the moment's checkout at its head.
+				fillCodeSince(ctx, wt, lv.Report.Head, lv.Promises)
 			}
 		}
 		if err == nil {
