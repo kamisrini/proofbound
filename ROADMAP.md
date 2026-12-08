@@ -309,12 +309,12 @@ updates it, and the [product-completion plan](docs/plans/product-completion-plan
 
 **Against the north star** (vision-100x: three things persist): **the record** is built; **the
 promise ledger** is half built (promises are recomputed, but only the spec side is watched over time,
-and P8 adds the code side); **the precedent corpus** has one seed (clarity carry-forward), which P10
-generalizes.
+and P8 adds the code side); **the precedent corpus** exists (P10: clarity carry-forward plus signed, revocable precedents for
+out-of-area lines and uncaught parts).
 
 **Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
-P8 living promises ✅ → P9 the earned review fast lane ✅ → **P10 precedent ledger** → production
-truth → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → **production
+truth** → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
 decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
 problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
@@ -383,7 +383,7 @@ can override it; a person's signed review takes its place.
 
 **Standing rules across all phases:** meta-tax within budget (docs/gates.md) · no new primitive without a feed · no hand-authored fact rows · Go ≥1.26 + golangci-lint installed at P1 start (VD-stack-go-fid9mi).
 
-## P10 — The precedent ledger (decided 2026-12-08)
+## P10 — The precedent ledger (decided 2026-12-08; built 2026-12-08; spec `docs/plans/p10-precedent-ledger-spec.md`, demo `docs/releases/p10/demo-precedents.sh`)
 
 **The 2028 problem:** with agent fleets, the same review questions repeat constantly (this lockfile
 edit outside the area, this part the tests cannot catch). Asking a person each time is how review

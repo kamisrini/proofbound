@@ -65,6 +65,12 @@ func rejectArea(d map[string]any) {
 // lib/log.sh (outside 002-log's area, caught by no test), reviewed by bob accepting both.
 func precSetup(t *testing.T, f *flowFix) string {
 	t.Helper()
+	return precSetupBy(t, f, "bob")
+}
+
+// precSetupBy is precSetup with reviewer reviewing alice's change.
+func precSetupBy(t *testing.T, f *flowFix, reviewer string) string {
+	t.Helper()
 	uiWrite(t, f.root, "specs/002-log/spec.md", precLogSpec)
 	uiWrite(t, f.root, "specs/002-log/tasks.md", "- [ ] T001 log\n")
 	uiWrite(t, f.root, "specs/002-log/"+areaFileName, "src/\ntests/\n")
@@ -75,7 +81,7 @@ func precSetup(t *testing.T, f *flowFix) string {
 	uiWrite(t, f.root, "tests/clog.sh", "sh src/a.sh | grep -qx log-ok\n")
 	appendFile(t, f.root, "lib/log.sh", precPrefix+" decided\"\n")
 	from := f.commit(lanePersonA, "", "log the run\n\nIntent: sdd:002-log")
-	f.reviewWith(from, "bob", "SATISFIED", acceptAll("debug logging only, no behaviour"))
+	f.reviewWith(from, reviewer, "SATISFIED", acceptAll("debug logging only, no behaviour"))
 	return from
 }
 
@@ -95,8 +101,9 @@ func (f *flowFix) expiresIn(days int) string {
 func (f *flowFix) set(signer string, a precedentSetArgs) (string, error) {
 	f.t.Helper()
 	f.t.Setenv("PROOFBOUND_KEY", f.keyFile[signer])
+	f.sync() // the record names the owners of the specs --from claims (as runPrecedentSet syncs)
 	var out bytes.Buffer
-	err := precedentSet(context.Background(), f.root, a, &out)
+	err := precedentSet(context.Background(), f.root, f.ledger, a, &out)
 	return out.String(), err
 }
 
@@ -231,5 +238,11 @@ func TestFastLaneAreaStandIn(t *testing.T) {
 		rj := f.logCommit("carol <carol@example.com>", precPrefix+" carol\"", "001-export")
 		f.reviewWith(rj, "bob", "SATISFIED", rejectArea)
 	})
-	wantIneligible(t, d.eligible(d.x), "disputed", "disputed")
+	// The area precedent is disputed (a same-kind reject of a matching hunk); the untested one on the
+	// same path is not live either, since set's never-rejected-path check runs again at use (code
+	// round M3), and the tests are judged first.
+	wantIneligible(t, d.eligible(d.x), "a person's reject of a path is permanent", "rejected path")
+	if why := d.live(d.x, precAreaID); !strings.Contains(why, "it is disputed: bob rejected lib/log.sh") {
+		t.Errorf("disputed: %q", why)
+	}
 }

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/kamisrini/proofbound/kernel/internal/store"
 )
 
 // `proofbound precedent set` and `proofbound precedent revoke` (P10 §1.2, CLI-INV-159): a person's
@@ -81,8 +84,8 @@ func parsePrecedentRevoke(args []string) (id, reason string, ok bool) {
 
 // latestCountingVerdict is the status of the latest verdict on commit c in head's history that a
 // person's key signed, verified with the key declared at its commit's parent, by a reviewer who did
-// not make c ("" when there is none).
-func latestCountingVerdict(ctx context.Context, root, head, c string) string {
+// not make c and owns none of the specs it claims ("" when there is none; owners as C10 reads them).
+func latestCountingVerdict(ctx context.Context, root, head, c string, owners []string) string {
 	keysCache := map[string]map[string]ed25519.PublicKey{}
 	keysAt := func(rev string) map[string]ed25519.PublicKey {
 		if k, ok := keysCache[rev]; ok {
@@ -91,7 +94,7 @@ func latestCountingVerdict(ctx context.Context, root, head, c string) string {
 		keysCache[rev] = declaredKeys(ctx, root, rev)
 		return keysCache[rev]
 	}
-	roles := laneRoles(ctx, root, historySignatures(ctx, root, head), c, nil)
+	roles := laneRoles(ctx, root, historySignatures(ctx, root, head), c, owners)
 	status := ""
 	for _, h := range precHistory(ctx, root, head) {
 		base := strings.TrimPrefix(h.path, verdictsDir)
@@ -111,9 +114,25 @@ func latestCountingVerdict(ctx context.Context, root, head, c string) string {
 	return status
 }
 
+// runPrecedentSet syncs the record and opens it, for the owners of the specs --from claims, then sets.
+// A record that cannot be synced refuses: without it an owner's accept would read as independent.
+func runPrecedentSet(ctx context.Context, root, databaseURL string, a precedentSetArgs, output io.Writer) (resultErr error) {
+	var syncErr bytes.Buffer
+	if code := run(ctx, []string{"sync", "all"}, io.Discard, &syncErr); code != 0 {
+		return fmt.Errorf("precedent set: the record cannot be synced, so the owners of the specs --from claims are unknown: %s", printableUnit(strings.TrimSpace(syncErr.String())))
+	}
+	ledger, err := openStore(ctx, root, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
+	return precedentSet(ctx, root, ledger, a, output)
+}
+
 // precedentSet writes .proofbound/precedents/<id>.json signed with this machine's key, after every
 // set-time check of §1.2 (r1 H1, H2, M1; r2 H1, H2, M3, M5). It never commits and never deletes.
-func precedentSet(ctx context.Context, root string, a precedentSetArgs, output io.Writer) error {
+// ledger is the record, synced, for the owners of the specs from claims (C10's independence).
+func precedentSet(ctx context.Context, root string, ledger *store.Store, a precedentSetArgs, output io.Writer) error {
 	refuse := func(format string, args ...any) error {
 		return fmt.Errorf("precedent set: "+format, args...)
 	}
@@ -174,7 +193,7 @@ func precedentSet(ctx context.Context, root string, a precedentSetArgs, output i
 	if err != nil || !isAncestor(ctx, root, from, head) {
 		return refuse("--from %s is not a commit reachable from HEAD", printableUnit(a.from))
 	}
-	p, err := precedentFromDecisions(ctx, root, head, from, a)
+	p, err := precedentFromDecisions(ctx, root, head, from, a, ledgerOwners(ctx, ledger)(from))
 	if err != nil {
 		return refuse("%v", err)
 	}
@@ -218,8 +237,10 @@ func precedentSet(ctx context.Context, root string, a precedentSetArgs, output i
 
 // precedentFromDecisions is set-time checks 2, 3 and 5: the qualifying accepts on from, every pattern
 // matching one of their paths, and, for untested, every changed line of every accepted part a
-// pattern covers starting with a prefix (rebuilt from the record's unit diff, r2 H2).
-func precedentFromDecisions(ctx context.Context, root, head, from string, a precedentSetArgs) (precedent, error) {
+// pattern covers starting with a prefix (rebuilt from the record's unit diff, r2 H2). owners are the
+// owners of the specs from claims: like C10, an owner's accept or verdict is not independent (code
+// round M2). liveAt runs it again at every point a precedent is used (code round M3).
+func precedentFromDecisions(ctx context.Context, root, head, from string, a precedentSetArgs, owners []string) (precedent, error) {
 	p := precedent{ID: a.id, Kind: a.kind, Paths: a.paths, Prefixes: a.prefixes, From: from, Reason: a.reason, Expires: a.expires}
 	if p.Kind == precedentArea {
 		p.Prefixes = nil
@@ -233,8 +254,8 @@ func precedentFromDecisions(ctx context.Context, root, head, from string, a prec
 			}
 		}
 	}
-	roles := laneRoles(ctx, root, historySignatures(ctx, root, head), from, nil)
-	status := latestCountingVerdict(ctx, root, head, from)
+	roles := laneRoles(ctx, root, historySignatures(ctx, root, head), from, owners)
+	status := latestCountingVerdict(ctx, root, head, from, owners)
 	var qualifying []rememberedDecision
 	first := ""
 	note := func(why string) {

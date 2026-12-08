@@ -12,6 +12,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kamisrini/proofbound/kernel/internal/connector/git/gitcmd"
+	connectorintent "github.com/kamisrini/proofbound/kernel/internal/connector/intent"
+	intentsdd "github.com/kamisrini/proofbound/kernel/internal/connector/intent/sdd"
 	connectorreviews "github.com/kamisrini/proofbound/kernel/internal/connector/reviews"
 	"github.com/kamisrini/proofbound/kernel/internal/core"
 	"github.com/kamisrini/proofbound/kernel/internal/store"
@@ -652,6 +655,9 @@ type precEnv struct {
 	eventsErr    error
 	eventsRead   bool
 	live         map[string]string
+	// specs reads spec revisions from git at a point (built on first use).
+	specs   *intentsdd.Provider
+	specsAx map[string]specRevisions
 }
 
 func newPrecEnv(root string, ledger *store.Store) *precEnv {
@@ -695,7 +701,12 @@ func (env *precEnv) judgeLive(ctx context.Context, p precedent, x string) string
 	if day == "" || day >= p.Expires {
 		return "it expired on " + p.Expires
 	}
-	if start, err := time.Parse("2006-01-02", p.Created); err == nil && p.Expires > start.AddDate(0, 0, waiverMaxDays).Format("2006-01-02") {
+	start, err := time.Parse("2006-01-02", p.Created)
+	switch {
+	case err != nil:
+		// Fail closed (code round L1): an undatable add cannot be held to the 90-day cap.
+		return "the commit that added it cannot be found or dated in this history"
+	case p.Expires > start.AddDate(0, 0, waiverMaxDays).Format("2006-01-02"):
 		return fmt.Sprintf("it lasts more than %d days from the commit that added it", waiverMaxDays)
 	}
 	if r, revoked := precedentRevocations(ctx, root, x)[p.Digest]; revoked {
@@ -706,6 +717,17 @@ func (env *precEnv) judgeLive(ctx context.Context, p precedent, x string) string
 	}
 	if d := precedentDispute(ctx, root, x, p); d != "" {
 		return "it is disputed: " + d
+	}
+	// The set-time checks 2, 3 and 5, again at x (code round M3): a record signed past `precedent
+	// set` (by hand) that names an accept that does not qualify, a pattern reaching no decided path,
+	// or a prefix a decided line lacks is never live. The owners are read from the record when there
+	// is one (the fast lane and check always have it).
+	var owners []string
+	if env.ledger != nil {
+		owners = ledgerOwners(ctx, env.ledger)(p.From)
+	}
+	if _, err := precedentFromDecisions(ctx, root, x, p.From, precedentSetArgs{id: p.ID, kind: p.Kind, paths: p.Paths, prefixes: p.Prefixes, reason: p.Reason, expires: p.Expires}, owners); err != nil {
+		return "its decision does not hold it: " + err.Error()
 	}
 	if why, _ := env.promiseAt(ctx, x, p.From); why != "" {
 		return "its promise no longer holds: " + why
@@ -924,9 +946,13 @@ func (env *precEnv) promisesAt(ctx context.Context, x string) ([]promiseChange, 
 	for _, c := range strings.Fields(gitOutput(ctx, env.root, "rev-list", x)) {
 		reach[c] = true
 	}
+	at, err := env.specsAt(ctx, x, events)
+	if err != nil {
+		return nil, err
+	}
 	var kept []promiseEvent
 	for _, ev := range events {
-		if promiseEventAt(ev, paths, reach) {
+		if promiseEventAt(ev, paths, reach, at) {
 			kept = append(kept, ev)
 		}
 	}
@@ -935,24 +961,92 @@ func (env *precEnv) promisesAt(ctx context.Context, x string) ([]promiseChange, 
 	return changes, nil
 }
 
-// promiseEventAt keeps a verdict only when its file is in the point's history and a commit only when
-// it is reachable from the point; every other event (the specs) is kept.
-func promiseEventAt(ev promiseEvent, paths, reach map[string]bool) bool {
+// specRevisions are the spec revisions in one point's tree: each change intent's revision digest by
+// intent id, and the (source, requirement id, digest) of the requirements those revisions target.
+type specRevisions struct {
+	changes      map[string]string
+	requirements map[string]bool
+}
+
+// specsAt reads, from git at x, the revision of every change intent the record knows and the
+// requirement revisions it targets (r1 code round M1). The record holds every revision ever seen, in
+// the order sync first met them, so its latest is not x's: a spec edited after x must not change the
+// promise a precedent is judged by at x. A change absent at x keeps none of its revisions.
+func (env *precEnv) specsAt(ctx context.Context, x string, events []promiseEvent) (specRevisions, error) {
+	if at, ok := env.specsAx[x]; ok {
+		return at, nil
+	}
+	at := specRevisions{changes: map[string]string{}, requirements: map[string]bool{}}
+	names := map[string]string{}
+	for _, ev := range events {
+		if ev.kind != core.KindChangeIntent {
+			continue
+		}
+		var ci connectorintent.ChangeIntent
+		if json.Unmarshal(ev.payload, &ci) == nil && ci.IntentID != "" {
+			names[ci.IntentID] = changeName(ci.ArtifactPath)
+		}
+	}
+	if len(names) == 0 {
+		return at, nil
+	}
+	if env.specs == nil {
+		repo, err := gitcmd.New(env.root)
+		if err != nil {
+			return at, fmt.Errorf("the specs cannot be read: %v", err)
+		}
+		reader, err := intentsdd.NewGitReader(repo)
+		if err != nil {
+			return at, fmt.Errorf("the specs cannot be read: %v", err)
+		}
+		if env.specs, err = intentsdd.New(reader, time.Now()); err != nil {
+			return at, fmt.Errorf("the specs cannot be read: %v", err)
+		}
+	}
+	for id, name := range names {
+		rev, reqs, err := env.specs.StateRecords(ctx, x, name)
+		if err != nil {
+			continue // absent or unmappable at x: no revision of it is x's
+		}
+		var ci connectorintent.ChangeIntent
+		if json.Unmarshal(rev.Payload, &ci) != nil || ci.IntentID != id {
+			continue
+		}
+		at.changes[id] = rev.ArtifactSHA256
+		for _, r := range reqs {
+			at.requirements[string(r.Source)+"\x00"+r.NativeID+"\x00"+r.ArtifactSHA256] = true
+		}
+	}
+	if env.specsAx == nil {
+		env.specsAx = map[string]specRevisions{}
+	}
+	env.specsAx[x] = at
+	return at, nil
+}
+
+// promiseEventAt keeps a verdict only when its file is in the point's history, a commit only when it
+// is reachable from the point, and a change intent or an sdd requirement only when it is the revision
+// in the point's tree (at); other providers' requirements are kept (no sdd change targets them).
+func promiseEventAt(ev promiseEvent, paths, reach map[string]bool, at specRevisions) bool {
 	var probe struct {
-		ArtifactPath string `json:"artifact_path"`
-		SHA          string `json:"sha"`
+		ArtifactPath   string `json:"artifact_path"`
+		SHA            string `json:"sha"`
+		IntentID       string `json:"intent_id"`
+		RequirementID  string `json:"requirement_id"`
+		ArtifactSHA256 string `json:"artifact_sha256"`
+	}
+	if json.Unmarshal(ev.payload, &probe) != nil {
+		return false
 	}
 	switch {
 	case ev.kind == core.KindReviewVerdict:
-		if json.Unmarshal(ev.payload, &probe) != nil {
-			return false
-		}
 		return paths[probe.ArtifactPath]
 	case ev.source == core.SourceGit && ev.kind == core.KindCommitRecorded:
-		if json.Unmarshal(ev.payload, &probe) != nil {
-			return false
-		}
 		return reach[probe.SHA]
+	case ev.kind == core.KindChangeIntent:
+		return probe.IntentID != "" && at.changes[probe.IntentID] == probe.ArtifactSHA256
+	case ev.kind == core.KindRequirement && ev.source == core.SourceIntentSDD:
+		return at.requirements[string(ev.source)+"\x00"+probe.RequirementID+"\x00"+probe.ArtifactSHA256]
 	}
 	return true
 }

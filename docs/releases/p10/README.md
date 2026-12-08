@@ -28,8 +28,9 @@ proofbound precedent revoke <id> --reason <text>
 proofbound report precedents [--json]
 ```
 
-`set` refuses unless the key is a person's; `--from` holds that person-signed, independent accept
-of that kind (for `untested`, on a part the tests did not catch) on a change whose latest counting
+`set` syncs the record first (it reads who owns the specs `--from` claims) and refuses unless the key
+is a person's; `--from` holds that person-signed, independent accept (never by the change's author,
+agent, signer or an owner of a spec it claims) of that kind (for `untested`, on a part the tests did not catch) on a change whose latest counting
 verdict is ACCEPTABLE, on a path no person ever rejected; every `--path` matches a decided path and is
 narrow (an exact path, or one `*` in the last segment, never a housekeeping path or a trust input);
 for `untested`, every changed line of the decided part, added or removed, starts with a
@@ -40,8 +41,11 @@ standing precedent** prints the command; it never signs for you. Commit the file
 A precedent is **live** at a commit while it verifies, has not expired, was never revoked (a
 revocation names the digest; deleting the revocation revives nothing), is not disputed (a person's
 reject of a matching line, or a person's override or spot check that disagrees with a unit that used
-it), its decision's commit is in the history, and that change's promise still holds: every promise
-PROVEN, no NOT_SATISFIED verdict ever recorded for it, and no revert.
+it), its decision's commit is in the history, everything `set` checked about that decision still
+holds there (so a record signed by hand, past `set`, is never live), and that change's promise still
+holds at that commit, read from the spec as it stands there: every promise PROVEN, no NOT_SATISFIED
+verdict ever recorded for it, and no revert. The 90-day cap is also checked from the commit that added
+the precedent; one whose adding commit cannot be found is not live.
 
 ## In the fast lane
 

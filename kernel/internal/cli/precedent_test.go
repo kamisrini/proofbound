@@ -111,6 +111,25 @@ func (f *flowFix) commitAt(days int, ident, signer, msg string) string {
 	return uiGit(f.t, f.root, "rev-parse", "HEAD")
 }
 
+// writePrecedentRecord signs p as signer by hand, past every check of `precedent set`, and writes it.
+func writePrecedentRecord(t *testing.T, f *flowFix, p precedent, signer string) {
+	t.Helper()
+	p.By = signer
+	if p.FromRecord.Path == "" {
+		p.FromRecord = recordRef{Path: areaRecordPath(p.From), Digest: sha256Hex(f.read(areaRecordPath(p.From)))}
+	}
+	fields, err := precedentRecordFields(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields["key"] = pbwarranty.Fingerprint(f.keys[signer].Public().(ed25519.PublicKey))
+	data, err := signRecord(fields, f.keys[signer])
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiWrite(t, f.root, precedentPath(p.ID), string(data))
+}
+
 func wantRefused(t *testing.T, out string, err error, why, label string) {
 	t.Helper()
 	if err == nil || !strings.Contains(err.Error(), why) {
@@ -317,6 +336,39 @@ func TestPrecedentSet(t *testing.T) {
 	}
 }
 
+// TestPrecedentSetSpecOwner (CLI-INV-159, code round M2): an accept by an owner of a spec --from
+// claims is not independent (as C10 reads it), so it cannot seed a precedent; nor can it be used,
+// since liveAt runs the set-time checks again.
+func TestPrecedentSetSpecOwner(t *testing.T) {
+	var from string
+	f := newFlowFixWith(t, 0, func(f *flowFix) {
+		// bob owns 002-log's spec, from before alice's change. carol reviews it (the review command
+		// refuses an owner), and the AREA and TESTS records carry bob's accepts instead (forged: an
+		// owner's signed accept, which only C10 and the precedent rules can refuse).
+		profile := strings.Replace(string(f.read(".proofbound/sdd-profile.json")), `"owners":   [ `, `"owners":   [ { "pattern": "specs/002-log/**", "owner": "bob" }, `, 1)
+		uiWrite(t, f.root, ".proofbound/sdd-profile.json", profile)
+		f.commit(lanePersonA, "", "bob owns the log spec")
+		from = precSetupBy(t, f, "carol")
+		for _, rel := range []string{areaRecordPath(from), testsRecordPath(from)} {
+			uiWrite(t, f.root, rel, string(resign(t, f.read(rel), "bob", f.keys["bob"], nil)))
+		}
+		uiGit(t, f.root, "add", "-A", "-f")
+		uiGit(t, f.root, "-c", "user.name=carol", "-c", "user.email=carol@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--amend", "--no-edit")
+	})
+	if rs := rememberedDecisions(context.Background(), f.root, "HEAD"); len(rs) == 0 || rs[len(rs)-1].By != "bob" {
+		t.Fatalf("calibration: bob's accept is not remembered: %+v", rs)
+	}
+	uiGit(t, f.root, "checkout", "-q", "main")
+	out, err := f.set("carol", areaArgs(from, f.expiresIn(30)))
+	wantRefused(t, out, err, "bob is a spec owner of "+from[:12], "a spec owner's accept")
+	// A hand-signed record (set never would sign it) is not live either.
+	writePrecedentRecord(t, f, precedent{ID: precAreaID, Kind: precedentArea, Paths: []string{"lib/log.sh"}, From: from, Reason: "forged past set", Expires: f.expiresIn(30)}, "carol")
+	head := f.commit("carol <carol@example.com>", "", "a precedent set never signed")
+	if why := f.live(head, precAreaID); !strings.Contains(why, "bob is a spec owner of "+from[:12]) {
+		t.Errorf("a spec owner's accept stands in at use: %q", why)
+	}
+}
+
 // TestPrecedentMatch (CLI-INV-160): narrow patterns, the changed-line prefix rule on + and - lines
 // after the marker, and the questions that never match.
 func TestPrecedentMatch(t *testing.T) {
@@ -406,6 +458,38 @@ func TestPrecedentLive(t *testing.T) {
 		head := c.datedCommit(31, "a month later")
 		if why := c.live(head, precAreaID); !strings.Contains(why, "expired") {
 			t.Errorf("expired: %q", why)
+		}
+	})
+	t.Run("a hand-signed over-broad record", func(t *testing.T) {
+		// code round M3: set refuses this; liveAt runs set's checks again at every point.
+		c := p.own(t)
+		uiGit(t, c.root, "checkout", "-q", "main")
+		writePrecedentRecord(t, c.flowFix, precedent{ID: "broad", Kind: precedentArea, Paths: []string{"src/*.go"}, From: p.from, Reason: "anything in src", Expires: c.expiresIn(30)}, "bob")
+		writePrecedentRecord(t, c.flowFix, precedent{ID: "broad-prefix", Kind: precedentUntested, Paths: []string{"lib/log.sh"}, Prefixes: []string{"echo"}, From: p.from, Reason: "any echo", Expires: c.expiresIn(30)}, "bob")
+		writePrecedentRecord(t, c.flowFix, precedent{ID: "narrow", Kind: precedentUntested, Paths: []string{"lib/log.sh"}, Prefixes: []string{`echo "info:`}, From: p.from, Reason: "a prefix no decided line has", Expires: c.expiresIn(30)}, "bob")
+		head := c.commit(lanePersonB, "", "precedents set never signed")
+		if why := c.live(head, "broad"); !strings.Contains(why, `"src/*.go" matches no path a person accepted`) {
+			t.Errorf("a pattern reaching no decided path is live: %q", why)
+		}
+		if why := c.live(head, "narrow"); !strings.Contains(why, "starts with none of the prefixes") {
+			t.Errorf("a prefix no decided line starts with is live: %q", why)
+		}
+		if why := c.live(head, "broad-prefix"); why != "" {
+			t.Errorf("calibration (neutral): a hand-signed record set would sign is not live: %s", why)
+		}
+	})
+	t.Run("expires more than 90 days after the commit that added it", func(t *testing.T) {
+		c := p.own(t)
+		uiGit(t, c.root, "checkout", "-q", "main")
+		writePrecedentRecord(t, c.flowFix, precedent{ID: "long", Kind: precedentArea, Paths: []string{"lib/log.sh"}, From: p.from, Reason: "too long", Expires: c.expiresIn(95)}, "bob")
+		head := c.commit(lanePersonB, "", "a precedent past the cap")
+		if why := c.live(head, "long"); !strings.Contains(why, "more than 90 days from the commit that added it") {
+			t.Errorf("past the cap: %q", why)
+		}
+		writePrecedentRecord(t, c.flowFix, precedent{ID: "long", Kind: precedentArea, Paths: []string{"lib/log.sh"}, From: p.from, Reason: "within", Expires: c.expiresIn(90)}, "bob")
+		head = c.commit(lanePersonB, "", "within the cap")
+		if why := c.live(head, "long"); why != "" {
+			t.Errorf("calibration (neutral): 90 days is not live: %s", why)
 		}
 	})
 	t.Run("revoked", func(t *testing.T) {
@@ -522,11 +606,9 @@ func TestPrecedentDisputed(t *testing.T) {
 		if why := c.live(head, precAreaID); why != "" {
 			t.Errorf("the new digest is still disputed: %s", why)
 		}
-		env := newPrecEnv(c.root, c.ledger)
 		if d := precedentDispute(context.Background(), c.root, head, before); !strings.Contains(d, "disagreed") {
 			t.Errorf("the old digest is no longer disputed: %q", d)
 		}
-		_ = env
 	})
 	t.Run("deleting a revocation revives nothing", func(t *testing.T) {
 		c := p.own(t)
@@ -634,9 +716,10 @@ func TestPrecedentLaw9(t *testing.T) {
 	}
 	// Signed by one of the unit's roles: bob co-wrote the agent's change.
 	uiGit(t, f.root, "checkout", "-q", "-b", "law9", f.m0)
-	pc := &precFix{flowFix: f, from: p.from}
 	appendFile(t, f.root, "lib/log.sh", precPrefix+" pair\"\n")
-	coBob := f.commit(laneClaude, "ag-claude", "with bob\n\nIntent: sdd:001-export\n\nCo-authored-by: bob <bob@example.com>")
+	appendFile(t, f.root, "src/a.sh", "echo 77\n") // a caught part, so the tests reach the precedent
+	uiWrite(t, f.root, "tests/c77.sh", "sh src/a.sh | grep -qx 77\n")
+	coBob := f.commit(laneClaude, "ag-claude", "with bob\n\nIntent: sdd:001-export\nCo-authored-by: bob <bob@example.com>")
 	sigs = historySignatures(ctx, f.root, coBob)
 	if why := precedentLaw9(ctx, f.root, sigs, []string{coBob}, none, pr); !strings.Contains(why, "its signer bob is") {
 		t.Errorf("signer holds a role: %q", why)
@@ -652,11 +735,10 @@ func TestPrecedentLaw9(t *testing.T) {
 	if why := precedentLaw9(ctx, f.root, sigs, []string{byAlice}, none, pr); !strings.Contains(why, "who also made") {
 		t.Errorf("from's roles overlap: %q", why)
 	}
-	// Through eligibility: the co-written change is not admitted by the precedent.
-	_ = pc
+	// Through eligibility: the co-written change is refused, and for Law 9 (code round L6).
 	e := f.eligible(coBob)
-	if e.Reason == "" && usedIDs(e) != "" {
-		t.Errorf("a precedent stood in for its own signer's work: %+v", e.Precedents)
+	if !strings.Contains(e.Reason, "does not stand in: its signer bob is") || !strings.Contains(e.Reason, "(Law 9)") || usedIDs(e) != "" {
+		t.Errorf("a precedent stood in for its own signer's work, or was refused for another reason: %q %+v", e.Reason, e.Precedents)
 	}
 }
 
@@ -879,6 +961,55 @@ func TestCheckPrecedentNamed(t *testing.T) {
 		out, err := c.check()
 		wantNotWarranted(t, out, err, "precedent", "no match")
 	})
+	t.Run("FL, AREA and TESTS consistently naming a precedent for a hunk it does not match", func(t *testing.T) {
+		// code round M4(a): every record agrees and every fl- accept's reason names a live precedent,
+		// so flDecisionProblem finds nothing; only the recomputed uses show lib/other.sh is outside
+		// area-log's patterns. (TESTS feeds eligibility, so its use is kept: forging it fails earlier.)
+		c := p.own(t)
+		c.amendS(func() {
+			areaRel := areaRecordPath(c.x)
+			area := resign(t, c.read(areaRel), "fl-gpt", c.keys["fl-gpt"], func(m map[string]any) {
+				m["hunks"] = strings.ReplaceAll(m["hunks"].(string), `"path":"lib/log.sh"`, `"path":"lib/other.sh"`)
+			})
+			if !strings.Contains(string(area), "lib/other.sh") {
+				t.Fatal("calibration: the AREA record names no lib/log.sh hunk to move")
+			}
+			uiWrite(t, c.root, areaRel, string(area))
+			rel := fastLaneRecordPath(c.x)
+			uiWrite(t, c.root, rel, string(resign(t, c.read(rel), "fl-gpt", c.keys["fl-gpt"], func(m map[string]any) {
+				var us []map[string]any
+				_ = json.Unmarshal([]byte(m["precedents"].(string)), &us)
+				for _, u := range us {
+					if u["kind"] == precedentArea {
+						u["path"] = "lib/other.sh"
+					}
+				}
+				raw, _ := json.Marshal(us)
+				m["precedents"] = string(raw)
+				records := map[string]string{}
+				_ = json.Unmarshal([]byte(m["records"].(string)), &records)
+				records[areaRel] = sha256Hex(area)
+				raw, _ = canonicalJSON(records)
+				m["records"] = string(raw)
+			})))
+		})
+		out, err := c.check()
+		wantNotWarranted(t, out, err, "names precedent "+precAreaID+" for lib/other.sh", "three-record forgery")
+		if !strings.Contains(out, "which is not what stood in at its seal") {
+			t.Errorf("three-record forgery: not judgePrecedents' finding:\n%s", out)
+		}
+	})
+	t.Run("a forged use index", func(t *testing.T) {
+		// code round M4(b): use 3 would skip the spot checks of uses 1 and 2.
+		c := p.own(t)
+		forgeUses(c, func(us []map[string]any) {
+			for _, u := range us {
+				u["use"] = 3
+			}
+		})
+		out, err := c.check()
+		wantNotWarranted(t, out, err, "at use 3, but its use index at the seal is 1", "forged use index")
+	})
 	t.Run("deleting the precedent file later", func(t *testing.T) {
 		c := p.own(t)
 		uiGit(t, c.root, "checkout", "-q", "main")
@@ -889,6 +1020,26 @@ func TestCheckPrecedentNamed(t *testing.T) {
 		c.m0 = later
 		out, err := c.check()
 		wantWarranted(t, out, err, "read by digest from S")
+	})
+	t.Run("a spec edit after S adding an unreviewed obligation does not void", func(t *testing.T) {
+		// r1 code round M1: the record's latest revision of 002-log is the edit (sync meets it last),
+		// but S's tree holds the reviewed one, and the promise is judged at S by S's revisions.
+		c := p.own(t)
+		s := strings.TrimSpace(uiGit(t, c.root, "rev-parse", "HEAD"))
+		uiGit(t, c.root, "checkout", "-q", "main")
+		uiWrite(t, c.root, "specs/002-log/spec.md", precLogSpec+"- **FR-002**: The script MUST print log-end.\n")
+		later := c.commit(lanePersonA, "", "a new obligation nobody has reviewed")
+		uiGit(t, c.root, "checkout", "-q", "feature")
+		uiGit(t, c.root, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", "main")
+		c.m0 = later
+		out, err := c.check()
+		wantWarranted(t, out, err, "spec edit after S")
+		if why := c.live(s, precAreaID); why != "" {
+			t.Errorf("not live at S after a later spec edit: %s", why)
+		}
+		if why := c.live(later, precAreaID); !strings.Contains(why, "its promise no longer holds") {
+			t.Errorf("at the edit itself the new obligation is not reviewed, yet: %q", why)
+		}
 	})
 	t.Run("a revocation after S flags and does not void", func(t *testing.T) {
 		c := p.own(t)

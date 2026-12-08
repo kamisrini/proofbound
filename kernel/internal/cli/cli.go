@@ -1056,7 +1056,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		return waiverSign(ctx, root, id, paths, reason, expires, time.Now(), output)
 	case commandPrecedentSet:
 		a, _ := parsePrecedentSet(args)
-		return precedentSet(ctx, root, a, output)
+		return runPrecedentSet(ctx, root, databaseURL, a, output)
 	case commandPrecedentRevoke:
 		id, reason, _ := parsePrecedentRevoke(args)
 		return precedentRevoke(ctx, root, id, reason, output)

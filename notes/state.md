@@ -8,8 +8,8 @@ As of: 2026-12-08
 
 **Exact next action:** P10 (precedent ledger) is BUILT to spec draft 3 (`docs/plans/p10-precedent-ledger-spec.md`,
 rows CLI-INV-159..168, W-INV-17; demo `docs/releases/p10/demo-precedents.sh` passes on a real clone).
-Now: the one non-author code round (Law 11) and a green `make check`; fold HIGH/MED fixes, record LOWs
-as `DEF-P10-CODE-LOWS-001`; mark P10 built in ROADMAP. **Owner: do not push until P10 is finished, then
+Code round done (NEEDS_WORK: 4 MED fixed and calibrated; LOWs in `DEF-P10-CODE-LOWS-001`). Now: a green `make check`, then push;
+ROADMAP marks P10 built. **Owner: do not push until P10 is finished, then
 push everything at once** ("dont push yet, lets finish and push at the end"). Unpushed: 102d5b8 onward.
 `VD-p10-precedent-ledger-2026-12-08`, intent `CI-precedent-ledger-u8zryb`; after P10 the 2028-2030 queue in
 ROADMAP (production truth, model-change awareness, behavior locks, regulatory evidence pack, then router
