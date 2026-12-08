@@ -521,24 +521,8 @@ func agentReviewCommit(ctx context.Context, root string, d draftFile, cfg agentC
 		return nil, err
 	}
 	lines, _ := benchDiff(ctx, root, sha, benchFlags(d))
-	var diff strings.Builder
-	seen := "all"
-	for i, l := range lines {
-		if i == len(lines)-1 && l.Kind == "" && strings.HasPrefix(l.Text, "… ") {
-			total := len(lines) - 1
-			if f := strings.Fields(strings.TrimPrefix(l.Text, "… ")); len(f) > 0 {
-				if n, err := strconv.Atoi(f[0]); err == nil {
-					total += n
-				}
-			}
-			seen = fmt.Sprintf("the first %d of %d lines", len(lines)-1, total)
-			fmt.Fprintf(&diff, "[THE CHANGE IS CUT HERE: you saw %s. Say so in your summary; do not call it ready on what you did not see.]\n", seen)
-			continue
-		}
-		diff.WriteString(l.Text)
-		diff.WriteByte('\n')
-	}
-	prompt := agentPrompt(sha, qs, benchSpec(ctx, root, sha, area), diff.String(), d.Provenance, d.Tests)
+	diff, seen := agentDiffText(lines)
+	prompt := agentPrompt(sha, qs, benchSpec(ctx, root, sha, area), diff, d.Provenance, d.Tests)
 	argv := agentArgv(cfg)
 	sum := sha256.Sum256([]byte(prompt))
 	say(fmt.Sprintf("agent: sending %d question(s), the spec, the change and the test results to `%s` (it may cost money)", len(qs), printableUnit(argv[0])))
@@ -571,6 +555,29 @@ func agentReviewCommit(ctx context.Context, root string, d draftFile, cfg agentC
 		say("agent: " + n)
 	}
 	return rv, nil
+}
+
+// agentDiffText is the change as the agent reads it, and how much of it that is: "all", or "the first
+// N of M lines" when the bench cut it (spec review F7); a cut is marked in the text.
+func agentDiffText(lines []diffLine) (string, string) {
+	var diff strings.Builder
+	seen := "all"
+	for i, l := range lines {
+		if i == len(lines)-1 && l.Kind == "" && strings.HasPrefix(l.Text, "… ") {
+			total := len(lines) - 1
+			if f := strings.Fields(strings.TrimPrefix(l.Text, "… ")); len(f) > 0 {
+				if n, err := strconv.Atoi(f[0]); err == nil {
+					total += n
+				}
+			}
+			seen = fmt.Sprintf("the first %d of %d lines", len(lines)-1, total)
+			fmt.Fprintf(&diff, "[THE CHANGE IS CUT HERE: you saw %s. Say so in your summary; do not call it ready on what you did not see.]\n", seen)
+			continue
+		}
+		diff.WriteString(l.Text)
+		diff.WriteByte('\n')
+	}
+	return diff.String(), seen
 }
 
 // checkDraftAgent checks, at seal, that the draft's agent answer is the one the run produced (its

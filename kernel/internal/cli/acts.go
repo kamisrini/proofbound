@@ -33,7 +33,7 @@ const (
 )
 
 var (
-	exceptionIDRE = regexp.MustCompile(`^(gate|uncovered|warranty|trust|order|self-review|signature|area|tests|provenance)-[0-9a-f]{12}$`)
+	exceptionIDRE = regexp.MustCompile(`^(gate|uncovered|warranty|trust|order|self-review|signature|area|tests|provenance|spotcheck)-[0-9a-f]{12}$`)
 	sha40RE       = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	hex64RE       = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	keyNameFileRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -55,6 +55,8 @@ var recordFields = map[string][]string{
 	fixfwdSchema:  {"schema", "commit", "change", "base", "covers", "dropped", "records", "by", "key", "at"},
 	// Business acceptance (CLI-INV-118): one change's acceptance at its newest commit.
 	accSchema: {"schema", "commit", "change", "change_intent_sha256", "by", "key", "at", "decisions"},
+	// The fast lane's record (CLI-INV-151): what the verifier relied on, its answers and its sample.
+	fastLaneRecordSchema: {"schema", "commit", "commits", "from", "base", "runs", "workflow", "workflow_blob", "by", "key", "at", "family", "model", "command", "session", "records", "verdicts", "answers", "agents", "samples", "facts"},
 }
 
 type outcomeView struct {

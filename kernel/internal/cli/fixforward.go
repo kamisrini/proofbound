@@ -1466,10 +1466,13 @@ func warrantyV2Problem(ctx context.Context, repo string, b pbwarranty.Body) stri
 // body; any of them failing is INVALID, which wins over UNREVIEWED.
 func verifyWarranty(ctx context.Context, f pbwarranty.File, repo, trustKey string) ([]pbwarranty.ProvenReviewer, error) {
 	proven, err := pbwarranty.VerifyReport(ctx, f, repo, trustKey)
-	if repo == "" || f.Body.Schema != pbwarranty.SchemaV2 || (err != nil && !errors.Is(err, pbwarranty.ErrUnreviewed)) {
+	if repo == "" || (f.Body.Schema != pbwarranty.SchemaV2 && f.Body.Schema != pbwarranty.SchemaV3) || (err != nil && !errors.Is(err, pbwarranty.ErrUnreviewed)) {
 		return proven, err
 	}
 	if why := warrantyV2Problem(ctx, repo, f.Body); why != "" {
+		return nil, errors.New(why)
+	}
+	if why := warrantyKindsProblem(ctx, repo, f.Body); why != "" {
 		return nil, errors.New(why)
 	}
 	return proven, err

@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -308,6 +309,10 @@ func buildWarrantyAfter(ctx context.Context, root string, ledger *store.Store, s
 	if err := warrantyV2Fields(ctx, root, sha, &body); err != nil {
 		return nil, none, nil, nil, err
 	}
+	// v3 (W-INV-16, CLI-INV-155): a body citing a fast-lane review names every review's kind.
+	if err := warrantyV3Fields(ctx, root, &body); err != nil {
+		return nil, none, nil, nil, err
+	}
 	// CLI-INV-120: the change's acceptance is cited in its newest commit's own warranty, only when
 	// every promise is accepted; judged over accBase..HEAD.
 	if len(accBase) == 1 && accBase[0] != "" {
@@ -374,7 +379,13 @@ func warrantyVerify(ctx context.Context, file, repo, trustKey string, output io.
 		for _, p := range proven {
 			names = append(names, p.Name+":"+p.Fingerprint)
 		}
-		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s%s%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","), acceptedBy(ctx, repo, f.Body), issuerWords(ctx, repo, f))
+		// A v3 warranty names each review's kind (W-INV-16); v1 and v2 hold only a person's reviews and
+		// print as before.
+		kinds := ""
+		if f.Body.Schema == pbwarranty.SchemaV3 {
+			kinds = " kinds=" + kindWords(f.Body)
+		}
+		fmt.Fprintf(output, "VALID key=%s commit=%s change=sdd:%s obligations=%d reviewers=%s%s%s%s\n", fpr, f.Body.Commit, f.Body.ChangeName, countTargets(f.Body), strings.Join(names, ","), kinds, acceptedBy(ctx, repo, f.Body), issuerWords(ctx, repo, f))
 		return 0
 	case errors.Is(err, pbwarranty.ErrUnverified):
 		fmt.Fprintf(output, "UNVERIFIED key=%s: %v\n", fpr, err)
@@ -520,4 +531,99 @@ func issuerWords(ctx context.Context, repo string, f pbwarranty.File) string {
 		out += " issuer_unconfirmed"
 	}
 	return out
+}
+
+// warrantyV3Fields makes a body that cites a fast-lane verdict v3 (W-INV-16): every cited review and
+// verdict gets its kind, a fast-lane one its verifier key, family and FL record (by digest, at HEAD).
+// A body citing none keeps its v1 or v2 form, byte for byte.
+func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) error {
+	fast := false
+	for _, v := range b.Verdicts {
+		fast = fast || isVerifierKey(pbwarranty.KeyName(v.DeclaredReviewer))
+	}
+	for _, r := range b.Reviews {
+		fast = fast || isVerifierKey(pbwarranty.KeyName(r.DeclaredReviewer))
+	}
+	if !fast {
+		return nil
+	}
+	head, err := resolveCommit(ctx, root, "HEAD")
+	if err != nil {
+		return err
+	}
+	rel := fastLaneRecordPath(b.Commit)
+	data := headBlob(ctx, root, head, rel)
+	if data == nil {
+		return fmt.Errorf("warranty: a fast-lane verdict of %s has no %s at HEAD", b.Commit[:12], rel)
+	}
+	fields, err := verifyRecord(data, fastLaneRecordSchema, declaredKeys(ctx, root, head))
+	if err != nil {
+		return fmt.Errorf("warranty: %s does not verify: %v", rel, err)
+	}
+	b.Kinds = nil
+	add := func(path, reviewer string) {
+		k := pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindPerson}
+		if name := pbwarranty.KeyName(reviewer); isVerifierKey(name) {
+			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}}
+		}
+		b.Kinds = append(b.Kinds, k)
+	}
+	for _, r := range b.Reviews {
+		add(r.ArtifactPath, r.DeclaredReviewer)
+	}
+	for _, v := range b.Verdicts {
+		add(v.ArtifactPath, v.DeclaredReviewer)
+	}
+	sort.Slice(b.Kinds, func(i, j int) bool { return b.Kinds[i].Artifact < b.Kinds[j].Artifact })
+	b.Schema = pbwarranty.SchemaV3
+	return nil
+}
+
+// warrantyKindsProblem is what verification against a clone adds for a v3 body (W-INV-16): each
+// fast-lane kind's FL record is at HEAD with its digest, verifies against HEAD's keys, names the
+// warranted commit and is by the kind's verifier key with its family.
+func warrantyKindsProblem(ctx context.Context, repo string, b pbwarranty.Body) string {
+	head, err := resolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		return "clone has no HEAD commit"
+	}
+	for _, k := range b.Kinds {
+		if k.Kind != pbwarranty.KindFastLane {
+			continue
+		}
+		data := headBlob(ctx, repo, head, k.FLRecord.Path)
+		switch {
+		case data == nil:
+			return "the fast-lane record " + printableUnit(k.FLRecord.Path) + " is not at HEAD"
+		case sha256Hex(data) != k.FLRecord.SHA256:
+			return "the fast-lane record " + k.FLRecord.Path + " differs at HEAD"
+		case k.FLRecord.Path != fastLaneRecordPath(b.Commit):
+			return "the fast-lane record " + k.FLRecord.Path + " is not this commit's"
+		}
+		fields, err := verifyRecord(data, fastLaneRecordSchema, declaredKeys(ctx, repo, head))
+		if err != nil {
+			return "the fast-lane record " + k.FLRecord.Path + " does not verify: " + err.Error()
+		}
+		if fields["commit"] != b.Commit || fields["by"] != k.VerifierKey || fields["family"] != k.Family {
+			return "the fast-lane record " + k.FLRecord.Path + " does not name this commit, verifier and family"
+		}
+	}
+	return ""
+}
+
+// kindWords is the verify line's kinds: each cited review's id and kind (a v1 or v2 body's by its
+// reviewer's key prefix), so a buyer sees which promises no person read.
+func kindWords(b pbwarranty.Body) string {
+	var out []string
+	for _, r := range b.Reviews {
+		out = append(out, r.ReviewID+":"+pbwarranty.KindOf(b, r.ArtifactPath, r.DeclaredReviewer))
+	}
+	for _, v := range b.Verdicts {
+		w := v.VerdictID + ":" + pbwarranty.KindOf(b, v.ArtifactPath, v.DeclaredReviewer)
+		if w == v.VerdictID+":"+pbwarranty.KindFastLane {
+			w += "(" + printableUnit(pbwarranty.KeyName(v.DeclaredReviewer)) + ")"
+		}
+		out = append(out, w)
+	}
+	return strings.Join(out, ",")
 }

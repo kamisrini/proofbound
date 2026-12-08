@@ -46,7 +46,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound task start <change> --promises <id,id,...> --as <slice>   # claim only these promises (docs/promises.md)",
 	"proofbound ui [--base <ref>] [--port <n>] [--open] [--no-agent-review]",
 	"proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open]",
-	"proofbound check <base> [--markdown] [--require-claims]",
+	"proofbound check <base> [--markdown | --json] [--require-claims]",
 	"proofbound sync {git|checks|sessions|reviews|github|all}",
 	"proofbound sync intent {records|specdir|sdd|all}",
 	"proofbound migrate historical-evidence",
@@ -62,6 +62,9 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound init {openspec|speckit} [--owner <name>]",
 	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with origin/HEAD",
 	"proofbound review agent <commit> [--yes]",
+	"proofbound review fast-lane <commit> --sweep-out <file>   # the sweep job: runs the change's tests (sandbox it)",
+	"proofbound review fast-lane <commit> --sweep <file> --answers-out <file> [--base <rev>] [--run-id <id>]   # the verify job",
+	"proofbound review fast-lane <commit> --seal <file> [--run-id <id>]   # the seal job: signs only every promise Kept",
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
@@ -128,6 +131,7 @@ const (
 	commandWaiverSign
 	commandReportAgents
 	commandReportPromises
+	commandReviewFastLane
 )
 
 func parseCommand(args []string) command {
@@ -150,7 +154,9 @@ func parseCommand(args []string) command {
 		}
 		return commandInvalid
 	case len(args) >= 1 && args[0] == "check":
-		if _, _, _, ok := parseCheck(args); ok {
+		if plain, asJSON := checkJSONFlag(args); asJSON && hasFlag(plain, "--markdown") {
+			return commandInvalid
+		} else if _, _, _, ok := parseCheck(plain); ok {
 			return commandCheck
 		}
 		return commandInvalid
@@ -213,6 +219,11 @@ func parseCommand(args []string) command {
 		return commandReviewAgent
 	case len(args) == 3 && args[0] == "review" && args[1] == "seal" && args[2] != "":
 		return commandReviewSeal
+	case args0(args, "review", "fast-lane"):
+		if _, ok := parseFastLaneArgs(args); ok {
+			return commandReviewFastLane
+		}
+		return commandInvalid
 	case args0(args, "waiver", "sign"):
 		if _, _, _, _, ok := parseWaiverSign(args); ok {
 			return commandWaiverSign
@@ -311,6 +322,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			defer cancel()
 		}
 		err = runCommand(ctx, cmd, args, root, os.Getenv("DATABASE_URL"), stdout)
+	}
+	// `review fast-lane` (CLI-INV-151): 2 not eligible, 3 declined, 4 not independent.
+	var coded exitCodeError
+	if errors.As(err, &coded) {
+		fmt.Fprintf(stderr, "proofbound: %v\n", err)
+		return coded.code
 	}
 	if errors.Is(err, errBundleIncomplete) {
 		// Written, but some claiming commit is not VALID (mvp-4 spec §2.6): exit 3, not 1.
@@ -999,6 +1016,16 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		return reviewSealCarry(ctx, root, args[2], ran, fresh, cover, ledgerClarityCarry(root, ledger), output)
 	case commandKeysInit:
 		return keysInit(ctx, root, flagValue(args[2:], "--name"), output)
+	case commandReviewFastLane:
+		a, _ := parseFastLaneArgs(args)
+		sync := func() error {
+			var syncErr bytes.Buffer
+			if code := run(ctx, []string{"sync", "all"}, io.Discard, &syncErr); code != 0 {
+				return errors.New(strings.TrimSpace(syncErr.String()))
+			}
+			return nil
+		}
+		return reviewFastLane(ctx, root, databaseURL, a, sync, output)
 	case commandUI:
 		return runUI(ctx, root, databaseURL, args, output)
 	case commandKeysGitSign:
@@ -1026,13 +1053,14 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
 		return warrantyBundle(ctx, root, ledger, args[2], flagValue(args[3:], "-o"), output)
 	case commandCheck:
-		base, markdown, requireClaims, _ := parseCheck(args)
+		plain, asJSON := checkJSONFlag(args)
+		base, markdown, requireClaims, _ := parseCheck(plain)
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {
 			return err
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
-		return checkRange(ctx, root, ledger, base, markdown, requireClaims, output)
+		return checkRangeAs(ctx, root, ledger, base, markdown, requireClaims, asJSON, output)
 	case commandReportAgents:
 		// The agent track record (CLI-INV-74): computed from the same audit as the Audit room.
 		base, err := resolveCommit(ctx, root, args[2])
@@ -1725,4 +1753,13 @@ func reviewAgentFlagsOK(flags []string) bool {
 		seen[f] = true
 	}
 	return true
+}
+
+func hasFlag(args []string, flag string) bool {
+	for _, a := range args {
+		if a == flag {
+			return true
+		}
+	}
+	return false
 }

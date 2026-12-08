@@ -1,0 +1,182 @@
+# Proofbound's earned review fast lane (P9): a sample workflow. Contract:
+# docs/plans/p9-fast-lane-spec.md §4.1 in the Proofbound repository (CLI-INV-151, CLI-INV-152).
+#
+# Three jobs on fresh runners, because steps in one job share a filesystem, processes, $GITHUB_ENV,
+# $GITHUB_PATH and the token, so a step is not a boundary:
+#
+#   1. sweep   pull_request, NO secrets. Runs the change's own tests (C11) in a nested sandbox (a
+#              separate user, no network, an outcome directory the sandbox cannot write) and uploads
+#              the outcome, bound to the unit's commit ids.
+#   2. verify  workflow_run, the MODEL secret only (environment fast-lane-model). Never checks out the
+#              change as a working tree: HEAD is moved to the change with no files written. Runs the
+#              verifier command named in .proofbound/fast-lane.json and uploads the answers.
+#   3. seal    workflow_run, the fl- KEY only (environment fast-lane-seal). Runs no model and none of
+#              the change's code, re-derives eligibility, lane and independence itself, writes and
+#              signs the records, and pushes them to the pull request's branch.
+#
+# Put this file at the path the policy's "workflow" field names (.github/workflows/proofbound-fast-lane.yml
+# in the example policy). A change that touches it is never eligible, and the FL record names this
+# file's blob, which must equal the person's version the policy was read from.
+#
+# Setup:
+#   - Two environments, each with required reviewers or a branch rule that admits only workflow_run
+#     from the default branch:
+#       fast-lane-model  secret VERIFIER_API_KEY  (whatever your verifier command reads)
+#       fast-lane-seal   secret PROOFBOUND_FL_KEY (the private half of .proofbound/keys/fl-<name>.pub)
+#   - Pin PROOFBOUND_VERSION to a release that contains P9. workflow_run jobs always run the default
+#     branch's copy of this file, so a pull request cannot change what the verify and seal jobs run.
+#   - The seal job pushes to the pull request's branch with this workflow's token, so it works for
+#     branches in this repository; pull requests from forks go to a person.
+#
+# This is a sample. It is configuration nobody has run on GitHub yet (the demo, demo-fast-lane.sh,
+# runs the same three commands locally); adapt the sandbox line to your runner.
+name: proofbound-fast-lane
+on:
+  pull_request:
+  workflow_run:
+    workflows: [proofbound-fast-lane]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  PROOFBOUND_VERSION: latest   # pin a release tag that contains P9, for example v0.4.0
+
+jobs:
+  sweep:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install proofbound (outside the checkout)
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+      - name: Sweep in a sandbox (separate user, no network)
+        env:
+          PB: ${{ runner.temp }}/proofbound-bin/proofbound
+          OUT: ${{ runner.temp }}/outcome
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sudo useradd --create-home sandbox
+          sudo cp -a "$GITHUB_WORKSPACE" /home/sandbox/repo
+          sudo chown -R sandbox: /home/sandbox/repo
+          mkdir -p "$OUT"   # owned by the runner user: the sandbox cannot write it
+          # The outcome is written inside the sandbox's own directory, then copied out by this user.
+          sudo unshare --net -- sudo -u sandbox -H sh -c \
+            'cd /home/sandbox/repo && git config --global --add safe.directory /home/sandbox/repo &&
+             "$0" review fast-lane "$1" --sweep-out /home/sandbox/sweep.json' "$PB" "$HEAD_SHA" || true
+          sudo cat /home/sandbox/sweep.json >"$OUT/sweep.json"
+          echo "$HEAD_SHA" >"$OUT/head-sha"
+          echo "${{ github.event.pull_request.number }}" >"$OUT/pr-number"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fast-lane-sweep
+          path: ${{ runner.temp }}/outcome/
+
+  verify:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: fast-lane-model
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      head_sha: ${{ steps.unit.outputs.head_sha }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-lane-sweep
+          path: ${{ runner.temp }}/outcome
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Install proofbound
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
+      - id: unit
+        name: Fetch the change's git objects (no working tree of the change)
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+        run: |
+          [ "$(cat "$RUNNER_TEMP/outcome/head-sha")" = "$HEAD_SHA" ] || { echo "artifact is for another commit"; exit 1; }
+          git init -q repo && cd repo
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$REPO"
+          git fetch -q --no-tags origin '+refs/heads/*:refs/remotes/origin/*' "$HEAD_SHA"
+          git update-ref --no-deref HEAD "$HEAD_SHA"   # HEAD names the change; no file is checked out
+          echo "head_sha=$HEAD_SHA" >>"$GITHUB_OUTPUT"
+      - name: Verify (the verifier command from the policy's person's version)
+        working-directory: repo
+        env:
+          VERIFIER_API_KEY: ${{ secrets.VERIFIER_API_KEY }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BASE: origin/${{ github.event.repository.default_branch }}
+        run: |
+          set +e
+          proofbound review fast-lane "$HEAD_SHA" --sweep "$RUNNER_TEMP/outcome/sweep.json" \
+            --base "$BASE" --answers-out "$RUNNER_TEMP/outcome/answers.json"
+          code=$?
+          # 2 = not eligible, 3 = declined, 4 = not independent: the change goes to a person.
+          case $code in 0) ;; 2|3|4) echo "::notice::the fast lane did not take this change (exit $code); it goes to a person" ;; *) exit "$code" ;; esac
+          echo "$code" >"$RUNNER_TEMP/outcome/verify-exit"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fast-lane-answers
+          path: ${{ runner.temp }}/outcome/
+
+  seal:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: fast-lane-seal
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fast-lane-answers
+          path: ${{ runner.temp }}/outcome
+      - name: Stop unless the verifier said Kept
+        run: '[ "$(cat "$RUNNER_TEMP/outcome/verify-exit")" = 0 ] || { echo "nothing to seal"; exit 0; }'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+      - name: Install proofbound (main's pinned release; nothing from the change is built or run)
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
+      - name: Seal and push the records
+        env:
+          PROOFBOUND_FL_KEY: ${{ secrets.PROOFBOUND_FL_KEY }}
+          HEAD_SHA: ${{ needs.verify.outputs.head_sha }}
+        run: |
+          [ "$(cat "$RUNNER_TEMP/outcome/verify-exit")" = 0 ] || exit 0
+          [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "the branch moved since the sweep; nothing sealed"; exit 0; }
+          key="$RUNNER_TEMP/fl-key"; umask 077; printf '%s\n' "$PROOFBOUND_FL_KEY" >"$key"
+          PROOFBOUND_KEY="$key" proofbound review fast-lane "$HEAD_SHA" --seal "$RUNNER_TEMP/outcome/answers.json"
+          rm -f "$key"
+          git config user.name "proofbound-fast-lane"
+          git config user.email "proofbound-fast-lane@users.noreply.github.com"
+          git add -f docs/verification/verdicts gates
+          git commit -q -m "proofbound: fast-lane review of ${HEAD_SHA:0:12}"
+          git push origin "HEAD:${{ github.event.workflow_run.head_branch }}"

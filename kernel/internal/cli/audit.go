@@ -104,9 +104,11 @@ type auditCounts struct {
 // auditReport is the transcript (everything here) plus, outside the transcript, what only this
 // machine knows: the actor, the attestations read back and a sync error.
 type auditReport struct {
-	Schema     string           `json:"schema"`
-	Base       string           `json:"base"`
-	Head       string           `json:"head"`
+	Schema string `json:"schema"`
+	Base   string `json:"base"`
+	Head   string `json:"head"`
+	// Lanes are the fast lane's agent lanes at HEAD (P9 §6), absent where the fast lane is not used.
+	Lanes      *laneReport      `json:"lanes,omitempty"`
 	Headline   string           `json:"headline"`
 	Counts     auditCounts      `json:"counts"`
 	Commits    []auditCommit    `json:"commits"`
@@ -461,6 +463,10 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 		return rep, err
 	}
 	rep.Controls = []auditControl{c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12}
+	// C13: the fast lane (P9 §6), only where the repository uses it.
+	if rep.Lanes = auditLanes(ctx, root, ledger, rep.Head); rep.Lanes != nil {
+		rep.Controls = append(rep.Controls, fastLaneAuditControl(&rep, except))
+	}
 	if rep.Counts.Total == 0 {
 		// An empty range holds nothing: no control can be held in it (spec review F5).
 		for i := range rep.Controls {

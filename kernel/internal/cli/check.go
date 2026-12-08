@@ -62,6 +62,37 @@ func parseCheck(args []string) (base string, markdown, requireClaims, ok bool) {
 // checkRange reports, for every commit in base..HEAD that claims an sdd change, whether its
 // readiness gate is PASS, using only reads: git, the gate files at HEAD, and the ledger (CHK-1..3).
 func checkRange(ctx context.Context, root string, ledger *store.Store, base string, markdown, requireClaims bool, output io.Writer) error {
+	return checkRangeAs(ctx, root, ledger, base, markdown, requireClaims, false, output)
+}
+
+// checkJSON is `check --json` (P9 §7): the headline, each commit's state and reason, and the fast
+// lane's lanes at HEAD, for a fleet supervisor. The exit code is check's.
+type checkJSON struct {
+	Schema    string          `json:"schema"`
+	Headline  string          `json:"headline"`
+	Warranted bool            `json:"warranted"`
+	Commits   []checkJSONLine `json:"commits"`
+	Lanes     *laneReport     `json:"lanes,omitempty"`
+}
+
+type checkJSONLine struct {
+	Commit string `json:"commit"`
+	Claims string `json:"claims,omitempty"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// checkJSONFlag removes one --json from args, saying whether it was there.
+func checkJSONFlag(args []string) ([]string, bool) {
+	for i, a := range args {
+		if i >= 2 && a == "--json" {
+			return append(append([]string{}, args[:i]...), args[i+1:]...), true
+		}
+	}
+	return args, false
+}
+
+func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base string, markdown, requireClaims, asJSON bool, output io.Writer) error {
 	// The base is resolved to one SHA, once, for the range, the keys and every rule (CLI-INV-98).
 	baseSHA := base
 	if sha, err := resolveCommit(ctx, root, base); err == nil {
@@ -133,9 +164,19 @@ func checkRange(ctx context.Context, root string, ledger *store.Store, base stri
 			return err
 		}
 	}
-	if markdown {
+	switch {
+	case asJSON:
+		out := checkJSON{Schema: "proofbound.check.v1", Headline: headline, Warranted: warranted, Commits: []checkJSONLine{}, Lanes: auditLanes(ctx, root, ledger, "HEAD")}
+		for _, l := range lines {
+			out.Commits = append(out.Commits, checkJSONLine{Commit: l.commit, Claims: l.claims, State: l.state, Reason: l.reason})
+		}
+		var raw []byte
+		if raw, err = json.MarshalIndent(out, "", "  "); err == nil {
+			_, err = fmt.Fprintln(output, string(raw))
+		}
+	case markdown:
 		err = writeCheckMarkdown(output, headline, lines, drift.String())
-	} else {
+	default:
 		err = writeCheckPlain(output, headline, lines, drift.String())
 	}
 	if err != nil {

@@ -126,6 +126,17 @@ in `.proofbound/agent-review.json`, or for one session with `proofbound ui --no-
 Try it in the [live agent demo](releases/r3/DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional);
 the full contract is [agent-reviewer-spec.md](plans/agent-reviewer-spec.md).
 
+## Can an agent's change be warranted without a person reading it?
+
+Only through the earned review fast lane, which is off until a person commits
+`.proofbound/fast-lane.json`. An agent key (`ag-…`) earns a lane with a run of kept person reviews; then
+a small change of its, fully caught by its tests and inside its area, can be sealed in CI by a verifier
+key (`fl-…`) from another model family whose answer is every promise Kept. That review is the
+verifier's, never a person's: the Review bench lists it with **Override: review it yourself**, a person's
+review of the same commit always governs (and closes the lane if it disagrees), some are picked for
+spot checks, and the warranty names the review's kind. See [the quickstart section](quickstart.md#the-earned-review-fast-lane-optional-off-by-default)
+and [the fast-lane spec](plans/p9-fast-lane-spec.md).
+
 ## What does a team set up, and what does each person do?
 
 - **Once per repository:** `proofbound init` (commit it), the pull-request check made required, the spec

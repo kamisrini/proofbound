@@ -143,8 +143,8 @@ func writeNew(output io.Writer, dir, rel, content string, mode os.FileMode) erro
 
 // trackedProofbound are the .gitignore exceptions for the committed files under .proofbound/, which
 // init ignores as a whole: the profile, keys, waivers and the person-committed settings (R2-F20:
-// acceptance.json was missing, so `git add` refused it).
-var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath}
+// acceptance.json was missing, so `git add` refused it; P9 adds the fast-lane policy).
+var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath, "!" + fastLanePath}
 
 // upgradeGitignore is `keys init`'s .gitignore step (CLI-INV-121): the committed files' exceptions
 // when git ignores Proofbound's files here (init's `.proofbound/*`, written by an older init or by
@@ -721,6 +721,21 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 	short := draft.Commit[:12]
 	files := map[string][]byte{}
 	var order []string
+	// P9 §5: a person's review of a fast-lane commit (an override or a spot check) adds its own
+	// verdicts after the fast lane's and reuses the unit's TESTS, AREA and PROV records and readiness
+	// gate, which the fast-lane seal already wrote; it never rewrites them.
+	overriding := headBlob(ctx, root, "HEAD", fastLaneRecordPath(draft.Commit)) != nil
+	ovFrom, rrFrom := 0, 0
+	if overriding {
+		ovFrom, rrFrom = nextRecordIndex(root, "OV-"+short+"-"), nextRecordIndex(root, "RR-"+short+"-")
+	}
+	kept := func(rel string) bool {
+		if !overriding {
+			return false
+		}
+		_, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel)))
+		return err == nil
+	}
 	add := func(rel string, data []byte) error {
 		if _, ok := files[rel]; ok {
 			return fmt.Errorf("seal: two artifacts would be written to %s", rel)
@@ -759,7 +774,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 			outcomes = append(outcomes, connectorreviews.RequirementReviewOutcome{ObligationID: o.ObligationID, Outcome: o.Outcome, Finding: strings.TrimSpace(o.Finding)})
 		}
 		sort.Slice(outcomes, func(a, b int) bool { return outcomes[a].ObligationID < outcomes[b].ObligationID })
-		id := fmt.Sprintf("RR-%s-%d", short, i+1)
+		id := fmt.Sprintf("RR-%s-%d", short, rrFrom+i+1)
 		path := "docs/verification/verdicts/" + id + ".md"
 		data, err := sealArtifact(path, func(digest string) any {
 			return connectorreviews.RequirementReview{Schema: "proofbound.requirement-review.v1", ReviewID: id, Requirement: review.Requirement, DeclaredReviewer: reviewer, Outcomes: outcomes, ArtifactPath: path, ArtifactSHA256: digest}
@@ -813,7 +828,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 				return err
 			}
 		}
-		id := fmt.Sprintf("OV-%s-%d", short, i+1)
+		id := fmt.Sprintf("OV-%s-%d", short, ovFrom+i+1)
 		path := "docs/verification/verdicts/" + id + ".md"
 		data, err := sealArtifact(path, func(digest string) any {
 			return connectorreviews.ObligationVerdict{Schema: "proofbound.obligation-verdict.v2", VerdictID: id, Status: status, DeclaredReviewer: reviewer, ReviewedCommit: draft.Commit, ChangeIntent: verdict.ChangeIntent, Requirements: requirements, Obligations: obligations, Findings: []connectorreviews.Finding{}, ArtifactPath: path, ArtifactSHA256: digest}
@@ -828,7 +843,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 			return err
 		}
 	}
-	if len(areaDecisions) > 0 {
+	if len(areaDecisions) > 0 && !kept(areaRecordPath(draft.Commit)) {
 		data, err := unitAreaRecordBytes(unit, pbwarranty.KeyName(reviewer), areaDecisions, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
@@ -837,7 +852,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 			return err
 		}
 	}
-	if tests.Declared {
+	if tests.Declared && !kept(testsRecordPath(draft.Commit)) {
 		data, err := unitTestsRecordBytes(unit, pbwarranty.KeyName(reviewer), tests, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
@@ -848,7 +863,7 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 	}
 	// PROV is written only when the reviewer signs: an unsigned record never verifies, and C12 would
 	// turn every keyless seal into an exception (review F1).
-	if signer != nil {
+	if signer != nil && !kept(provRecordPath(draft.Commit)) {
 		data, err := unitProvRecordBytes(unit, pbwarranty.KeyName(reviewer), prov, signer, time.Now().UTC().Format(time.RFC3339))
 		if err != nil {
 			return err
@@ -888,8 +903,10 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 		}
 	}
 	gate := fmt.Sprintf(`{"schema":"proofbound.gate.v1","id":"ready-%s","description":"readiness of commit %s","expires":"2099-01-01","mode":"canary","rule":"intent-delivery-readiness","scope_commit":"%s"}`+"\n", short, short, draft.Commit)
-	if err := add("gates/ready-"+short+".yaml", []byte(gate)); err != nil {
-		return err
+	if !kept("gates/ready-" + short + ".yaml") {
+		if err := add("gates/ready-"+short+".yaml", []byte(gate)); err != nil {
+			return err
+		}
 	}
 	var written []string
 	undo := func(err error) error {
@@ -1120,4 +1137,18 @@ func outcomeKey(o connectorreviews.ObligationOutcome) string {
 
 func referenceSortKey(r connectorintent.Reference) string {
 	return r.RecordKind + "\x00" + r.Source + "\x00" + r.RecordID + "\x00" + r.ArtifactSHA256 + "\x00" + r.Relation
+}
+
+// nextRecordIndex is the highest n of verdicts/<prefix><n>.md in the working tree: a person's review
+// of a fast-lane commit numbers its records after the fast lane's (P9 §5).
+func nextRecordIndex(root, prefix string) int {
+	n := 0
+	matches, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(verdictsDir), prefix+"*.md"))
+	for _, m := range matches {
+		var i int
+		if _, err := fmt.Sscanf(strings.TrimSuffix(strings.TrimPrefix(filepath.Base(m), prefix), ".md"), "%d", &i); err == nil && i > n {
+			n = i
+		}
+	}
+	return n
 }

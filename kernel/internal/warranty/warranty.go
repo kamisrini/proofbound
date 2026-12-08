@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strings"
 
 	connectorintent "github.com/kamisrini/proofbound/kernel/internal/connector/intent"
 	"github.com/kamisrini/proofbound/kernel/internal/connector/reviews"
@@ -26,6 +27,28 @@ const Schema = "proofbound.warranty.v1"
 // of its commit's review, and, for a review of the whole change, the commits it fixed forward
 // (W-INV-14, docs/plans/fix-forward-spec.md §4, §12). A v1 body never carries those fields.
 const SchemaV2 = "proofbound.warranty.v2"
+
+// SchemaV3 adds each review's kind (W-INV-16, docs/plans/p9-fast-lane-spec.md §6): `person`, or
+// `fast-lane` with the verifier key, its model family and its FL record, so a buyer sees which promises
+// no person read. A v3 body may carry every v2 field; a v1 or v2 body never carries kinds.
+const SchemaV3 = "proofbound.warranty.v3"
+
+// Review kinds (W-INV-16).
+const (
+	KindPerson   = "person"
+	KindFastLane = "fast-lane"
+)
+
+// ReviewKind is the kind of one cited review or verdict artifact. The kind follows from the reviewer's
+// key name (an fl- key is a verifier's) and, for the fast lane, a verifying FL record: never from a
+// field the signer chose (the CLI's verification against a clone checks the record).
+type ReviewKind struct {
+	Artifact    string     `json:"artifact"`
+	Kind        string     `json:"kind"`
+	VerifierKey string     `json:"verifier_key,omitempty"`
+	Family      string     `json:"family,omitempty"`
+	FLRecord    *RecordRef `json:"fl_record,omitempty"`
+}
 
 // RecordRef cites one committed record by path and the sha256 of its bytes.
 type RecordRef struct {
@@ -61,6 +84,8 @@ type Body struct {
 	Dropped      []Dropped   `json:"dropped,omitempty"`
 	FixFwdRecord *RecordRef  `json:"fixfwd_record,omitempty"`
 	Records      []RecordRef `json:"records,omitempty"`
+	// v3 only (W-INV-16): one kind per cited review and verdict, sorted by artifact path.
+	Kinds []ReviewKind `json:"kinds,omitempty"`
 }
 
 // Signature is the ed25519 public key and signature, both hex.
@@ -132,13 +157,31 @@ var hex64RE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // sorted unique 40-hex shas and need a FIXFWD record, dropped names covered commits, and records are
 // sorted unique paths with 64-hex digests.
 func checkV2Fields(b Body) error {
+	// W-INV-16 (code review M1): only a v3 body may cite a verifier's or an agent's review, because only
+	// v3 names its kind; a v1 or v2 body would let its reader take it for a person's.
+	if b.Schema == Schema || b.Schema == SchemaV2 {
+		for _, name := range reviewersOf(b) {
+			if k := KeyName(name); strings.HasPrefix(k, "fl-") || strings.HasPrefix(k, "ag-") {
+				return fmt.Errorf("a %s body cites a review by %q, a verifier's or an agent's key; only %s names a review's kind", b.Schema, name, SchemaV3)
+			}
+		}
+	}
 	if b.Schema == Schema {
-		if b.Covers != nil || b.Dropped != nil || b.FixFwdRecord != nil || b.Records != nil {
+		if b.Covers != nil || b.Dropped != nil || b.FixFwdRecord != nil || b.Records != nil || b.Kinds != nil {
 			return errors.New("a v1 body carries a v2 field")
 		}
 		return nil
 	}
-	if b.Schema != SchemaV2 {
+	switch b.Schema {
+	case SchemaV2:
+		if b.Kinds != nil {
+			return errors.New("a v2 body carries kinds, a v3 field")
+		}
+	case SchemaV3:
+		if err := checkKinds(b); err != nil {
+			return err
+		}
+	default:
 		return fmt.Errorf("schema %q", b.Schema)
 	}
 	for i, c := range b.Covers {
@@ -397,4 +440,54 @@ func CheckRule(b Body) error {
 		return errors.New(missing[0])
 	}
 	return nil
+}
+
+// checkKinds is W-INV-16's shape: exactly one kind per cited review and verdict artifact, sorted by
+// artifact path; a person's kind names no verifier and its reviewer's key is no fl- or ag- key; a
+// fast-lane kind names the reviewer's own fl- key, a family and the FL record with its digest.
+func checkKinds(b Body) error {
+	reviewer := map[string]string{}
+	for _, r := range b.Reviews {
+		reviewer[r.ArtifactPath] = r.DeclaredReviewer
+	}
+	for _, v := range b.Verdicts {
+		reviewer[v.ArtifactPath] = v.DeclaredReviewer
+	}
+	if len(b.Kinds) != len(reviewer) {
+		return errors.New("kinds do not name every cited review and verdict exactly once")
+	}
+	for i, k := range b.Kinds {
+		who, ok := reviewer[k.Artifact]
+		if !ok || (i > 0 && b.Kinds[i-1].Artifact >= k.Artifact) {
+			return errors.New("kinds are not one per cited artifact, sorted by path")
+		}
+		name := KeyName(who)
+		switch k.Kind {
+		case KindPerson:
+			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
+				return fmt.Errorf("%s is not a person's review", k.Artifact)
+			}
+		case KindFastLane:
+			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family == "" || k.FLRecord == nil || k.FLRecord.Path == "" || !hex64RE.MatchString(k.FLRecord.SHA256) {
+				return fmt.Errorf("%s is not a fast-lane review by its verifier key", k.Artifact)
+			}
+		default:
+			return fmt.Errorf("%s has kind %q", k.Artifact, k.Kind)
+		}
+	}
+	return nil
+}
+
+// KindOf is the kind a cited artifact's review has in b: from its v3 kinds when present, else from its
+// reviewer's key name alone (a v1 or v2 body names no kind).
+func KindOf(b Body, artifact, reviewer string) string {
+	for _, k := range b.Kinds {
+		if k.Artifact == artifact {
+			return k.Kind
+		}
+	}
+	if strings.HasPrefix(KeyName(reviewer), "fl-") {
+		return KindFastLane
+	}
+	return KindPerson
 }

@@ -415,7 +415,8 @@ func nowItems(rep auditReport, promises []promiseChange, states map[string]commi
 			items = append(items, nowItem{Kind: "uncovered", Commit: e.Commit, Title: "Code without a spec", Why: e.Text, Command: step.Command, Link: step.Link})
 		}
 	}
-	seenCode := map[string]bool{} // intent + R: one code-changed item each (CLI-INV-144)
+	items = append(items, fastLaneNowItems(rep)...) // P9 §6: spot checks, and the rest grouped
+	seenCode := map[string]bool{}                   // intent + R: one code-changed item each (CLI-INV-144)
 	for _, pc := range promises {
 		for _, p := range pc.Promises {
 			at := uiLink(base, "/promises", "#", "p-"+pc.Change+"-"+p.ID)

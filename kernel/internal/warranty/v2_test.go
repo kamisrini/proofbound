@@ -49,7 +49,7 @@ func TestWarrantyV2Shape(t *testing.T) {
 		"a drop of a commit not covered": func(b *Body) { b.Dropped[0].Commit = strings.Repeat("3", 40) },
 		"records not sorted":             func(b *Body) { b.Records[0], b.Records[1] = b.Records[1], b.Records[0] },
 		"a record with no digest":        func(b *Body) { b.Records[0].SHA256 = "x" },
-		"an unknown schema":              func(b *Body) { b.Schema = "proofbound.warranty.v3" },
+		"an unknown schema":              func(b *Body) { b.Schema = "proofbound.warranty.v9" },
 	} {
 		b := v2()
 		mutate(&b)

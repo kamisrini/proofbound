@@ -92,6 +92,16 @@ type signedRange struct {
 	baseKeys, headKeys map[string]ed25519.PublicKey
 	sigs               map[string][2]string
 	changed            []changedRecord
+	// ledger, when set, lets a fast-lane verdict be judged (CLI-INV-153); fastLane memoizes that
+	// judgment per commit and headSigned the verdicts at HEAD by signer.
+	ledger     *store.Store
+	fastLane   map[string]string
+	headSigned map[string][]string
+	// sealUnits and sealSeals are the seals that hold at HEAD, and sealInner each seal's judgment
+	// without the range rule (code review H1), memoized.
+	sealUnits map[string]bool
+	sealSeals map[string]string
+	sealInner map[string]string
 }
 
 // changedRecord is one path under docs/verification/verdicts/ that a commit in base..HEAD added,
@@ -166,7 +176,9 @@ func recordChanges(ctx context.Context, root, base, head string) ([]changedRecor
 		}
 		parents = parents[1:]
 		for path, c := range byPath {
-			at := func(rev string) string { return strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", rev+":"+path)) }
+			at := func(rev string) string {
+				return strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "-q", rev+":"+path))
+			}
 			kept := at(m)
 			if kept == "" {
 				continue
@@ -342,7 +354,18 @@ func (s *signedRange) signedReviewsReason(ctx context.Context, x string, targets
 		// A verdict about x changed in this range must itself be signed by its declared, independent
 		// reviewer: a forged verdict blocks, never sits ignored beside a signed one (review F1).
 		if v, err := connectorreviews.ParseObligationVerdict(c.path, data); err == nil {
-			if why := s.rowReason(ctx, reviewRow{kind: "OV", path: c.path, digest: v.ArtifactSHA256, reviewer: v.DeclaredReviewer}, roles); why != "" {
+			row := reviewRow{kind: "OV", path: c.path, digest: v.ArtifactSHA256, reviewer: v.DeclaredReviewer}
+			if isVerifierKey(pbwarranty.KeyName(v.DeclaredReviewer)) {
+				// An fl- verdict is judged by the fast-lane rules, never rowReason's (round 2 M-d); one a
+				// person's verdict voids neither counts nor blocks.
+				if !s.fastLaneVoided(ctx, x) {
+					if why := s.fastLaneRowReason(ctx, x, row); why != "" {
+						return why
+					}
+				}
+				continue
+			}
+			if why := s.rowReason(ctx, row, roles); why != "" {
 				return why
 			}
 		}
@@ -352,7 +375,15 @@ func (s *signedRange) signedReviewsReason(ctx context.Context, x string, targets
 			first := ""
 			counted := false
 			for _, r := range rows {
-				why := s.rowReason(ctx, r, roles)
+				var why string
+				if r.kind == "OV" && isVerifierKey(pbwarranty.KeyName(r.reviewer)) {
+					why = s.fastLaneRowReason(ctx, x, r)
+					if why == "" && s.fastLaneVoided(ctx, x) {
+						why = "fast-lane verdict voided: a person reviewed " + x[:12] + ", and a person's verdict always outranks the fast lane"
+					}
+				} else {
+					why = s.rowReason(ctx, r, roles)
+				}
 				if why == "" {
 					counted = true
 					break
@@ -405,6 +436,11 @@ func (s *signedRange) rowReason(ctx context.Context, r reviewRow, roles map[stri
 	}
 	name := pbwarranty.KeyName(r.reviewer)
 	shown := printableUnit(r.reviewer)
+	if isMachineKey(name) {
+		// CLI-INV-148: fl- and ag- keys are a verifier's and an agent's, by name alone; neither is ever a
+		// person's review, whatever the policy says.
+		return "review by " + shown + ", a verifier or agent key (fl-/ag-), never counts as a person's review; a person must review it"
+	}
 	baseKey, headKey := s.baseKeys[name], s.headKeys[name]
 	switch {
 	case name == "" || baseKey == nil || (headKey != nil && !headKey.Equal(baseKey)):
@@ -460,6 +496,7 @@ func applySignedReviews(ctx context.Context, root string, ledger *store.Store, b
 			if s, err = newSignedRange(ctx, root, base); err != nil {
 				return err
 			}
+			s.ledger = ledger
 		}
 		targets, err := reviewTargets(ctx, ledger, l.commit)
 		if err != nil {
@@ -526,6 +563,7 @@ func exportSignedReviewsReason(ctx context.Context, root string, ledger *store.S
 	if err != nil {
 		return "", err
 	}
+	s.ledger = ledger
 	targets, err := reviewTargets(ctx, ledger, x)
 	if err != nil {
 		return "", err

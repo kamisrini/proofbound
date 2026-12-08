@@ -48,7 +48,14 @@ func sshWireKey(pub ed25519.PublicKey) string {
 // name). A GPG signature, or one by an undeclared key, is "unchecked"; without ssh-keygen nothing can
 // be checked and every signed commit is "unchecked".
 func commitSignatures(ctx context.Context, root, base string) (map[string][2]string, error) {
-	keys := declaredKeys(ctx, root, "HEAD")
+	return signaturesAt(ctx, root, "HEAD", []string{base + "..HEAD"})
+}
+
+// signaturesAt is commitSignatures generalized (P9 §2, CLI-INV-149): it checks the commits revs
+// selects (git log's revision arguments, e.g. a range, or a commit and all its ancestors) against the
+// keys declared at keysRev, so a lane computed at a point X uses X's keys for the whole history.
+func signaturesAt(ctx context.Context, root, keysRev string, revs []string) (map[string][2]string, error) {
+	keys := declaredKeys(ctx, root, keysRev)
 	dir, err := os.MkdirTemp("", "proofbound-signers-")
 	if err != nil {
 		return nil, err
@@ -64,7 +71,8 @@ func commitSignatures(ctx context.Context, root, base string) (map[string][2]str
 		return nil, err
 	}
 	// gpg.program points nowhere, so a GPG signature can never read as a declared key (F5).
-	cmd := exec.CommandContext(ctx, "git", "-C", root, "-c", "gpg.ssh.allowedSignersFile="+signers, "-c", "gpg.program=proofbound-no-gpg", "log", "--format=%H%x00%G?%x00%GS%x1e", base+"..HEAD", "--")
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "-c", "gpg.ssh.allowedSignersFile="+signers, "-c", "gpg.program=proofbound-no-gpg", "log", "--format=%H%x00%G?%x00%GS%x1e")
+	cmd.Args = append(append(cmd.Args, revs...), "--")
 	cmd.Env = repositoryGitEnv()
 	out, err := cmd.Output()
 	if err != nil {

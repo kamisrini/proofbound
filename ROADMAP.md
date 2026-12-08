@@ -345,7 +345,7 @@ green, payoff [demo-living-promises.sh](docs/releases/p8/demo-living-promises.sh
 measurement on a real OpenSpec or Spec Kit repository with signed reviews
 ([docs/releases/p8/README.md](docs/releases/p8/README.md)); the owner has not yet run it.
 
-## P9 — The earned review fast lane (approved in principle 2026-12-07)
+## P9 — The earned review fast lane (built 2026-12-08; spec `docs/plans/p9-fast-lane-spec.md`, demo `docs/releases/p9/demo-fast-lane.sh`)
 
 **The 2028 problem:** generation is nearly free and agent fleets produce far more changes than
 people could ever review, so a rule that every change waits for a person either stops delivery or

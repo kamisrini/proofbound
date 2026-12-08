@@ -56,6 +56,7 @@ func (s *uiServer) serveNow(w http.ResponseWriter, r *http.Request) {
 	}
 	s.withSteps(r.Context(), &v)
 	p := nowPage{V: v, Head: v.Report.Head, Items: nowItems(v.Report, v.Promises, v.States, v.Steps), Worktrees: worktreeTasks(r.Context(), s.root), Commits: v.Report.Commits}
+	p.Items = append(p.Items, fastLaneDeclines(s.root, v.Report.Base, waitingCommits(v.Report))...)
 	if p.Worktrees == nil {
 		p.Worktrees = []worktreeTask{}
 	}
@@ -224,6 +225,10 @@ type reviewPage struct {
 	Folded *foldedNote              `json:"folded,omitempty"`
 	Named  map[string]*promiseLines `json:"-"`
 	View   *reviewedView            `json:"reviewed_commit,omitempty"`
+	// FastLane is the bench's "Fast lane" section, newest first, and Override the fast-lane seal the
+	// open commit overrides (P9 §5, §6).
+	FastLane []benchFastLane `json:"fast_lane,omitempty"`
+	Override *laneSeal       `json:"override,omitempty"`
 }
 
 // reviewedItem is one entry of the bench's Reviewed list.
@@ -246,19 +251,17 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		s.renderError(w, r, status, err)
 		return
 	}
-	waiting := map[string]bool{}
-	for _, c := range v.Report.Controls {
-		if c.ID == "C1" {
-			for _, e := range c.Evidence {
-				if strings.HasPrefix(e.Text, checkNoReview+":") {
-					waiting[e.Commit] = true
-				}
-			}
-		}
-	}
+	waiting := waitingCommits(v.Report)
 	var shas []string
 	for sha := range waiting {
 		shas = append(shas, sha)
+	}
+	// P9 §5: a fast-lane commit no person has reviewed opens for an override, like a waiting one.
+	var override *laneSeal
+	if sha := r.URL.Query().Get("commit"); sha != "" && r.URL.Query().Get("override") == "1" && !waiting[sha] {
+		if override = overrideSeal(v.Report.Lanes, sha); override != nil {
+			shas = append(shas, sha)
+		}
 	}
 	drafts, err := s.draftsOf(r.Context(), v, shas)
 	if err != nil {
@@ -266,6 +269,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
+	p.FastLane = fastLaneBench(r.Context(), s.root, v.Report.Lanes, v.Link)
 	if v.Actor.Fingerprint != "" && v.Actor.Problem == "" {
 		p.Signer = v.Actor.Name + " (key " + v.Actor.Fingerprint + ")"
 	}
@@ -363,7 +367,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		d, ok := drafts[sha]
 		// A reviewed commit opens read-only, from the records at HEAD; never its local draft (CLI-INV-91).
-		if st, reviewed := v.States[sha]; found != nil && !waiting[sha] && reviewed && st.Status != "" {
+		if st, reviewed := v.States[sha]; found != nil && !waiting[sha] && override == nil && reviewed && st.Status != "" {
 			statements := map[string]string{}
 			for _, pc := range v.Promises {
 				if pc.Change == st.Change {
@@ -450,8 +454,15 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		} else {
 			p.AgentWhy = why
 		}
-		// An answer is shown only while it still fits the questions (spec §1.6).
-		if d.Agent != nil && checkDraftAgent(d.Agent, d) == nil {
+		// An answer is shown only while it still fits the questions (spec §1.6). An override shows the
+		// fast-lane verifier's answers instead, never pre-selected and never recorded (P9 §5).
+		if override != nil {
+			p.Override = override
+			p.AgentOn, p.AgentWhy = false, "not asked on an override: the fast-lane verifier's answers sit beside each question instead"
+			if rv, by := overrideAgent(*override); rv != nil {
+				p.Agent, p.AgentBy = rv, by
+			}
+		} else if d.Agent != nil && checkDraftAgent(d.Agent, d) == nil {
 			p.Agent, p.AgentBy = d.Agent, map[string]agentItem{}
 			for _, it := range d.Agent.Answer.Answers {
 				p.AgentBy[it.Question] = it
@@ -745,8 +756,10 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		return
 	}
 	// Only a commit waiting for review: a reviewed one's code is never run, nor its draft overwritten,
-	// from the bench (code review F2).
-	if !waitingForReview(v.Report, req.Commit) {
+	// from the bench (code review F2). A fast-lane commit no person has reviewed may be overridden
+	// (P9 §5); asking the agent reviewer is not part of an override.
+	overriding := !waitingForReview(v.Report, req.Commit) && overrideSeal(v.Report.Lanes, req.Commit) != nil && act != "agent"
+	if !waitingForReview(v.Report, req.Commit) && !overriding {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "that commit is not waiting for review"})
 		return
 	}
@@ -1346,4 +1359,19 @@ func (s *uiServer) foldQueue(ctx context.Context, v uiView, p *reviewPage) (map[
 	}
 	p.Queue = queue
 	return under, nil
+}
+
+// waitingCommits are the commits the period's readiness gate reads NO REVIEW for.
+func waitingCommits(rep auditReport) map[string]bool {
+	waiting := map[string]bool{}
+	for _, c := range rep.Controls {
+		if c.ID == "C1" {
+			for _, e := range c.Evidence {
+				if strings.HasPrefix(e.Text, checkNoReview+":") {
+					waiting[e.Commit] = true
+				}
+			}
+		}
+	}
+	return waiting
 }

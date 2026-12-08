@@ -59,6 +59,9 @@ type trackReport struct {
 	Head     string         `json:"head"`
 	Agents   []trackAgent   `json:"agents"`
 	Sessions []trackSession `json:"sessions"`
+	// Lanes are each agent key's fast lane at HEAD with its fast-lane counts (P9 §6), absent where
+	// the repository does not use the fast lane.
+	Lanes []agentLane `json:"lanes,omitempty"`
 }
 
 // reviewStatus is a claimed commit's review at HEAD: ACCEPTABLE, NEEDS_WORK (any verdict), or "" when
@@ -95,6 +98,9 @@ func reviewStatus(ctx context.Context, root, head, sha string, verdictFiles []st
 // counts are exactly what C10, C11 and C12 trusted (rep.track), never a second reading of the records.
 func computeTrack(ctx context.Context, root string, rep auditReport) trackReport {
 	tr := trackReport{Schema: trackSchema, Base: rep.Base, Head: rep.Head, Agents: []trackAgent{}, Sessions: []trackSession{}}
+	if rep.Lanes != nil {
+		tr.Lanes = append([]agentLane{}, rep.Lanes.Lanes...)
+	}
 	verdicts := strings.Split(strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "-r", "--name-only", rep.Head, "--", "docs/verification/verdicts/")), "\n")
 	open := map[string]int{}
 	for _, e := range rep.Exceptions {
@@ -226,6 +232,20 @@ func writeTrack(w io.Writer, tr trackReport) error {
 	for _, a := range tr.Agents {
 		if err := p("%s (agent)\n  commits %d: %d claimed a spec, %d changed code without one\n  review of the claimed: %d ACCEPTABLE, %d NEEDS_WORK, %d reviewed but not independent, %d not reviewed\n  hunks outside the spec's area: %d (%d rejected, %d accepted)\n  parts no test caught when undone: %d (%d rejected, %d accepted); whole change not caught: %d\n  lines: %d by a recorded session, %d with no recorded agent edit\n  open exceptions: %d\n\n",
 			printableUnit(a.Name), a.Commits, a.Claimed, a.Uncovered, a.Acceptable, a.NeedsWork, a.NotIndependent, a.Unreviewed, a.AreaHunks, a.AreaRejected, a.AreaAccepted, a.TestsNotCaught, a.TestsRejected, a.TestsAccepted, a.WholeNotCaught, a.LinesBySession, a.LinesUnrecorded, a.Open); err != nil {
+			return err
+		}
+	}
+	if len(tr.Lanes) > 0 {
+		if err := p("Fast lanes by agent key (P9; a fast-lane review is a verifier's, not a person's):\n"); err != nil {
+			return err
+		}
+		for _, l := range tr.Lanes {
+			if err := p("  %s (%s): %s — %s\n    fast-lane %d, overridden %d, spot-checked %d, unchecked spot checks %d; kept person reviews in the current run %d of %d\n",
+				printableUnit(l.Key), l.Family, l.State, printableUnit(l.Why), l.FastLane, l.Overridden, l.SpotChecked, l.Unchecked, l.Kept, l.Need); err != nil {
+				return err
+			}
+		}
+		if err := p("\n"); err != nil {
 			return err
 		}
 	}

@@ -247,6 +247,24 @@ git commit -m "turn off the agent reviewer"
 For one session only: `proofbound ui --no-agent-review`. To use another agent (Codex, a local model)
 or another budget, see [the agent reviewer's settings](plans/agent-reviewer-spec.md#2-what-the-agent-is-given-and-must-answer).
 
+### The earned review fast lane (optional, off by default)
+
+An agent that has earned trust can have its small, fully tested changes reviewed by a **verifier key**
+(`fl-…`) in CI instead of waiting for a person. Agents sign their commits with their own declared key
+(`ag-…`); a lane opens for an agent key after the last `earn_after` person reviews of its changes were
+all kept, and closes at the first person's Not kept, override, failed spot check, revert or "code
+changed since". A change takes the lane only when every part is caught by the tests, every line is in
+its area, it is small, and nothing that decides trust (`.proofbound/`, CI workflows, gates, agent
+instructions, the area) changed. The verifier must answer every promise Kept, or the change goes to a
+person. It is off until a person commits `.proofbound/fast-lane.json`.
+
+Every fast-lane review is listed on the Review bench with its evidence and **Override: review it
+yourself**; a person's review always governs. Some are picked for spot checks on Now. The Audit room
+and `proofbound report agents` show each agent's lane, and the warranty names which reviews were the
+fast lane's. The demo, the policy file and the CI workflow (three jobs, the verifier key only in the
+last) are in [docs/releases/p9](releases/p9/README.md); the contract is
+[the fast-lane spec](plans/p9-fast-lane-spec.md).
+
 ### Business acceptance: the spec owner signs off (optional)
 
 The technical review checks the code. A spec's owner, often not someone who reads code, can also sign
