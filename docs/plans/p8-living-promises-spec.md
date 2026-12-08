@@ -1,12 +1,13 @@
 # Spec: living promises — the Promise map watches the code after the proof (P8)
 
-**Status:** draft 2, 2026-12-07. The owner approved P8 ("okay, approved these 2. lets go"); decision
+**Status:** draft 3, 2026-12-07, accepted for build after two non-author rounds (Law 11; round 2's
+2 HIGH and 6 MED were local fixes, folded in here, LOWs too). The owner approved P8 ("okay, approved these 2. lets go"); decision
 `VD-p8-living-promises-2026-12-07`; DoD in [ROADMAP.md](../../ROADMAP.md) "P8 — Living promises";
 phase review [P8-vision-review-2026-12-07.md](P8-vision-review-2026-12-07.md) §3.A. Draft 1 had one
 non-author round (NEEDS_WORK: 4 HIGH, 8 MED, 7 LOW). Every finding is folded in, the LOWs too
 because each was a sentence. Biggest change: the code signal is a second field beside the state, not
-a seventh state (§2). **Contract rows (proposed):** CLI-INV-141..147. Review budget (Law 11): one more
-non-author spec round at most, then one code round.
+a seventh state (§2). **Contract rows (proposed):** CLI-INV-141..147. Review budget (Law 11): spent; next is one
+non-author code round.
 
 ## 0. The problem
 
@@ -37,7 +38,14 @@ existing rule makes PROVEN: the newest of `proofCommits` by ancestry, that is, t
 is an ancestor of. If no single one is newest (proofs on diverged branches), `R` is the one with the
 latest committer date, and the output says "several proofs on diverged history; compared with
 <R12>". So the order in which reviews were *ingested* never matters, only the commits' history
-(review H2).
+(review H2). Draft 3 (round 2): for each (intent, obligation, reviewed commit) only that commit's
+**latest** verdict on a same-words revision counts, so a commit whose SATISFIED verdict was later
+superseded by NOT_SATISFIED is not a proof commit. A proof commit missing from the object store is
+dropped from the ordering and the output notes "an earlier proof's commit is missing"; when every
+one is missing the outcome is `proof_commit_missing`. **Known limit, not fixed in P8:** the state
+itself still comes from the latest verdict in ledger order (CLI-INV-45), so a NOT_SATISFIED verdict on
+a newer commit ingested before a SATISFIED one on an older commit can still read PROVEN; `R` is chosen
+by history regardless.
 
 **The proven code** of a promise is the union of:
 
@@ -45,9 +53,11 @@ latest committer date, and the output says "several proofs on diverged history; 
   is not an ancestor of `R` is not part of this proof): its paths from `commitChanges` (no rename
   detection, so a moved file is its old and its new path; the empty tree for a root commit). **A
   claiming merge commit contributes no paths of its own**, as CLI-INV-33 treats merges;
-- when `R`'s review was a covering (fix-forward) review, that unit's paths: the unit as recovered from
-  the FIXFWD record in `R`'s own tree, verified as `auditUnits` verifies it, but judged against `R`,
-  not HEAD.
+- when `R`'s review was a covering (fix-forward) review, that unit's paths, recovered exactly as the
+  Audit room recovers it: `auditUnits(ctx, root, head)`, from HEAD's tree and HEAD's keys. (A FIXFWD
+  record names `R`, so it is always committed after `R` and is never in `R`'s own tree; round 2 H1.)
+  When no verified record for `R` exists at HEAD, the one-commit unit is used and the output says
+  "covering review not recoverable at HEAD".
 
 It leaves out only what is not the code the reviewer judged: spec folders (`openspec/`, `specs/`),
 whose words CHANGED AFTER PROOF already tracks; trust configuration (`.proofbound/`, `gates/`,
@@ -77,9 +87,16 @@ they narrow what a change claims.
 `fillCodeSince(ctx, root, head, changes)` runs after `computePromises` (and so after
 `withSliceCoverage`) and after `fillWhy`, at both call sites: the UI compute (`uicache.go`, with
 `lv.Report.Head`) and the time rail (`timeproof.go`, in its checkout, with that checkout's head). The
-report (§3.1) calls the same function. Every git command it runs uses `--literal-pathspecs`,
-`--no-renames`, `--no-ext-diff` and `--ignore-submodules=none`, and passes path lists with
-`--pathspec-from-file` (paths holding `*` or `[` never glob; long lists never hit argument limits).
+report (§3.1) calls the same function. **No git command it runs takes a pathspec.** It lists what
+changed with `git diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=none R HEAD` and
+`git log -z --no-renames --cc --name-only --format=… R..HEAD`, and matches paths against the proven
+set in Go. So no path globs, no list hits an argument limit, and an empty proven set can never become
+a whole-tree diff (round 2 H2: `--pathspec-from-file` does not exist for diff or log).
+
+`computePromises` also returns, unexported and still pure, the two maps the post-pass needs: each
+commit's claimed intents (the inverse of `claims`) and each (intent, reviewed commit)'s verdict
+`status` (ACCEPTABLE or NEEDS_WORK). `commitChanges` results are memoized by commit SHA in the UI
+server's cache, so they are shared across promises and computes.
 
 ## 2. The signal: code changed since the proof (CLI-INV-142)
 
@@ -95,16 +112,19 @@ promise gains a second, independent field, `code_since_proof`, present only when
 - `proved_at`: `R`.
 - `changed_files`: the differing proven paths, sorted, at most 20 with a count of the rest.
 - `since`: when `R` is an ancestor of HEAD, the commits in `R..HEAD` that changed any of those paths
-  (`git log --full-history --format=%H%x00%s R..HEAD` over the changed paths, so a conflict-resolving
-  merge is listed on purpose), newest first, at most 10 with a count of the rest. Each commit carries
+  (from the `git log` of §1a, read with `%H`, `%s` and the body `%b`; with `--cc` a merge is listed
+  only for paths it resolved differently from all its parents, so a conflict-resolving merge is listed
+  on purpose), newest first, at most 10 with a count of the rest. Each commit carries
   **every** relation that applies (review L3):
   - `claims this change` when it claims `proofIntent` (or a slice of it), followed by `reviewed:
-    <outcome>` when it has its own v2 verdict for that intent and `not reviewed` when it has none
-    (review H2: a reviewed commit is never called unreviewed);
+    <status>` (its v2 verdict's ACCEPTABLE or NEEDS_WORK, one signed word that is the same for every
+    promise sharing the list) when it has its own verdict for that intent, and `not reviewed` when it
+    has none (a reviewed commit is never called unreviewed);
   - `claims <other change>` for each other change it claims;
-  - `claims nothing` when it claims none;
-  - `reverts <short id>` when its message carries git's `This reverts commit <sha>.` naming `R` or a
-    claiming commit of the change.
+  - `claims nothing` when it is in the ledger and claims none; `not in the record` when the ledger does
+    not hold it (for example after a failed sync), never `claims nothing`;
+  - `reverts <short id>` when its message **body** carries git's `This reverts commit <sha>.` naming
+    `R` or a claiming commit of the change.
 - `proof_not_in_history`: `R` exists but is not an ancestor of HEAD. `since` is then empty and the
   output says "the proof's commit is not in this branch's history; its code has changed".
 - `proof_commit_missing`: `R` is not in the object store (a squash-merged branch, then garbage
@@ -136,7 +156,10 @@ signal is derived on read from the ledger plus git, like `Why` (CLI-INV-136).
 
    `--json` prints the `promiseChange` list with `code_since_proof` on each affected promise. Exit 0
    whatever it finds: a report, not a gate. It needs the full history (the git connector refuses a
-   shallow clone), so a CI job uses `fetch-depth: 0`.
+   shallow clone), so a CI job uses `fetch-depth: 0`. **That is enough only where the reviewed commits
+   stay in history (merge-commit workflows).** With squash or rebase merges the reviewed commits live
+   on pull-request branches a CI clone never fetches, so every promise there reads
+   `proof_commit_missing` unless the job also fetches those commits; the docs say so.
 2. **The Promise map** shows the label and the fields of §2.
 3. **Now** lists one item per (intent, `R`) with code changed, not per promise and not twice for a
    slice and its parent's `Via` row: kind `code-changed`, title "<change>: its code changed after it was
@@ -164,11 +187,15 @@ guess from file names. It re-runs the proof's own sweep at HEAD, on demand:
   prints which `R` each run is for;
 - takes `R`'s review unit from `R`'s own tree (a covering unit from its verified FIXFWD record, else the
   one-commit unit);
-- reads `.proofbound/tests.json` from `R`'s first parent: the command that proved it, which the change
-  could not weaken;
-- builds each part's undo patch **with context** (`diff -U3`) and applies it **without**
+- reads `.proofbound/tests.json` from `R`'s first parent: the same command that proved it (the change
+  could not weaken that config; later commits may have weakened the tests it runs, which is exactly
+  what `no longer caught` reports);
+- builds the undo patches **with context** (`diff -U3`) and applies them **without**
   `--unidiff-zero`, so a hunk whose surroundings changed fails to apply instead of landing at a stale
-  line number (review H3);
+  line number. With context, hunks within six lines of each other merge, so **a re-check's parts are
+  the `-U3` hunks, labelled by their ranges at `R`**, and may group parts the review listed apart; the
+  output says so. A hunk whose context still matches applies at an offset (code moved, not changed),
+  which is correct;
 - exports **HEAD's** tree (the tree exported and the unit undone are now separate inputs to the sweep),
   runs the tests once (the baseline), then undoes each part at HEAD, one at a time, and runs them;
 - prints per part `still caught`, `no longer caught` or `cannot undo at HEAD (the code has changed
@@ -176,12 +203,13 @@ guess from file names. It re-runs the proof's own sweep at HEAD, on demand:
   no longer works at HEAD) is printed plainly and no part runs.
 
 It writes nothing, signs nothing and changes no state: a re-check is evidence for the person deciding
-whether to ask for a new review. With no TESTS record, no `tests.json` at `R`'s parent, or nothing to
-re-check, it says so and runs nothing. C11's limits apply (20 parts, the configured timeout).
+whether to ask for a new review. With no TESTS record, no `tests.json` at `R`'s parent, an `R` that is
+missing or not in HEAD's history, or nothing to re-check, it says so and runs nothing. C11's limits apply (20 parts, the configured timeout).
 
-**Security.** It runs HEAD's code, which may not have been reviewed, with `R`'s command. It runs only
-when a person types it: the UI never triggers it (no POST, no page load). It must never run in CI on
-a fork's head; the docs say so.
+**Security.** It runs HEAD's code, which may not have been reviewed, with `R`'s command. It runs only on
+an explicit CLI invocation, by a person or by the change's own agent in its own worktree (the agent's
+next step names it, §3.5): the UI never triggers it (no POST, no page load), and it must never run in
+CI on a fork's head; the docs say so.
 
 The default report stays cheap enough for every page load and every CI run, which is why the re-check
 is separate (§7).
@@ -199,7 +227,12 @@ Signal:
   `R` is B, and a later change to B's file lists nothing reviewed as `not reviewed` (H2).
 - `TestCodeSinceClaimedNotReviewed`: a later claiming commit with no verdict, so `claims this change,
   not reviewed`; after its SATISFIED verdict `R` moves and the signal clears.
-- `TestCodeSinceRevert`: `git revert R`, so `reverts <R12>`.
+- `TestCodeSinceRevert`: `git revert R`, whose revert line is in the body, so `reverts <R12>`.
+- `TestCodeSinceSupersededVerdict`: X SATISFIED then NOT_SATISFIED, its ancestor W SATISFIED later:
+  `R` is W, never X.
+- `TestCodeSinceSomeProofMissing`: one proof commit missing from the store, so it is dropped with the
+  note; all missing, so `proof_commit_missing`.
+- `TestCodeSinceNotInRecord`: a commit since that the ledger lacks reads `not in the record`.
 - `TestCodeSinceMergeAndRoot`: a claiming merge contributes no paths; a claiming root commit counts its
   files against the empty tree; a claiming commit that is not an ancestor of `R` is left out.
 - `TestCodeSinceSameWords` and `TestCodeSinceSlice`: the same-words earlier-revision path and the `Via`
@@ -207,18 +240,20 @@ Signal:
 - `TestCodeSinceCovering`: a fix-forward proof includes its unit's paths.
 - `TestCodeSinceNotInHistory` and `TestCodeSinceCommitMissing`: the two shown outcomes, compute not
   failed.
-- `TestCodeSinceLiteralPaths`: a path holding `*` and `[` is matched literally.
+- `TestCodeSinceLiteralPaths`: a path holding `*` and `[` is matched literally (no pathspec is passed).
 - `TestCodeSinceDocsKept`: a proven `docs/api.md` changed later, so the signal (M3).
 - `TestCodeSinceTimeRail`: the post-pass runs in the time rail's checkout.
-- `TestAgentNextCodeChanged`, `TestCausesIgnoreCodeSignal`: the H4 readers.
+- `TestAgentNextCodeChanged`, `TestPersonStepCodeChanged`, `TestCausesIgnoreCodeSignal`,
+  `TestStateClassCodeChanged`, `TestPromiseNotesKeepKept`: every reader of §3.5.
 - `TestReportPromisesText`, `TestReportPromisesJSON`: §3.1, exit 0.
 - `TestNowCodeChanged`: one item per (intent, `R`), with the re-check command.
 
 Re-check:
-- `TestRecheck`: still caught; a weakened test, so `no longer caught`; a rewritten hunk, so `cannot
-  undo at HEAD`; **a pure-deletion hunk with lines inserted above it after `R`, so `cannot undo at
-  HEAD`, never `still caught`** (H3); a covering unit; a failing baseline at HEAD; no TESTS record, so
-  nothing runs.
+- `TestRecheck`: still caught; a weakened test, so `no longer caught`; an edit inside a hunk's context
+  after `R`, so `cannot undo at HEAD`, **never silently applied at a stale line**; lines inserted far
+  above a hunk, so it applies at an offset and runs; two hunks within six lines reported as one part;
+  a covering unit; a failing baseline at HEAD; no TESTS record, a missing `R` and an `R` not in
+  history, so nothing runs.
 
 Calibration (Law 9 corollary): a positive control, the content comparison replaced by "always
 unchanged", must fail `TestCodeSinceChanged`; a neutral one, an extra commit between `R` and HEAD that
@@ -257,10 +292,10 @@ P9 needs: the fast lane closes for an agent whose commits that claim nothing cha
 
 | Row | Contract |
 |---|---|
-| CLI-INV-141 | For a PROVEN promise, `R` is the newest by ancestry (else latest committer date, said) of the reviewed commits with a SATISFIED v2 verdict on the obligation of its deciding intent (own, same-words, or `Via` slice); ingestion order never matters. Proven code: the `commitChanges` paths (no renames; empty tree for a root; nothing for a merge) of the intent's claiming commits that are `R` or its ancestors, plus a covering proof's unit paths, minus spec folders and trust configuration. Empty proven code gives no signal. |
-| CLI-INV-142 | A PROVEN promise carries `code_since_proof` when a proven path's content differs between `R` and HEAD's committed tree, with `proved_at`, `changed_files` (≤20 plus a count), `since` (≤10 commits of `R..HEAD`, full history, each with every relation and any `reverts`; a commit with its own verdict is never called unreviewed), or `proof_not_in_history` / `proof_commit_missing`. The state vocabulary is unchanged. All git commands use literal pathspecs, no renames, and path lists from a file. |
+| CLI-INV-141 | For a PROVEN promise, `R` is the newest by ancestry (else latest committer date, said) of the reviewed commits whose own latest same-words v2 verdict on the obligation of its deciding intent (own, same-words, or `Via` slice) is SATISFIED, missing commits dropped with a note (all missing: `proof_commit_missing`); ingestion order never chooses `R`. Proven code: the `commitChanges` paths (no renames; empty tree for a root; nothing for a merge) of the intent's claiming commits that are `R` or its ancestors, plus the covering unit's paths when `auditUnits` at HEAD recovers one for `R`, minus spec folders and trust configuration. Empty proven code gives no signal. |
+| CLI-INV-142 | A PROVEN promise carries `code_since_proof` when a proven path's content differs between `R` and HEAD's committed tree, with `proved_at`, `changed_files` (≤20 plus a count), `since` (≤10 commits of `R..HEAD`, full history, each with every relation and any `reverts`; a commit with its own verdict is never called unreviewed), or `proof_not_in_history` / `proof_commit_missing`. The state vocabulary is unchanged. No git command takes a pathspec: path matching is done in-process, never a glob. A `since` commit the ledger lacks reads `not in the record`; reverts are read from the message body. |
 | CLI-INV-143 | `report promises [--json]` syncs, prints every change's promises with CLI-INV-142's field, says it reads HEAD's committed tree, and exits 0 whatever it finds. |
 | CLI-INV-144 | The Promise map and the time rail show the field; Now lists one `code-changed` item per (intent, `R`); `agentNext` and the person's next step say to re-check then ask for a re-review; `ui_causes` never names the code signal as a cause; `stateClass` gives the label its own class. |
-| CLI-INV-145 | `report promises --recheck <change>` runs once per (intent, `R`), with `R`'s unit from `R`'s tree, the config from `R`'s first parent, context patches applied without `--unidiff-zero` to HEAD's exported tree, and prints per part `still caught`, `no longer caught` or `cannot undo at HEAD`; a failing baseline runs no part; it writes and signs nothing and only a person's command runs it. |
+| CLI-INV-145 | `report promises --recheck <change>` runs once per (intent, `R`), with `R`'s unit as `auditUnits` at HEAD recovers it (else the one-commit unit, said), the config from `R`'s first parent, `-U3` patches applied without `--unidiff-zero` to HEAD's exported tree, parts being those hunks labelled at `R`, and prints per part `still caught`, `no longer caught` or `cannot undo at HEAD`; a failing baseline, a missing `R` or an `R` not in history runs nothing; it writes and signs nothing; only an explicit CLI invocation runs it, never the UI. |
 | CLI-INV-146 | Cost per compute is bounded as §7 states (nothing per promise); `check`, the warranty and the bundle are unchanged. |
 | CLI-INV-147 | `docs/releases/p8/demo-living-promises.sh` proves a promise, changes its code in an unclaimed commit, and shows `report promises` naming that commit. |
