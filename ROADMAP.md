@@ -291,7 +291,9 @@ redistribution. The maintained scope split is in [RELEASE-PLAN.md](docs/plans/RE
 
 The releases are increments toward the long-term plan, not detours from it
 (`VD-p8-living-promises-2026-12-07`). What real use teaches adjusts the order and the shape of the
-next step, never the destination. This table is the single position record. Every phase review
+next step, never the destination. **Every phase targets the problems expected in 2028 and 2030**
+(vision-2028, vision-100x); today's research and client reports count only as early evidence that
+such a problem is real, never as the target or the scale to design for. This table is the single position record. Every phase review
 updates it, and the [product-completion plan](docs/plans/product-completion-plan-2026-11-05.md) and
 [RELEASE-PLAN.md](docs/plans/RELEASE-PLAN.md) defer to it for status.
 
@@ -316,8 +318,12 @@ Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-
 
 ## P8 — Living promises (decided 2026-12-07)
 
-A promise is kept or broken by the code, so the Promise map watches the code after the merge, not
-only the spec. Decision: `VD-p8-living-promises-2026-12-07`. The spec (Law 6) comes first.
+**The 2028 problem:** fleets of agents rewrite code continuously, in runs that last days, so the
+code under a promise changes long after anyone reviewed it. A warranty that speaks only about the
+merge is stale within hours (vision-2028: "trust decays"; "'Done' is not a terminal state"). A
+promise is kept or broken by the code, so the Promise map watches the code after the merge, not only
+the spec. P8 builds that at today's scale and designs the rule so it can run continuously over every
+promise of a large estate. Decision: `VD-p8-living-promises-2026-12-07`. The spec (Law 6) comes first.
 
 **DoD:**
 1. A spec, accepted after at most two non-author rounds, decides tests over time, granularity and
@@ -334,7 +340,12 @@ only the spec. Decision: `VD-p8-living-promises-2026-12-07`. The spec (Law 6) co
 
 ## P9 — The earned review fast lane (approved in principle 2026-12-07)
 
-Reviewing AI-written code is the delivery bottleneck clients report most. P9 lets an **independent
+**The 2028 problem:** generation is nearly free and agent fleets produce far more changes than
+people could ever review, so a rule that every change waits for a person either stops delivery or
+turns review into rubber-stamping. The vision's answer is that human attention goes only where the
+evidence is weak or a value judgment is needed (vision-2028 Law 8; the trust ratchet in the
+Governor). Today's surveys already name review as the top delivery bottleneck; that is the early
+sign, not the target. P9 lets an **independent
 verifier agent** sign the review of a **low-risk** change by itself. A change counts as low-risk only
 when the tests catch every part of it, no line falls outside its area, its author agent's record has
 earned that area, and none of that agent's earlier promises is broken (P8's signal). The verifier

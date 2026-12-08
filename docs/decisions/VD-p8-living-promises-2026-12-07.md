@@ -41,9 +41,10 @@ owner's own repositories first.
 
 **Amended 2026-12-07:** P9 is the **earned review fast lane**, the client-facing form of the trust
 ratchet, approved in principle by the owner the same day ("okay, but human still needs visibility to
-these on review bench, with option to override"). The ranking behind it combines published research
-on client issues (review capacity as the top delivery bottleneck; agents reviewing their own code;
-reward hacking of coding tests) with the north star. An independent verifier agent may sign the review
+these on review bench, with option to override"). It targets the 2028 problem of change volume far beyond human review capacity. Published research
+(review as today's top delivery bottleneck; agents reviewing their own code; reward hacking of coding
+tests) counts only as early evidence of that problem. Owner, 2026-12-07: "we are targeting expected
+problems in 2028 and 2030 not current issues". An independent verifier agent may sign the review
 of a low-risk change. It runs in CI with its own declared key and is never the author agent. Every
 fast-lane verdict is visible on the Review bench, and a person can override it. This changes the rule
 in `VD-agent-reviewer-on-by-default-d6238a` that an agent's review never counts, but only for
