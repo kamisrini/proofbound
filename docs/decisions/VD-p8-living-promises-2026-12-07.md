@@ -39,6 +39,17 @@ locks and the twin product wait behind P8 to P10. P8 also lands before the comme
 `VD-vertical-mvp-first-ai3dhn` has reported back from outside users, so its value is judged on the
 owner's own repositories first.
 
+**Amended 2026-12-07:** P9 is the **earned review fast lane**, the client-facing form of the trust
+ratchet, approved in principle by the owner the same day ("okay, but human still needs visibility to
+these on review bench, with option to override"). The ranking behind it combines published research
+on client issues (review capacity as the top delivery bottleneck; agents reviewing their own code;
+reward hacking of coding tests) with the north star. An independent verifier agent may sign the review
+of a low-risk change. It runs in CI with its own declared key and is never the author agent. Every
+fast-lane verdict is visible on the Review bench, and a person can override it. This changes the rule
+in `VD-agent-reviewer-on-by-default-d6238a` that an agent's review never counts, but only for
+qualifying changes and only once the P9 spec is accepted. Until then that rule stands unchanged.
+Detail: ROADMAP.md "P9".
+
 **Revisit when:** the P8 spec finds that code-side signals cannot be derived honestly from the
 record (for example, revert detection proves unreliable), or the first outside users ask for
 something that outranks it.

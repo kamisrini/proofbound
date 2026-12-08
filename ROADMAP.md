@@ -310,7 +310,7 @@ promise ledger** is half built (promises are recomputed, but only the spec side 
 and P8 adds the code side); **the precedent corpus** has one seed (clarity carry-forward), which P10
 generalizes.
 
-**Sequence from here** (`VD-p8-living-promises-2026-12-07`): P8 living promises → P9 trust ratchet
+**Sequence from here** (`VD-p8-living-promises-2026-12-07`): P8 living promises → P9 the earned review fast lane (the trust ratchet)
 → P10 precedent ledger → runnable behavior locks (2 / 2b). Each is re-decided when reached.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
 
@@ -331,5 +331,31 @@ only the spec. Decision: `VD-p8-living-promises-2026-12-07`. The spec (Law 6) co
 5. **Payoff (Law 11):** on a real repository, a script anyone can rerun proves a promise, then
    rewrites its code in an unclaimed commit, and `report promises` shows the promise is no longer
    simply PROVEN and names that commit.
+
+## P9 — The earned review fast lane (approved in principle 2026-12-07)
+
+Reviewing AI-written code is the delivery bottleneck clients report most. P9 lets an **independent
+verifier agent** sign the review of a **low-risk** change by itself. A change counts as low-risk only
+when the tests catch every part of it, no line falls outside its area, its author agent's record has
+earned that area, and none of that agent's earlier promises is broken (P8's signal). The verifier
+runs in CI with its own declared key; it is never the author agent or its session. Every other change
+goes to a person, as today. This is the vision's trust ratchet: the lane widens with a good record and
+closes when a promise breaks. Decision: `VD-p8-living-promises-2026-12-07` (amended 2026-12-07).
+
+**Owner's condition (2026-12-07):** people keep full visibility and the final say. Every fast-lane
+verdict shows on the Review bench, marked as the verifier agent's, with its evidence, and a person
+can override it; a person's signed review takes its place.
+
+**DoD (to be fixed by the P9 spec, after P8 ships):**
+1. A spec, at most two non-author rounds, decides: the exact low-risk rule; how an agent earns and
+   loses its lane; what makes a verifier independent (key, session, ideally model family); how an
+   override works in both directions; how `check` and the warranty name a fast-lane verdict.
+2. `proofbound check` counts a fast-lane verdict only for a qualifying change signed by a declared
+   verifier key, and the warranty says which reviews were fast-lane.
+3. The Review bench lists fast-lane verdicts with their evidence and an override.
+4. One non-author code review; HIGH and MED findings fixed.
+5. **Payoff (Law 11):** a script anyone can rerun on a real repository, where one low-risk change is
+   warranted with no person reviewing it, one risky change is sent to a person, and a person
+   overrides a fast-lane verdict on the Review bench.
 
 **Standing rules across all phases:** meta-tax within budget (docs/gates.md) · no new primitive without a feed · no hand-authored fact rows · Go ≥1.26 + golangci-lint installed at P1 start (VD-stack-go-fid9mi).

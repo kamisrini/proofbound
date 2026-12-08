@@ -17,7 +17,7 @@ most two non-author spec rounds, a change intent, and the build. DoD: ROADMAP.md
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
 increments toward the long-term plan, not diversions; ROADMAP.md now holds the single position table
-"Where we stand against the long-term plan"; sequence P8 living promises → P9 trust ratchet → P10
+"Where we stand against the long-term plan"; sequence P8 living promises → P9 the earned review fast lane (owner: visible on the Review bench, a person can override) → P10
 precedent ledger → runnable behavior locks, each re-decided when reached. The phase review had one
 non-author fact check (NEEDS_WORK; all findings folded into draft 2). ScentBid PR 3 support is
 paused by the owner, not dropped; the launch (2026-12-13) and item 12 are unchanged.

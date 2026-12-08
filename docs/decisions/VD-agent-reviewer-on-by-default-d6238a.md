@@ -38,3 +38,8 @@ because nothing leaves the machine without a click.
 
 **Revisit when:** a user reports code sent without intending to (then a first-run confirmation per
 repository), or the default model's cost per review rises above the $1.00 budget.
+
+**Amended 2026-12-07:** planned, not in force: P9 (the earned review fast lane) would let an independent
+verifier agent's signed review count for qualifying low-risk changes, visible on the Review bench and
+overridable by a person. Until the P9 spec is accepted, item 6 stands unchanged. See
+`VD-p8-living-promises-2026-12-07`.
