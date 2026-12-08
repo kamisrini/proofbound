@@ -6,13 +6,14 @@ As of: 2026-12-07
 
 ## Resume — 2026-12-07
 
-**Exact next action:** write the P8 spec (Law 6) for **living promises**: the Promise map's rule
-(`computePromises`, kernel/internal/cli/workspaces.go) also watches the code after proof (a later
-unclaimed commit touching the change's area; the proving change reverted or overwritten), in the
-existing state vocabulary, plus `proofbound report promises [--json]`. The spec settles the three
-decisions in `docs/plans/P8-vision-review-2026-12-07.md` §3.A (leans: tests re-checked on demand by
-re-running the change's undo sweep; change-level granularity; area as of the proving commit). Then at
-most two non-author spec rounds, a change intent, and the build. DoD: ROADMAP.md "P8 — Living promises".
+**Exact next action:** P8 (living promises) is being BUILT by a delegated agent from
+`docs/plans/p8-living-promises-spec.md` draft 3 (accepted for build after two non-author rounds;
+intent `CI-living-promises-t1zps8` → `BR-living-promises-fghd1o` O-1, proposed). Its changes land
+uncommitted in the worktree. Then: read its report (deviations, calibration controls, payoff output,
+noise measurement on this repo), run `make check`, one non-author code review (HIGH/MED fixed), commit
+with `Intent: CI-living-promises-t1zps8` adjacent to Co-Authored-By (regen the route matrix and
+p6-task2-close after committing kernel/internal/cli). P9 (earned review fast lane) follows P8.
+The owner approved both P8 and P9 on 2026-12-07 ("okay, approved these 2. lets go").
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
