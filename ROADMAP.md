@@ -339,6 +339,12 @@ promise of a large estate. Decision: `VD-p8-living-promises-2026-12-07`. The spe
    rewrites its code in an unclaimed commit, and `report promises` shows the promise is no longer
    simply PROVEN and names that commit.
 
+**Status 2026-12-07: built** (`efaf184`, `CI-living-promises-t1zps8`). Spec accepted after two
+non-author rounds, one non-author code review (MEDs fixed, LOWs in `DEF-P8-CODE-LOWS-001`), `make check`
+green, payoff [demo-living-promises.sh](docs/releases/p8/demo-living-promises.sh) passes. Open: the noise
+measurement on a real OpenSpec or Spec Kit repository with signed reviews
+([docs/releases/p8/README.md](docs/releases/p8/README.md)); the owner has not yet run it.
+
 ## P9 — The earned review fast lane (approved in principle 2026-12-07)
 
 **The 2028 problem:** generation is nearly free and agent fleets produce far more changes than

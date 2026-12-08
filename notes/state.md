@@ -6,14 +6,13 @@ As of: 2026-12-07
 
 ## Resume — 2026-12-07
 
-**Exact next action:** P8 (living promises) is being BUILT by a delegated agent from
-`docs/plans/p8-living-promises-spec.md` draft 3 (accepted for build after two non-author rounds;
-intent `CI-living-promises-t1zps8` → `BR-living-promises-fghd1o` O-1, proposed). Its changes land
-uncommitted in the worktree. Then: read its report (deviations, calibration controls, payoff output,
-noise measurement on this repo), run `make check`, one non-author code review (HIGH/MED fixed), commit
-with `Intent: CI-living-promises-t1zps8` adjacent to Co-Authored-By (regen the route matrix and
-p6-task2-close after committing kernel/internal/cli). P9 (earned review fast lane) follows P8.
-The owner approved both P8 and P9 on 2026-12-07 ("okay, approved these 2. lets go").
+**Exact next action:** P8 (living promises) is BUILT and committed (`efaf184`, gate green; demo
+`docs/releases/p8/demo-living-promises.sh` passes). Not pushed yet: ask the owner. Next: the owner
+tries `proofbound report promises` (and `--recheck`) on a real OpenSpec/Spec Kit repo, which is also
+the open noise measurement; then write the P9 spec (earned review fast lane: an independent verifier
+agent may sign low-risk reviews, visible on the Review bench and overridable by a person; design for
+2028 volume, different model family as a requirement). Before P9 consumes `report promises` in CI, fix
+the cost LOW in `DEF-P8-CODE-LOWS-001`.
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
