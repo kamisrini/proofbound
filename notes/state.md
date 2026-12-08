@@ -6,13 +6,16 @@ As of: 2026-12-07
 
 ## Resume — 2026-12-07
 
-**Exact next action:** P8 (living promises) is BUILT and committed (`efaf184`, gate green; demo
-`docs/releases/p8/demo-living-promises.sh` passes). Not pushed yet: ask the owner. Next: the owner
-tries `proofbound report promises` (and `--recheck`) on a real OpenSpec/Spec Kit repo, which is also
-the open noise measurement; then write the P9 spec (earned review fast lane: an independent verifier
-agent may sign low-risk reviews, visible on the Review bench and overridable by a person; design for
-2028 volume, different model family as a requirement). Before P9 consumes `report promises` in CI, fix
-the cost LOW in `DEF-P8-CODE-LOWS-001`.
+**Exact next action:** P9 (earned review fast lane). Spec draft 2
+(`docs/plans/p9-fast-lane-spec.md`) folds in round 1's 5 HIGH + 10 MED and the owner's three trust
+answers (2026-12-07: verifier key in a protected CI job; agents sign their commits with declared `ag-`
+keys; lanes per agent, repo-wide), recorded in `VD-p9-fast-lane-2026-12-07` (intent
+`CI-fast-lane-a3k0u6`, commit `4a15850`). Round 2 (the last, Law 11) returned 4 HIGH + 6 MED, all folded
+into draft 3, now ACCEPTED FOR BUILD; its LOWs are `DEF-P9-SPEC-LOWS-001`. Gate green at `4a15850`. Next:
+build (rows CLI-INV-148..158), one code round,
+make check with the route-matrix pins, push when the owner says. P8 is built and pushed (`efaf184`);
+its noise measurement waits on the owner trying `report promises` on a real OpenSpec/Spec Kit repo.
+Fix the cost LOW in `DEF-P8-CODE-LOWS-001` before P9 uses `report promises` in CI.
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
