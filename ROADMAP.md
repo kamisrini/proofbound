@@ -354,11 +354,13 @@ evidence is weak or a value judgment is needed (vision-2028 Law 8; the trust rat
 Governor). Today's surveys already name review as the top delivery bottleneck; that is the early
 sign, not the target. P9 lets an **independent
 verifier agent** sign the review of a **low-risk** change by itself. A change counts as low-risk only
-when the tests catch every part of it, no line falls outside its area, its author agent's record has
-earned that area, and none of that agent's earlier promises is broken (P8's signal). The verifier
-runs in CI with its own declared key; it is never the author agent or its session. Every other change
+when the tests catch every part of it, no line falls outside its area, its author agent (identified by its own
+signed commits) has earned a lane, per agent and repo-wide, and none of that agent's earlier promises is broken (P8's signal). The verifier
+runs in a protected CI job (main's workflow, key in a protected secret) with its own declared key; it
+is never the author agent, its session or its model family. Every other change
 goes to a person, as today. This is the vision's trust ratchet: the lane widens with a good record and
-closes when a promise breaks. Decision: `VD-p8-living-promises-2026-12-07` (amended 2026-12-07).
+closes when a promise breaks. Decisions: `VD-p8-living-promises-2026-12-07` (amended 2026-12-07) and
+`VD-p9-fast-lane-2026-12-07` (the owner's three trust answers and the three rules P9 changes).
 
 **Owner's condition (2026-12-07):** people keep full visibility and the final say. Every fast-lane
 verdict shows on the Review bench, marked as the verifier agent's, with its evidence, and a person

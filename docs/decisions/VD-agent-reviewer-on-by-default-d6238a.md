@@ -42,4 +42,5 @@ repository), or the default model's cost per review rises above the $1.00 budget
 **Amended 2026-12-07:** planned, not in force: P9 (the earned review fast lane) would let an independent
 verifier agent's signed review count for qualifying low-risk changes, visible on the Review bench and
 overridable by a person. Until the P9 spec is accepted, item 6 stands unchanged. See
-`VD-p8-living-promises-2026-12-07`.
+`VD-p8-living-promises-2026-12-07` and `VD-p9-fast-lane-2026-12-07`, which records exactly how far item
+6 changes (a verifier agent may seal ACCEPTABLE only inside the fast lane; never NEEDS_WORK).
