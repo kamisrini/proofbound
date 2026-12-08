@@ -108,6 +108,7 @@ printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
 printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths
 printf '{"schema":"proofbound.tests.v1","run":"bin/bats test/greet","paths":["test/greet/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 cp "$repo/docs/releases/p9/proofbound-fast-lane.yml" .github/workflows/proofbound-fast-lane.yml
+cp "$repo/docs/releases/p9/proofbound-fast-lane-sweep.yml" .github/workflows/proofbound-fast-lane-sweep.yml
 cat > .proofbound/fast-lane.json <<'EOF'
 {
   "schema": "proofbound.fast-lane.v1",

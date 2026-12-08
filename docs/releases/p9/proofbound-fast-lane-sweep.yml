@@ -1,0 +1,68 @@
+# Proofbound's earned review fast lane (P9): the sample sweep workflow, the first of two files.
+# Contract: docs/plans/p9-fast-lane-spec.md §4.1 in the Proofbound repository (CLI-INV-151).
+#
+#   sweep   pull_request, NO secrets. Runs the change's own tests (C11) in a nested sandbox (a separate
+#           user, no network, an outcome directory the sandbox cannot write) and uploads the outcome,
+#           bound to the unit's commit ids. Its completion starts proofbound-fast-lane.yml (verify and
+#           seal), which holds the secrets.
+#
+# Put this file at .github/workflows/proofbound-fast-lane-sweep.yml. Keep its name: field: the other
+# file's workflow_run trigger names it. The sweep is two files because a workflow_run trigger may not
+# name its own workflow (GitHub rejects such a file as invalid; found in the first real run, 2026-12-08).
+# Every file under .github/workflows/ is a trust input, so a change that touches either file is never
+# eligible.
+name: proofbound-fast-lane-sweep
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  PROOFBOUND_VERSION: latest   # pin the same release tag as proofbound-fast-lane.yml
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install proofbound (outside the checkout)
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+      - name: Sweep in a sandbox (separate user, no network)
+        env:
+          PB: ${{ runner.temp }}/proofbound-bin/proofbound
+          OUT: ${{ runner.temp }}/outcome
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          sudo useradd --create-home sandbox
+          # The runner's home (and so its temp dir) is not readable by another user: copy the binary out.
+          sudo install -D -m 0755 "$PB" /opt/proofbound/proofbound
+          sudo cp -a "$GITHUB_WORKSPACE" /home/sandbox/repo
+          sudo chown -R sandbox: /home/sandbox/repo
+          mkdir -p "$OUT"   # owned by the runner user: the sandbox cannot write it
+          # The outcome is written inside the sandbox's own directory, then copied out by this user.
+          # setpriv, not sudo, drops to the sandbox user: sudo inside a namespace with no network stalls
+          # on a host lookup. env -i gives the sandbox a clean environment (its own HOME, no token or
+          # GITHUB_* variable), so the run id is passed explicitly.
+          sudo unshare --net -- setpriv --reuid=sandbox --regid=sandbox --init-groups -- \
+            env -i HOME=/home/sandbox PATH=/usr/local/bin:/usr/bin:/bin sh -c \
+            'cd /home/sandbox/repo && git config --global --add safe.directory /home/sandbox/repo &&
+             /opt/proofbound/proofbound review fast-lane "$0" --run-id "$1" --sweep-out /home/sandbox/sweep.json' \
+            "$HEAD_SHA" "$GITHUB_RUN_ID" || true
+          sudo cat /home/sandbox/sweep.json >"$OUT/sweep.json"
+          echo "$HEAD_SHA" >"$OUT/head-sha"
+          echo "${{ github.event.pull_request.number }}" >"$OUT/pr-number"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fast-lane-sweep
+          path: ${{ runner.temp }}/outcome/

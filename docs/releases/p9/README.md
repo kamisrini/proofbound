@@ -58,8 +58,12 @@ evidence, the answers and the spot-check signature. Commit them with the pull re
 
 ## Run it in CI: three jobs
 
-[proofbound-fast-lane.yml](proofbound-fast-lane.yml) is the sample workflow (spec §4.1). The jobs run
-on fresh runners because steps in one job share a filesystem, processes and the token:
+The sample workflow is two files (spec §4.1):
+[proofbound-fast-lane-sweep.yml](proofbound-fast-lane-sweep.yml) runs the sweep, and
+[proofbound-fast-lane.yml](proofbound-fast-lane.yml), which holds the secrets, runs verify and seal when
+the sweep completes. It is two files because GitHub rejects a workflow whose `workflow_run` trigger
+names itself. The jobs run on fresh runners because steps in one job share a filesystem, processes and
+the token:
 
 1. **sweep** (`pull_request`, no secrets) runs the change's tests in a nested sandbox (a separate
    user, no network) and uploads the outcome;
@@ -69,11 +73,23 @@ on fresh runners because steps in one job share a filesystem, processes and the 
    pinned release binary) runs no model and none of the change's code. It re-derives eligibility,
    lane and independence, signs, and pushes the records to the pull request's branch.
 
-Put the file at the path the policy's `workflow` names. A change that touches it is never eligible.
-The two secrets live in two GitHub environments (`fast-lane-model`, `fast-lane-seal`). The sample has
-not run on GitHub yet: it is configuration, adapted to your runner. The demo runs the same three
-commands locally, each in its own fresh clone (the verify clone, like the job, checks out no file of
-the change: HEAD is moved to it with `git update-ref`).
+Put `proofbound-fast-lane.yml` at the path the policy's `workflow` names and the sweep file beside it.
+Every file under `.github/workflows/` is a trust input, so a change that touches either is never
+eligible. The two secrets live in two GitHub environments (`fast-lane-model`, `fast-lane-seal`).
+
+**Run on GitHub on 2026-12-08** (a private trial repository on `ubuntu-latest`, with demo keys, the
+demo's stub verifier and proofbound built from source at `f9601d9`, since v0.3.2 lacks P9): the sweep
+ran in its sandbox on `pull_request`, its completion started verify and seal through `workflow_run`,
+the artifacts crossed between the runs, the seal pushed the records to the pull request's branch, and
+`proofbound check` on that branch said WARRANTED. That run found and fixed two faults in the sample as
+first shipped: the self-naming `workflow_run` trigger (the file was rejected as invalid; now two
+files), and the sandbox line (the sandbox user could not execute a binary under the runner's home, and
+`sudo` inside the network-less namespace stalled; it now copies the binary to `/opt/proofbound`, drops
+to the user with `setpriv` and a clean `env -i`, and passes the run id explicitly). Not exercised there:
+the install step from a release (none contains P9 yet), a real model as verifier, environment
+protection rules, and pull requests from forks. The demo runs the same three commands locally, each in
+its own fresh clone (the verify clone, like the job, checks out no file of the change: HEAD is moved to
+it with `git update-ref`).
 
 **What stays trusted** (spec §11): the sweep runs the change's own code, so a malicious change can
 game its tests, and a prompt in the change can shape the verifier's answers. Neither can reach the
