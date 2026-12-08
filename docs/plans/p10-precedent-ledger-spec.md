@@ -1,251 +1,386 @@
 # Spec: the precedent ledger (P10)
 
-**Status:** draft 1, 2026-12-08. The owner chose Option A on 2026-12-08: a precedent informs the
+**Status:** draft 2, 2026-12-08. Round 1 (non-author) returned NEEDS_WORK: 3 HIGH, 6 MED and 4 LOW,
+all folded in here (marked "r1"). The owner chose Option A on 2026-12-08: a precedent informs the
 Review bench, and in the fast lane it may stand in for the rule it answered. Decision:
 `VD-p10-precedent-ledger-2026-12-08`. DoD: [ROADMAP.md](../../ROADMAP.md) "P10 — The precedent
-ledger". Intent: CI-precedent-ledger-u8zryb. **Contract rows (proposed):** CLI-INV-159..167.
-Budget (Law 11): at most two non-author spec rounds, then one code round.
+ledger". Intent: CI-precedent-ledger-u8zryb. **Contract rows (proposed):** CLI-INV-159..168.
+Budget (Law 11): one more non-author spec round at most, then one code round.
 
 ## 0. The problem
 
 **In 2028** agent fleets ask the same review questions over and over. Two examples: "this change
-also touched the lockfile, outside its area" and "the tests cannot catch this logging line". A
-person answering each repeat by hand either becomes the bottleneck or stops reading. Clarity
-carry-forward (CLI-INV-111) already stops one kind of question from repeating: whether a promise is
-clear enough to review. P10 does the same for the two other per-line review decisions:
-- **area decisions:** a line outside the change's declared area, accepted or rejected with a reason
-  (change-area spec, the signed AREA record);
-- **untested-part decisions:** a part whose undo the tests did not catch, accepted or rejected with a
-  reason (tests-can-fail spec, the signed TESTS record).
+also touched the changelog, outside its area" and "the tests cannot catch this logging line". A
+person answering each repeat by hand becomes either the bottleneck or a rubber stamp. Clarity
+carry-forward (CLI-INV-111) already stops one question from repeating: whether a promise is clear
+enough to review. P10 does the same for the two other per-hunk review decisions. Both already live
+in the signed records under `docs/verification/verdicts/`:
+- **area decisions:** a hunk outside the change's declared area, accepted or rejected with a reason
+  (`AREA-<sha12>.json`, `hunks`);
+- **untested-part decisions:** a part whose undo the tests did not catch, accepted or rejected
+  (`TESTS-<sha12>.json`, `hunks`).
 
-**Waivers are already precedent-shaped.** A signed waiver is path-scoped, expiring, decided before
-the work, and reusable (CLI-INV-56..59). P10 lists waivers in `report precedents` but does not change
-them.
+**Waivers are already precedent-shaped.** They are signed, path-scoped, expiring and reusable
+(CLI-INV-56..59). P10 lists them and does not change them.
 
 **What must not change:**
 - A precedent never decides a person's review.
-- A precedent never stands in for a trust input, clarity, the lane, independence or size.
-- The author of a change never benefits from a precedent it set itself (Law 9).
+- A precedent never stands in for a trust input, clarity, the lane, independence, size, or evidence
+  that failed (`not run`, `undo failed`, a failing baseline).
+- The author of a change never benefits from a precedent it set, or from a decision on its own work
+  (Law 9).
 
 ## 1. Two kinds of precedent (CLI-INV-159)
 
 ### 1.1 Remembered decisions (inform only)
 
-Every area or untested-part decision that a person sealed is a **remembered decision**: path, line
-range, decision (accepted or rejected), reason, reviewer, commit, the record it lives in, and the
-date. "Sealed by a person" means it lives in a counting person's AREA or TESTS record: a non-`fl-`,
-non-`ag-` key, declared at the commit's parent, and the record verifies. Nothing new is written.
-Remembered decisions are derived from the signed records already in history, read with
-`--full-history` as P9's lane reads verdicts, so deleting a record does not erase a rejection.
+A **remembered decision** is every per-hunk `accept` or `reject` in an AREA or TESTS record that:
+- verifies (`verifyRecord`) with a key declared at its commit's first parent;
+- was signed by a person's key: not `fl-` or `ag-` (`isMachineKey`).
 
-A remembered decision only **informs**. It is never pre-selected and never counts.
+They are read across history with `--full-history`, as P9's `recordRejects` reads them, so deleting
+a record does not erase a rejection. A decision with no reason shows "(no reason given)" (r1 L2).
+Nothing new is written. A remembered decision only **informs**: it is never pre-selected and never
+counts.
 
 ### 1.2 Standing precedents (may stand in, in the fast lane)
 
-A **standing precedent** is a person's explicit, signed, expiring decision that a kind of question
-is settled. It is written by:
+A **standing precedent** is a person's explicit, signed, expiring statement that a kind of question
+is settled:
 
 ```
-proofbound precedent set <id> --kind area|untested --path <pattern> [--path <pattern>]...
-    --from <commit> --reason <text> --expires <YYYY-MM-DD>
+proofbound precedent set <id> --kind area|untested --from <commit>
+    --path <pattern> [--path <pattern>]...
+    [--line-prefix <text> [--line-prefix <text>]...]     (required for --kind untested)
+    --reason <text> --expires <YYYY-MM-DD>
 ```
 
-The command writes `.proofbound/precedents/<id>.json` (`proofbound.precedent.v1`) plus `.sig`,
-signed by the local key. Its fields: `id`, `kind`, `paths`, `from` (the commit whose sealed decision
-it generalizes), `from_record` (that AREA or TESTS record's path and digest), `reason`, `by`,
-`created`, `expires`.
+It writes `.proofbound/precedents/<id>.json` (`proofbound.precedent.v1`), signed with `signRecord`
+(signature embedded, as AREA, TESTS and waiver records are; r1 L1). Its fields: `id`, `kind`,
+`paths`, `line_prefixes`, `from`, `from_record` (path and digest), `from_hunks` (the decided hunks'
+paths and lines), `reason`, `by`, `created` (the committer date of the commit that adds it, read at
+use; the local clock is never trusted, r1 L3), `expires`.
 
-It refuses unless all of these hold:
-- the local key is a person's key (not `fl-` or `ag-`);
-- `--from` names a commit with a sealed, **accepted**, person-signed decision of that kind, on a path
-  that one of `--path` matches. A standing precedent always generalizes something a person actually
-  decided; it is never written from nothing;
-- `expires` is at most 90 days ahead (the waiver limit, `waiverMaxDays`);
-- every pattern is narrow (§2.1).
+**Set-time checks (r1 H1, H2, M1).** `precedent set` refuses unless all of these hold:
+1. The local key is a person's key.
+2. `--from` names a commit, reachable from HEAD, whose AREA or TESTS record of that kind holds at
+   least one `accept` that:
+   - was decided by a key **independent** of `from` (the C10 and C11 independence rule: not one of
+     `from`'s roles);
+   - is on a commit whose latest counting verdict is ACCEPTABLE;
+   - is on a path that **no** person's record anywhere in `--full-history` has rejected, as
+     `rejectedPaths` reads it.
+3. **Every** `--path` pattern matches at least one path of those accepted hunks. A precedent never
+   reaches a path nobody decided on.
+4. Every pattern is narrow (§2.1).
+5. For `--kind untested`, at least one `--line-prefix` is given, and **every changed line** of every
+   accepted hunk it generalizes starts, after leading whitespace, with one of the prefixes (for
+   example `log.Printf(`, `// `, `- `). A prefix is at least 3 characters and is not whitespace
+   alone.
+6. `expires` is at most 90 days after the date of HEAD's commit (`waiverMaxDays`).
 
-`proofbound precedent revoke <id> --reason <text>` writes a signed revocation beside it. The Review
-bench offers **Make this a standing precedent** on an accepted decision, which fills in `--from` and
-offers the exact path as the default pattern.
+`proofbound precedent revoke <id> --reason <text>` writes a signed revocation beside the record.
+`precedent set` and `precedent revoke` never delete a record, so an expired or revoked precedent
+stays in the tree and in history (r1 M6).
 
-**Precedents are trust inputs.** `.proofbound/precedents/` is under `.proofbound/`, so P9's §3.1
-already pins it. A precedent must be byte-identical at `P`, `B` and `S`, and be a person's version.
-An agent can never add, widen or extend a precedent within the change that would use it.
+**Where to set one.** On the Review bench, an accepted decision offers **Make this a standing
+precedent**, which fills in `--from`, the exact path and, for an untested part, suggested prefixes
+taken from its lines. The bench prints the command for the person to run with their own key. It
+never signs for them.
 
-## 2. Matching (CLI-INV-160)
+**Reach is shown (r1 H1).** A standing precedent applies to every change in the repository. The
+bench, `report precedents` and the FL record say so: "applies to every change; set from
+<change>".
+
+## 2. Matching and life (CLI-INV-160)
 
 ### 2.1 Patterns are narrow
 
-A pattern is an exact repository path, or a path whose **last** segment holds one `*`. Examples:
-- allowed: `go.sum`, `web/package-lock.json`, `docs/changelog/*.md`;
-- refused: `**`, `*` alone, any `*` in a directory segment, `..`, an absolute path, an empty pattern.
+A pattern is either an exact repository path, or a path with at least one directory segment whose
+**last** segment holds exactly one `*`. Examples:
+- allowed: `go.sum`, `CHANGELOG.md`, `docs/changelog/*.md`;
+- refused: `*.go` and any other root-level `*`, `**`, `*` alone, a `*` in a directory segment,
+  `..`, an absolute path, an empty pattern.
 
-Matching is literal, done in Go, with no git pathspec (P8's rule).
+Matching is literal and done in Go, with no git pathspec.
 
 ### 2.2 What matches
 
-- **An area question** (a hunk outside the change's area) matches a precedent of kind `area` when
-  the hunk's path matches one of its patterns.
-- **An untested-part question** matches a precedent of kind `untested` only when **all** of these
-  hold:
-  - the part's result is `not caught`. Never `not run`, `undo failed`, a part past the 20th, a
-    failing baseline, or a whole-change undo that was not caught: those are evidence failures, not
-    decisions;
-  - its path matches one of the precedent's patterns.
-- A **remembered decision** (§1.1) matches the same way, with its own exact path as the pattern.
+- **An area question** (a hunk outside the change's area) matches an `area` precedent when its path
+  matches one of the precedent's patterns.
+- **An untested question** (a part whose result is `not caught`) matches an `untested` precedent
+  when both hold:
+  - its path matches one of the precedent's patterns;
+  - **every changed line of the part** starts, after leading whitespace, with one of the precedent's
+    line prefixes.
+
+  `not run`, `undo failed`, a part past the 20th, a failing baseline, and a whole-change undo that
+  was not caught never match.
+- **Forced hunks never match (r1 M3).** A hunk the draft must reconsider, because a review covered by
+  this unit already rejected it (`rejectedPaths`, the "Reconsidered" hunks), is never
+  precedent-admitted.
+- **A remembered decision** matches the same way, with its own exact path, and for an untested
+  question with no prefix test.
 
 ### 2.3 Live
 
 A standing precedent is **live** at a point `X` when all of these hold:
-- its record and `.sig` verify with a key declared at `X` that is a person's key;
-- it is not expired at `X`'s committer date;
-- it has no revocation at `X`;
-- it is not **disputed** (§4);
-- **its promise still holds** (§2.4).
+- it is present in `X`'s tree, and its record verifies with a person's key declared at `X`;
+- `X`'s committer date is before `expires`;
+- there is no verifying revocation at `X`;
+- `from` is an ancestor of `X`;
+- it is not **disputed** at `X` (§2.5);
+- **its promise holds** at `X` (§2.4).
 
-### 2.4 Its promise still holds
+### 2.4 Its promise holds (r1 M2)
 
-Take the promises of the `from` commit's claimed change. Using the Promise map's own vocabulary
-(CLI-INV-45, P8), none may read NOT KEPT. Also, no commit since may **revert** the `from` commit (P8's
-`reverts` relation). "PROVEN, code changed since" does not kill a precedent; it is shown beside it.
-A remembered decision whose promise no longer holds is still shown, with that fact stated.
+Every promise of the change that `from` claims reads **PROVEN** at `X`. "PROVEN, code changed since"
+also counts, and is shown beside it. Also:
+- **No NOT_SATISFIED verdict was ever recorded** for `from`'s intent, in any revision, anywhere in
+  `X`'s history. One kills the precedent permanently, so editing the spec cannot revive it.
+- **No commit reverts `from`**, using P8's `reverts` relation: git's revert line in the message body.
+  A manual undo without that line is not detected. That limitation is stated in §8.
+
+### 2.5 Disputed (r1 M3, M4)
+
+A standing precedent with digest `D` is **disputed** at `X` when either of these happened in `X`'s
+history after the commit that added `D`:
+- a person's verified record **rejects** a hunk that `D` would match (§2.2), in any review;
+- a person's override or spot check **disagrees** with a fast-lane unit whose FL record names `D`.
+
+A disputed precedent still informs, shown as disputed, but never stands in. Re-signing the same `id`
+gives a new digest. **Only a new digest added after the dispute clears it**; the old digest stays
+disputed.
 
 ## 3. Where precedents show (CLI-INV-161, CLI-INV-162)
 
-- **Review bench** (and `review draft`): beside each area and untested-part question, every matching
-  remembered decision is shown, newest first, at most 3, then "and N more". Each shows its decision,
-  reason, reviewer, date and commit, and whether its promise still holds. Every matching live
-  standing precedent is shown with its id and expiry. **Nothing is pre-selected; the person still
-  decides each question.** The bench says "decided before" in the question's heading, so a reader
-  sees at a glance which questions repeat.
-- **Agent reviewer:** its prompt includes the same matches, as context, never as an answer.
-- **`proofbound report precedents [--json]`** lists:
-  - standing precedents: id, kind, patterns, from, reason, by, created, expires, live or why not,
-    and uses (fast-lane units admitted by it);
-  - remembered decisions grouped by path and decision, with counts and the newest example;
-  - waivers (CLI-INV-56) as a third kind, with their own validity.
-- **Now:** a standing precedent within 7 days of expiry, and every disputed one, is an attention item.
+- **Review bench and `review draft`:** beside each area and untested question, the bench shows:
+  - up to 3 matching remembered decisions, newest first, then "and N more". Each shows its decision,
+    reason, reviewer, date and commit, and whether its promise holds;
+  - every matching standing precedent, live or not, and if not, why. Its id, reach and expiry are
+    shown.
 
-## 4. The fast-lane stand-in (CLI-INV-163, CLI-INV-164)
+  The question's heading says "decided before". **Nothing is pre-selected**: the person still decides
+  each question, and seal without a decision still refuses.
+- **The agent reviewer** (advice to a person) gets the same matches as context.
+- **The fast-lane verifier** gets, per part, only which standing precedent covers it, with its id,
+  kind, patterns and prefixes. It never gets earlier reviewers' reasons, so people's past words do
+  not bias it toward Kept (r1 L4).
+- **`proofbound report precedents [--json]`** lists three kinds:
+  - standing precedents: id, digest, kind, patterns, prefixes, from, reason, by, created, expires,
+    live or why not, disputed and by what, and uses (fast-lane units that name it);
+  - remembered decisions, grouped by path and decision, with counts and the newest example;
+  - waivers (CLI-INV-56), with their own validity.
+- **Now:** a standing precedent within 7 days of expiry, and every disputed one, is an attention
+  item.
 
-P9's eligibility (CLI-INV-150) changes in exactly two conditions:
+## 4. The fast-lane stand-in (CLI-INV-163..166)
 
-1. **Inside its area.** An out-of-area hunk whose path matches a **live** standing `area` precedent
-   at `S` no longer fails the condition. Every other out-of-area hunk still does.
-2. **Tests can fail.** A `not caught` part that matches a **live** standing `untested` precedent at
-   `S` no longer fails the condition, provided:
+### 4.1 Eligibility (CLI-INV-163)
+
+P9's eligibility (CLI-INV-150) changes in exactly two conditions, each judged with precedents live
+at `S`:
+
+1. **Inside its area.** An out-of-area hunk that matches a live standing `area` precedent no longer
+   fails the condition.
+2. **Tests can fail.** A `not caught` part that matches a live standing `untested` precedent no
+   longer fails the condition, provided:
    - the baseline passes;
    - the whole-change undo is caught;
-   - **at least one part not covered by a precedent is `caught`**, so the change is never admitted on
-     precedents alone.
+   - at least one part not covered by a precedent is `caught`;
+   - **at most 20 changed lines per unit are covered by `untested` precedents** (r1 H2).
 
-Everything else in P9 holds unchanged: trust inputs, size, plainness, clarity, lane, independence,
-the reply and the seal.
-
-**Law 9 for precedents.** A precedent cannot stand in for a change if:
+**Law 9.** A precedent never stands in for a unit if either holds:
 - its `by` key holds any of the unit's roles (`commitRoles`);
-- its `from` commit is one of the unit's commits.
+- its `from` is one of the unit's commits.
 
-**Named everywhere.** For each part a precedent stood in for, the FL record gains `precedents`
-(`[{id, digest, kind, path, lines}]`). `check` re-verifies that each named precedent was live at `S`
-and is byte-identical at HEAD or legitimately revoked after `S`. A revocation after `S` does not void
-the verdict, as with P9's closing events: it flags it. The warranty's fast-lane review entry (v3)
-lists the precedent ids, and `warranty verify` prints them.
+**Pinning (r1 M6).** P9's trust-input rule (§3.1 of the P9 spec) treats `.proofbound/precedents/`
+specially:
+- **No commit of the unit, and none in `B..S`, may touch it.** An agent can never add, widen or
+  extend a precedent within the work that uses it.
+- **Only the precedents the unit uses are pinned:** each must have the same digest at `P`, `B` and
+  `S`.
 
-**Extra scrutiny.** The **first 2 fast-lane uses** of every standing precedent are always spot checks
-(P9 §6), whatever `sample_percent` says. A fast-lane unit admitted by any precedent has its spot-check
-threshold doubled, capped at 100.
+Other precedents set or revoked on main between `P` and `B` therefore do not make an open pull
+request ineligible.
 
-**Disputed.** A person's override or spot check that disagrees on a fast-lane unit admitted by a
-precedent **disputes** that precedent. A disputed precedent stops standing in (it still informs, and
-the bench and Now show it as disputed) until a person signs a new one. The author agent's lane closes
-as P9 already says.
+### 4.2 What the seal writes (r1 H3; CLI-INV-164)
+
+For every hunk or part that a precedent stood in for, the `fl-` seal writes into the unit's AREA or
+TESTS record a decision `accept` with the reason `precedent <id>@<digest12>`.
+
+The FL record gains `precedents`. Each entry holds:
+- `id`, `digest`, `kind`;
+- the `path` and `lines` it covered;
+- its **use index**: its position among FL records naming that digest that are reachable from `S`,
+  starting at 1 (r1 M4).
+
+**C10 and C11 (the Audit room and `check`) accept an `fl-` decision only when all of these hold:**
+- its reason names a precedent;
+- the unit's FL record names that precedent for that very hunk or part;
+- that precedent was live at `S`.
+
+Any other `fl-` accept is a finding: "accepted by the fast lane without a live precedent". So
+WARRANTED and the Audit room agree.
+
+### 4.3 What `check` recomputes (CLI-INV-165)
+
+For each named precedent, `check`:
+- reads the precedent **by its digest from history**, so a later revocation or tree change never
+  loses it;
+- re-verifies that it was live at `S` and matched the covered hunk or part;
+- recomputes the use index.
+
+A revocation, dispute or expiry **after** `S` does not void the verdict. It **flags** it on the
+bench and in the Audit room, as P9's late closing events do.
+
+### 4.4 Extra scrutiny (CLI-INV-166)
+
+- A unit whose FL record names a precedent with **use index 1 or 2** is always a spot check,
+  whatever `sample_percent` says.
+- Any other precedent-admitted unit is a spot check when P9's sample value is below
+  `min(10000, sample_percent × 200)`: twice the usual share.
+- Both rules are recomputed by `check` from the FL record and the sample signature.
+- A disagreeing override or spot check disputes each precedent named (§2.5), and the author agent's
+  lane closes as P9 already says.
 
 ## 5. Built for 2028 volume
 
-- Remembered decisions are indexed once per HEAD by path (memoized in the UI cache), not re-read per
-  question.
+- Remembered decisions are indexed once per HEAD by path (memoized in the UI cache).
 - Matching is a map lookup by exact path, plus one `*` scan per directory.
+- Pinning only the precedents a unit uses means setting a precedent on main never forces open pull
+  requests to be rebased.
 - `report precedents --json` and `check --json` expose precedent use for a fleet supervisor.
 
 ## 6. Tests (planned; each must fail with its fix removed)
 
 - `TestRememberedDecisions`:
-  - an accepted and a rejected decision are both remembered;
-  - a decision by an `ag-` or `fl-` key is not;
+  - accepts and rejects are remembered;
+  - `ag-` and `fl-` decisions are not;
   - a deleted record is still remembered;
-  - an unverifiable record is not remembered.
+  - an unverifiable record is not;
+  - an empty reason reads "(no reason given)".
 - `TestPrecedentSet`:
-  - refuses an `ag-`/`fl-` key, a missing or rejected `--from` decision, a pattern not matching the
-    `--from` path, more than 90 days, `**`, `*`, and a `*` in a directory segment;
-  - writes a verifying record.
-- `TestPrecedentRevoke`: a revoked precedent is not live; it is still listed.
-- `TestPrecedentLive`: expired, revoked, disputed, `from` promise NOT KEPT, and `from` reverted are
-  each not live; "PROVEN, code changed since" is still live.
+  - refuses each of these:
+    - an `ag-` or `fl-` key;
+    - a `--from` decision that is missing, rejected, not independent, or on a NEEDS_WORK commit;
+    - a path rejected anywhere in history;
+    - **a second pattern that matches no decided path** (H1);
+    - `*.go` at the root, `**`, `*`, and a directory `*`;
+    - untested with no prefix, or a prefix that one of the decided hunk's lines does not start with
+      (H2);
+    - more than 90 days;
+  - writes a verifying embedded-signature record;
+  - never deletes.
+- `TestPrecedentLive`:
+  - each of these makes it not live: expired, revoked, `from` not an ancestor, a promise INCONCLUSIVE
+    or NOT REVIEWED, **a NOT_SATISFIED verdict later followed by a spec edit** (M2), and a revert;
+  - "PROVEN, code changed since" is still live.
+- `TestPrecedentDisputed`:
+  - a person's reject of a matching hunk in an ordinary review disputes it (M3);
+  - so does a disagreeing override;
+  - re-signing with a new digest after the dispute clears it;
+  - the old digest stays disputed.
 - `TestPrecedentMatch`:
   - an exact path and a last-segment `*` match;
   - a different directory does not;
-  - `not run` and `undo failed` never match an `untested` precedent.
-- `TestBenchShowsPrecedents`: matches appear newest first (at most 3 plus a count); nothing is
-  pre-selected; seal without the person's decision still refuses.
-- `TestFastLaneAreaStandIn`: an out-of-area lockfile hunk matching a live precedent is eligible; one
-  not matching, or matching an expired precedent, is not.
-- `TestFastLaneUntestedStandIn`: a `not caught` part matching a live precedent is eligible; when every
-  part is precedent-covered it is not; with a whole-change undo not caught it is not.
-- `TestPrecedentLaw9`: a precedent signed by a unit's co-author or reviewer, or whose `from` is in the
-  unit, does not stand in.
-- `TestPrecedentPinned`: a precedent added or widened in `B..S` makes the change ineligible (P9's
-  trust-input rule names it).
+  - an untested part with one line outside the prefixes does not (H2);
+  - `not run` and `undo failed` never match;
+  - a forced "Reconsidered" hunk never matches (M3).
+- `TestBenchShowsPrecedents`:
+  - the "decided before" heading appears, with at most 3 matches plus a count;
+  - nothing is pre-selected; seal without a decision refuses;
+  - the reach is shown.
+- `TestVerifierPromptNoReasons` (L4): the fast-lane verifier's prompt carries precedent ids and
+  patterns and no reviewer reasons.
+- `TestFastLaneAreaStandIn`:
+  - a matching out-of-area hunk is eligible;
+  - not matching, expired or disputed is not.
+- `TestFastLaneUntestedStandIn`:
+  - a matching `not caught` part is eligible;
+  - not eligible when every part is precedent-covered, when the whole-change undo is not caught, or
+    when covered lines are over 20 (H2).
+- `TestPrecedentLaw9`: a precedent signed by a unit's role, or whose `from` is in the unit, does not
+  stand in.
+- `TestPrecedentPinning` (M6):
+  - the unit or `B..S` touching `.proofbound/precedents/` is ineligible;
+  - an unrelated precedent set on main between `P` and `B` is not;
+  - a used precedent whose digest differs between `P`, `B` and `S` is ineligible.
+- `TestSealWritesPrecedentDecisions` (H3):
+  - the AREA and TESTS records carry the `precedent <id>@<digest12>` accepts;
+  - C10 and C11 accept them;
+  - an `fl-` accept with no named live precedent is a finding.
 - `TestCheckPrecedentNamed`:
-  - `check` counts with the precedent named;
-  - stops when the named precedent was not live at `S`, or its bytes differ;
-  - flags, without voiding, a revocation after `S`.
-- `TestPrecedentSpotChecks`: the first 2 uses are spot checks at `sample_percent` 0; doubling is
-  capped at 100.
-- `TestPrecedentDisputed`: a disagreeing override on a precedent-admitted unit disputes the precedent,
-  and the next matching change is ineligible.
-- `TestReportPrecedents`: text and `--json` list standing, remembered and waivers.
+  - counts;
+  - stops when a named precedent was not live at `S` or did not match;
+  - deleting the precedent file from HEAD later does not stop it (read by digest);
+  - a revocation after `S` flags and does not void.
+- `TestPrecedentSpotChecks` (M4):
+  - use indexes 1 and 2 are spot checks at `sample_percent` 0;
+  - two parallel units each get the index computed from their own `S`;
+  - the doubled threshold is capped.
+- `TestReportPrecedents`: text and `--json` list standing precedents, remembered decisions and
+  waivers.
 - `TestWarrantyPrecedentIDs`: the v3 fast-lane entry lists the ids; verify prints them.
 - **Calibration:**
   - positive controls, each of which must fail its test:
-    - matching that ignores the directory fails `TestPrecedentMatch`;
-    - "live" that ignores the promise check fails `TestPrecedentLive`;
-    - the "at least one caught part" rule removed fails `TestFastLaneUntestedStandIn`;
+    - pattern-to-decision matching removed fails `TestPrecedentSet`;
+    - the prefix rule ignored fails `TestPrecedentMatch`;
+    - the NOT_SATISFIED-ever rule removed fails `TestPrecedentLive`;
+    - C10 accepting any `fl-` decision fails `TestSealWritesPrecedentDecisions`;
   - neutral control, which must leave every test passing: reordering a precedent's `paths`.
 
-## 7. Payoff (Law 11)
+## 7. Payoff (Law 11, r1 M5)
 
-`docs/releases/p10/demo-precedents.sh` runs on a throwaway clone of a real public repository (as P9's
-demo does). It reuses P9's setup. Each step asserts its output:
+`docs/releases/p10/demo-precedents.sh` runs on a throwaway clone of a real public repository, using
+P9's setup. The README names the repository and the files. The setup is chosen so that the result
+has exactly one cause: the `from` change is **a person's own commit**, reviewed by another person, so
+no agent lane is touched by its fate. Every step asserts its output:
 
-1. An agent's change touches the lockfile outside its area, so it goes to a person (P9 exit 2), who
-   accepts the line with a reason.
-2. The person makes it a standing precedent from the bench's decision (`precedent set … --from`).
-3. The agent's next change touches the lockfile again. The bench shows "decided before", and the fast
-   lane admits it, naming the precedent; `check` says WARRANTED, and the warranty lists the precedent.
-   It is a spot check (first use).
-4. A person marks the first change's promise Not kept. The precedent is no longer live, and the third
-   lockfile change goes to a person, with the reason naming the precedent.
-5. `proofbound report precedents` shows all of it.
+1. A person's change edits `CHANGELOG.md` outside its area with a `- ` line that the tests cannot
+   catch. The reviewer accepts both: the out-of-area line and the untested line.
+2. The reviewer sets two standing precedents from it: `area` on `CHANGELOG.md`, and `untested` on
+   `CHANGELOG.md` with prefix `- `.
+3. The agent's next small, otherwise caught change adds a `- ` line to `CHANGELOG.md`. Its effects:
+   - the bench shows "decided before";
+   - the fast lane admits it, naming both precedents;
+   - `check` says WARRANTED, and the Audit room agrees;
+   - the warranty lists the precedents;
+   - it is a spot check (use 1).
+4. A person records a NOT_SATISFIED verdict on the first change's promise. The script asserts **the
+   agent's lane is still open**. The agent's third changelog change goes to a person, with the reason
+   naming the precedent: "its promise no longer holds".
+5. `proofbound report precedents` shows both precedents, why they are not live, their uses, and the
+   remembered decisions.
 
-## 8. Not in P10
+## 8. Not in P10; residual risks
 
-- Precedents for clarity: CLI-INV-111 already carries clarity.
-- Precedents for business acceptance, or any value judgment.
-- Precedents learned automatically from repeated decisions. A person always signs a standing
-  precedent; the bench only suggests it.
-- Cross-repository precedents (vision: the precedent corpus as a shared asset): later, with the
-  Trust Engine.
+**Not in P10:**
+- Precedents for clarity: CLI-INV-111 already carries it.
+- Precedents for business acceptance or any value judgment.
+- Precedents learned automatically. A person always signs; the bench only suggests.
+- Cross-repository precedents (the vision's shared precedent corpus): later, with the Trust Engine.
+
+**Residual risks** (documented, not fixed):
+- **An agent with shell access to a person's key can run `precedent set`.** A precedent has more
+  leverage than one review, which is why it is narrow, tied to decided paths, expiring, pinned, and
+  spot-checked on its first uses. Keeping keys away from agents remains the person's job.
+- **A manual undo without git's revert line is not detected as a revert.** The NOT_SATISFIED-ever
+  rule and disputes cover the usual paths.
+- **A line prefix is a syntactic test, not a semantic one.** A `log.Printf(` line can still carry a
+  side effect. The 20-line cap and the verifier's reading of the diff bound it.
 
 ## 9. Contract rows (proposed)
 
 | Row | Contract |
 |---|---|
-| CLI-INV-159 | Remembered decisions are every accepted or rejected area and untested-part decision in a counting, verifying person-signed AREA or TESTS record anywhere in reachable history; they inform and never count. Standing precedents (`proofbound.precedent.v1` in `.proofbound/precedents/`, signed) are written only by `precedent set` with a person's key from an accepted sealed decision of that kind whose path a pattern matches, expire within 90 days, and are revoked by a signed revocation. |
-| CLI-INV-160 | A pattern is an exact path or one `*` in the last segment, matched in Go. An area question matches an `area` precedent by path; an untested question matches an `untested` precedent only when `not caught`. A standing precedent is live when it verifies with a person's key declared at the point, is unexpired, unrevoked and undisputed, and no promise of its `from` change is NOT KEPT and no commit reverts `from`. |
-| CLI-INV-161 | The Review bench and `review draft` show, per area and untested question, up to 3 matching remembered decisions (newest first, then a count) and every matching live standing precedent, mark the question "decided before", and pre-select nothing; the agent reviewer gets them as context. |
-| CLI-INV-162 | `report precedents [--json]` lists standing precedents (live or why not, uses), remembered decisions grouped by path and decision, and waivers; Now lists precedents within 7 days of expiry and disputed ones. |
-| CLI-INV-163 | In P9 eligibility, an out-of-area hunk matching a live standing `area` precedent at `S`, and a `not caught` part matching a live standing `untested` precedent at `S` (with a passing baseline, a caught whole-change undo, and at least one caught part not covered by a precedent), no longer fail; nothing else in CLI-INV-150 changes. A precedent whose `by` holds a unit role or whose `from` is in the unit never stands in. |
-| CLI-INV-164 | The FL record names each precedent used (id, digest, kind, path, lines); `check` re-verifies each was live at `S` and is unchanged at HEAD, and flags a later revocation without voiding; the v3 warranty's fast-lane entry lists the ids. |
-| CLI-INV-165 | The first 2 fast-lane uses of each standing precedent are always spot checks, and a precedent-admitted unit's spot-check threshold is doubled, capped at 100. |
-| CLI-INV-166 | A person's override or spot check that disagrees on a precedent-admitted unit disputes each precedent it used; a disputed precedent informs but never stands in until a person signs a new one. |
-| CLI-INV-167 | `docs/releases/p10/demo-precedents.sh` shows a decision made once, a standing precedent set from it, the repeat admitted to the fast lane and named in the warranty, the precedent dying when its promise breaks, and `report precedents`. |
+| CLI-INV-159 | Remembered decisions are every per-hunk accept or reject in a verifying, person-signed (non-`fl-`, non-`ag-`) AREA or TESTS record in `--full-history`. They inform and never count. Standing precedents (`proofbound.precedent.v1`, embedded signature, in `.proofbound/precedents/`) are written only by `precedent set` with a person's key. Each one: is set from an independent, ACCEPTABLE, never-rejected accept of that kind; has every pattern matching a decided path; for `untested`, has prefixes that every decided changed line starts with; expires within 90 days of HEAD's date; and is revoked by a signed revocation. Nothing is ever deleted. |
+| CLI-INV-160 | A pattern is an exact path, or a path with a directory whose last segment holds one `*`, matched in Go. An area hunk matches an `area` precedent by path. A `not caught` part matches an `untested` precedent by path when every changed line starts with one of its prefixes. Forced "Reconsidered" hunks never match. A precedent is live at `X` when it is present and verifies with a person's key, is unexpired by `X`'s date, unrevoked, undisputed, `from` is an ancestor of `X`, every promise of `from`'s change is PROVEN (code changed since allowed), no NOT_SATISFIED verdict was ever recorded for `from`'s intent, and no commit reverts `from`. A person's reject of a matching hunk, or a disagreeing override or spot check on a unit naming it, disputes a digest; only a newer digest clears it. |
+| CLI-INV-161 | The Review bench and `review draft` show, per area and untested question, up to 3 matching remembered decisions plus a count, and every matching standing precedent with liveness and reach. They mark the question "decided before" and pre-select nothing. The agent reviewer gets them as context. The fast-lane verifier gets only covering precedent ids, kinds, patterns and prefixes, never reasons. |
+| CLI-INV-162 | `report precedents [--json]` lists standing precedents (digest, live or why not, disputes, uses), remembered decisions grouped by path and decision, and waivers. Now lists precedents within 7 days of expiry and disputed ones. |
+| CLI-INV-163 | In P9 eligibility, with precedents live at `S`: an out-of-area hunk matching an `area` precedent no longer fails; a `not caught` part matching an `untested` precedent no longer fails, given a passing baseline, a caught whole-change undo, at least one caught part not covered by a precedent, and at most 20 precedent-covered lines. A precedent whose `by` holds a unit role or whose `from` is in the unit never stands in. No unit commit and no commit in `B..S` may touch `.proofbound/precedents/`; only used precedents are pinned, by digest at `P`, `B` and `S`. |
+| CLI-INV-164 | The `fl-` seal writes `accept` with reason `precedent <id>@<digest12>` for each covered hunk or part, and the FL record names each precedent (id, digest, kind, path, lines, use index). C10 and C11 accept an `fl-` decision only when the FL record names a precedent live at `S` for that hunk or part; any other `fl-` accept is a finding. |
+| CLI-INV-165 | `check` reads each named precedent by digest from history, re-verifies it was live at `S` and matched, and recomputes the use index. A revocation, dispute or expiry after `S` flags and does not void. The v3 warranty's fast-lane entry lists the precedent ids. |
+| CLI-INV-166 | A unit naming a precedent with use index 1 or 2 is always a spot check. Any other precedent-admitted unit is a spot check below `min(10000, sample_percent × 200)`. A disagreeing override or spot check disputes each precedent named. |
+| CLI-INV-167 | The Review bench offers "Make this a standing precedent" on an accepted decision. It prints a `precedent set` command with `--from`, the exact path and suggested prefixes, and never signs for the person. |
+| CLI-INV-168 | `docs/releases/p10/demo-precedents.sh` shows, on a clone of a real repository: a person's decision made once; two standing precedents set from it; an agent's repeat admitted to the fast lane, named in the warranty and agreed by the Audit room; the precedents dying when the promise is marked not satisfied, while the agent's lane stays open; and `report precedents`. |
