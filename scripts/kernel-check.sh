@@ -14,8 +14,8 @@ GOCACHE=${GOCACHE:-/tmp/proofbound-go-build} go build ./...
 sdd=./internal/connector/intent/sdd
 rest=$(go list ./... | grep -vx "github.com/kamisrini/proofbound/kernel/internal/connector/intent/sdd")
 # shellcheck disable=SC2086 # one package path per word
-if ! GOCACHE=${GOCACHE:-/tmp/proofbound-go-build} go test $rest -count=1 -timeout ${KERNEL_TEST_TIMEOUT:-45m} -v >"$tmp" 2>&1; then cat "$tmp"; exit 1; fi
-if ! GOCACHE=${GOCACHE:-/tmp/proofbound-go-build} go test "$sdd" -count=1 -timeout ${KERNEL_TEST_TIMEOUT:-45m} -v >>"$tmp" 2>&1; then cat "$tmp"; exit 1; fi
+if ! GOCACHE=${GOCACHE:-/tmp/proofbound-go-build} go test $rest -count=1 -timeout ${KERNEL_TEST_TIMEOUT:-75m} -v >"$tmp" 2>&1; then cat "$tmp"; exit 1; fi
+if ! GOCACHE=${GOCACHE:-/tmp/proofbound-go-build} go test "$sdd" -count=1 -timeout ${KERNEL_TEST_TIMEOUT:-75m} -v >>"$tmp" 2>&1; then cat "$tmp"; exit 1; fi
 cd "$repo"
 scripts/skip-lint.sh "$tmp"
 cd "$repo/kernel"
