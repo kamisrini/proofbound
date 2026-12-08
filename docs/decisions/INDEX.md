@@ -13,6 +13,7 @@
 - [VD-needs-work-fix-forward-kkb4sf: A NEEDS_WORK change is fixed forward, by a review of the whole change](VD-needs-work-fix-forward-kkb4sf.md) — Accepted (2026-11-29)
 - [VD-no-graph-2aa4vz: no knowledge graph during bootstrap — files + git are the record](VD-no-graph-2aa4vz.md) — Accepted (2026-08-07)
 - [VD-north-star-6io56h: The 100x magic-wand vision is VERA's ratified north star](VD-north-star-6io56h.md) — Accepted (2026-08-07)
+- [VD-p10-precedent-ledger-2026-12-08: P10 is the precedent ledger (informs people; stands in for a rule in the fast lane); the 2028–2030 queue after it](VD-p10-precedent-ledger-2026-12-08.md) — Accepted (2026-12-08)
 - [VD-p3-github-connector-2026-08-26: GitHub Actions and deployments first](VD-p3-github-connector-2026-08-26.md) — Accepted (2026-08-26) (2026-08-26)
 - [VD-p4-twin-replay-calibration-2026-08-26: VD-p4-twin-replay-calibration](VD-p4-twin-replay-calibration-2026-08-26.md) — Accepted (2026-08-26) (2026-08-26)
 - [VD-p5-intent-provenance-2026-09-10: adopt the P5 Proofbound intent-provenance semantics](VD-p5-intent-provenance-2026-09-10.md) — Accepted (2026-09-10)

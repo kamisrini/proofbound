@@ -6,15 +6,15 @@ As of: 2026-12-08
 
 ## Resume — 2026-12-07
 
-**Exact next action:** P9 (earned review fast lane) is BUILT to spec draft 3 (CLI-INV-148..158,
-W-INV-16; intent `CI-fast-lane-a3k0u6`; decision `VD-p9-fast-lane-2026-12-07`). One non-author code
-round (NEEDS_WORK: 3 HIGH, 2 MED) all fixed with calibrated tests; LOWs in `DEF-P9-CODE-LOWS-001`, spec
-LOWs in `DEF-P9-SPEC-LOWS-001`. Payoff: `docs/releases/p9/demo-fast-lane.sh` (6 steps, on a clone of a
-real public repo). Not pushed: ask the owner. Next: the owner runs the P9 demo; the sample CI workflow
-needs one real GitHub run before any repo enables the lane (DEF-P9-CODE-LOWS-001 L6). P8's noise
-measurement still waits on the owner trying `report promises` on a real OpenSpec/Spec Kit repo; fix
-`DEF-P8-CODE-LOWS-001` L1 before P9 uses `report promises` in CI. After that: P10 precedent ledger
-(re-decided when reached, `VD-p8-living-promises-2026-12-07`).
+**Exact next action:** P10 (precedent ledger), decided 2026-12-08: owner chose Option A (a precedent
+informs the Review bench; in the fast lane it may stand in for the rule it answered, never a trust
+input). `VD-p10-precedent-ledger-2026-12-08`, intent `CI-precedent-ledger-u8zryb`; ROADMAP has the P10
+DoD and the 2028-2030 queue after it (production truth, model-change awareness, behavior locks,
+regulatory evidence pack, then router and verifier calibration). Next: write
+`docs/plans/p10-precedent-ledger-spec.md` draft 1, two non-author rounds max, build, one code round.
+P8 and P9 are built and pushed (P9 sample CI workflow verified on GitHub 2026-12-08, `09f6f51`). The
+owner will try P8/P9 on ScentBid later, which is also P8's open noise measurement (never change
+ScentBid from here). Fix `DEF-P8-CODE-LOWS-001` L1 before P9 uses `report promises` in CI.
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are

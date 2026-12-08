@@ -312,11 +312,14 @@ promise ledger** is half built (promises are recomputed, but only the spec side 
 and P8 adds the code side); **the precedent corpus** has one seed (clarity carry-forward), which P10
 generalizes.
 
-**Sequence from here** (`VD-p8-living-promises-2026-12-07`): P8 living promises → P9 the earned review fast lane (the trust ratchet)
-→ P10 precedent ledger → runnable behavior locks (2 / 2b). Each is re-decided when reached.
+**Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
+P8 living promises ✅ → P9 the earned review fast lane ✅ → **P10 precedent ledger** → production
+truth → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
+problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
 
-## P8 — Living promises (decided 2026-12-07)
+## P8 — Living promises (decided 2026-12-07; built)
 
 **The 2028 problem:** fleets of agents rewrite code continuously, in runs that last days, so the
 code under a promise changes long after anyone reviewed it. A warranty that speaks only about the
@@ -379,3 +382,44 @@ can override it; a person's signed review takes its place.
    overrides a fast-lane verdict on the Review bench.
 
 **Standing rules across all phases:** meta-tax within budget (docs/gates.md) · no new primitive without a feed · no hand-authored fact rows · Go ≥1.26 + golangci-lint installed at P1 start (VD-stack-go-fid9mi).
+
+## P10 — The precedent ledger (decided 2026-12-08)
+
+**The 2028 problem:** with agent fleets, the same review questions repeat constantly (this lockfile
+edit outside the area, this part the tests cannot catch). Asking a person each time is how review
+becomes rubber-stamping. Clarity carry-forward (CLI-INV-111) already stops one question repeating;
+P10 does it for the others. Decision: `VD-p10-precedent-ledger-2026-12-08` (Option A).
+
+**What it does:** a person's signed decision on a review question becomes a **precedent**. A later
+matching question shows it on the Review bench (reason, reviewer, whether its promise still holds),
+informing and never pre-selecting. In the **fast lane** a live precedent may stand in for the rule it
+answered, so the verifier, never the author, can still seal: the lane widens with people's decisions.
+A precedent dies with its promise (P8), when revoked, or when it expires. `proofbound report
+precedents` lists them.
+
+**DoD:**
+1. A spec, at most two non-author rounds, decides: what a precedent is and who may set one; exact
+   matching (narrow and explained); which fast-lane rules a precedent may stand in for and which never
+   (trust inputs never); expiry and revocation; how `check` and the warranty name a precedent.
+2. The Review bench shows matching precedents; `report precedents [--json]` lists them.
+3. The fast lane admits a change whose only obstacle a live precedent answers, and its FL record and
+   warranty name the precedent.
+4. One non-author code review; HIGH and MED findings fixed.
+5. **Payoff (Law 11):** a rerunnable script on a real repository: a person decides once, the same
+   question later shows the precedent, the fast lane admits the repeat, and breaking the promise kills
+   the precedent.
+
+## After P10 — the 2028–2030 queue (recorded 2026-12-08)
+
+Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
+
+1. **Production truth.** Deployment outcomes and incidents break promises and close the responsible
+   agent's lane: reality is the final verifier. Needs deployment statuses ingested first.
+2. **Model-change awareness.** Every change and review records its model; a model change resets or
+   flags an agent's or verifier's earned lane.
+3. **Behavior locks you can run** (vision 2 / 2b). The P7 lock and the regeneration gate on the CLI,
+   for agents that rewrite whole modules.
+4. **Regulatory evidence pack.** Warranties and bundles mapped to the EU Cyber Resilience Act (fully
+   applicable 2027) and the AI Act's high-risk obligations.
+5. **Then:** the decision router (who gets which question across a fleet; agents in conflict on one
+   promise) and measured verifier calibration (accuracy from spot checks).
