@@ -689,8 +689,22 @@ func testsControl(ctx context.Context, root, base string, rep *auditReport, exce
 			continue
 		}
 		recorded := map[string]testsHunk{}
+		flProblem := ""
 		for _, h := range hunks {
+			// P10 §4.2 (CLI-INV-164): an fl- accept counts only for a named precedent live at S.
+			if h.Decision == "accept" && isVerifierKey(fields["by"]) {
+				if why := flDecisionProblem(ctx, rep.precEnvFor(root), rep.Head, cm.Commit, precedentUntested, h.Path, h.Lines, h.Reason); why != "" {
+					h.Decision = ""
+					if flProblem == "" {
+						flProblem = printableUnit(h.Path) + " " + h.Lines + " " + flAcceptFinding + " (" + why + ")"
+					}
+				}
+			}
 			recorded[areaHunk{Path: h.Path, Lines: h.Lines}.key()] = h
+		}
+		if flProblem != "" {
+			fail("tests do not catch the change: " + flProblem)
+			continue
 		}
 		// What this control trusted, for the review outcomes by agent (CLI-INV-73).
 		tc := rep.trackFor(cm.Commit)

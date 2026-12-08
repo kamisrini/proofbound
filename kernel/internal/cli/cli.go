@@ -56,6 +56,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound report agents <base> [--json]",
 	"proofbound report promises [--json]   # every promise today, and whether its proven code changed since",
 	"proofbound report promises --recheck <change>   # re-run the proof's tests at HEAD (runs HEAD's code)",
+	"proofbound report precedents [--json]   # standing precedents, remembered decisions, waivers",
 	"proofbound intent check --commit <sha>",
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
@@ -68,6 +69,8 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
+	"proofbound precedent set <id> --kind {area|untested} --from <commit> --path <pattern> [--path <pattern>]... [--line-prefix <text>]... --reason <text> --expires <YYYY-MM-DD>",
+	"proofbound precedent revoke <id> --reason <text>",
 	"proofbound warranty export <commit> [--base <rev>] [-o <file>]   # base: merge-base with origin/HEAD, or the merge that brought it in; else the commit's parent",
 	"proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>]",
 	"proofbound warranty cosign <file> [-o <file>]",
@@ -132,6 +135,9 @@ const (
 	commandReportAgents
 	commandReportPromises
 	commandReviewFastLane
+	commandPrecedentSet
+	commandPrecedentRevoke
+	commandReportPrecedents
 )
 
 func parseCommand(args []string) command {
@@ -193,6 +199,21 @@ func parseCommand(args []string) command {
 	case len(args) >= 2 && args[0] == "report" && args[1] == "promises":
 		if _, _, ok := parseReportPromises(args); ok {
 			return commandReportPromises
+		}
+		return commandInvalid
+	case len(args) >= 2 && args[0] == "report" && args[1] == "precedents":
+		if _, ok := parseReportPrecedents(args); ok {
+			return commandReportPrecedents
+		}
+		return commandInvalid
+	case args0(args, "precedent", "set"):
+		if _, ok := parsePrecedentSet(args); ok {
+			return commandPrecedentSet
+		}
+		return commandInvalid
+	case args0(args, "precedent", "revoke"):
+		if _, _, ok := parsePrecedentRevoke(args); ok {
+			return commandPrecedentRevoke
 		}
 		return commandInvalid
 	case len(args) == 2 && args[0] == "report" && args[1] == "github":
@@ -1033,6 +1054,14 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 	case commandWaiverSign:
 		id, paths, reason, expires, _ := parseWaiverSign(args)
 		return waiverSign(ctx, root, id, paths, reason, expires, time.Now(), output)
+	case commandPrecedentSet:
+		a, _ := parsePrecedentSet(args)
+		return precedentSet(ctx, root, a, output)
+	case commandPrecedentRevoke:
+		id, reason, _ := parsePrecedentRevoke(args)
+		return precedentRevoke(ctx, root, id, reason, output)
+	case commandReportPrecedents:
+		return runReportPrecedents(ctx, root, databaseURL, args, output)
 	case commandTask:
 		ta, _ := parseTaskArgs(args)
 		return runTaskArgs(root, ta, output)

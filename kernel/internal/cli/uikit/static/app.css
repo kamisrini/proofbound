@@ -70,6 +70,8 @@ main.page { padding-top: 24px; padding-bottom: 32px; display: flex; flex-directi
 .code-since { margin: 4px 0 0; font-size: .9rem; }
 .tag-none { color: var(--none); background: var(--none-bg); }
 .tag-agent { color: var(--agent); background: var(--agent-bg); }
+.tag-decided { color: var(--agent); background: var(--agent-bg); }
+.decided-before { border-left: 3px solid var(--agent-bg); padding-left: .5rem; margin: .25rem 0; }
 
 /* Exceptions */
 .exception { border-top: 1px solid var(--line-soft); padding: 14px 0; display: flex; flex-direction: column; gap: 10px; }

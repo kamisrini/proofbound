@@ -16,7 +16,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | **[Agent demo](releases/r3/DEMO-AGENT.md)** | An agent goes off-script and Proofbound catches it: about 15 minutes, you type every step. |
 | **[Live agent demo](releases/r3/DEMO-AGENT-LIVE.md)** | The same, with a real Claude Code agent on your own account (about 20 minutes, about $1 of usage). |
 | **[Promises](promises.md)** | What a change claims: how Proofbound reads a spec's promises, and how a pull request claims only some of them. |
-| **[FAQ](faq.md)** | Short answers: pull requests only?, Spec Kit and `init`, prompting a Spec Kit agent, part of a spec, working alone, why start a task when an agent codes, the three roles, whether the agent reviewer counts, team setup, committed `.proofbound/` files, the browser, the two kinds of review question, where findings go, pointing the agent at a review that needs work, marking a promise unclear, re-reviews, earlier commits after a review that needs work, the first release bundle, a page that stopped working. |
+| **[FAQ](faq.md)** | Short answers: pull requests only?, Spec Kit and `init`, prompting a Spec Kit agent, part of a spec, working alone, why start a task when an agent codes, the three roles, whether the agent reviewer counts, team setup, committed `.proofbound/` files, the browser, the two kinds of review question, where findings go, pointing the agent at a review that needs work, marking a promise unclear, re-reviews, earlier commits after a review that needs work, the first release bundle, a page that stopped working, the same review question twice. |
 
 ## Why it exists
 

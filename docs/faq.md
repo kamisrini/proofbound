@@ -279,3 +279,20 @@ The page exists only while `proofbound ui` runs in a terminal: Ctrl-C, closing t
 restarting it (for example with another person's key) stops it, and the old link then finds nothing.
 Each start also picks a new port and prints a new link, which is the key to that page, so an old link
 never opens a new page. Start it again and open the link it prints.
+
+## Does Proofbound ask me the same review question twice?
+
+It asks, but it shows what was decided before. When a change touches a file outside its area, or a
+part no test catches, and a person already decided that same question on an earlier change, the Review
+bench and `review draft` mark the question **decided before** and show up to three of those decisions:
+who, when, the reason, and whether that change's promise still holds. Nothing is pre-selected: you
+still decide, so the record shows a person read it.
+
+To stop the question from being asked for an agent's changes, turn your accept into a **standing
+precedent** with `proofbound precedent set` (the bench's **Make this a standing precedent** prints the
+command). It is narrow (exact files), signed by you, and expires within 90 days. With the fast lane on,
+a live precedent lets an agent's otherwise tested change take the lane; the warranty names it, and its
+first uses are always spot-checked. A person's reject of a matching line, a revocation, its expiry, or
+the original change's promise failing ends it. How to set one up:
+[quickstart, Precedents](quickstart.md#precedents-a-question-decided-once-optional); the contract:
+[the precedent ledger spec](plans/p10-precedent-ledger-spec.md).

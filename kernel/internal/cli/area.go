@@ -742,13 +742,26 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			if why := unitRecordProblem(unit, fields, "area"); why != "" {
 				problem = why
 			}
+			flProblem := ""
 			for _, d := range decisions {
 				if d.Decision == "accept" && checkReason(d.Reason) == nil {
+					// P10 §4.2 (CLI-INV-164): an fl- accept counts only for a named, live precedent.
+					if isVerifierKey(by) {
+						if why := flDecisionProblem(ctx, rep.precEnvFor(root), rep.Head, cm.Commit, precedentArea, d.Path, d.Lines, d.Reason); why != "" {
+							if flProblem == "" {
+								flProblem = flAcceptFinding + " (" + why + ")"
+							}
+							continue
+						}
+					}
 					accepted[areaHunk{Path: d.Path, Lines: d.Lines}.key()] = d
 				}
 				if d.Decision == "reject" {
 					rejected[areaHunk{Path: d.Path, Lines: d.Lines}.key()] = true
 				}
+			}
+			if problem == "" {
+				problem = flProblem
 			}
 		}
 		// What this control trusted, for the review outcomes by agent (CLI-INV-73).

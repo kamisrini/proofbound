@@ -4,17 +4,18 @@
 
 As of: 2026-12-08
 
-## Resume — 2026-12-07
+## Resume — 2026-12-08
 
-**Exact next action:** P10 (precedent ledger), decided 2026-12-08: owner chose Option A (a precedent
-informs the Review bench; in the fast lane it may stand in for the rule it answered, never a trust
-input). `VD-p10-precedent-ledger-2026-12-08`, intent `CI-precedent-ledger-u8zryb`; ROADMAP has the P10
-DoD and the 2028-2030 queue after it (production truth, model-change awareness, behavior locks,
-regulatory evidence pack, then router and verifier calibration). Next: write
-`docs/plans/p10-precedent-ledger-spec.md` draft 1, two non-author rounds max, build, one code round.
-P8 and P9 are built and pushed (P9 sample CI workflow verified on GitHub 2026-12-08, `09f6f51`). The
-owner will try P8/P9 on ScentBid later, which is also P8's open noise measurement (never change
-ScentBid from here). Fix `DEF-P8-CODE-LOWS-001` L1 before P9 uses `report promises` in CI.
+**Exact next action:** P10 (precedent ledger) is BUILT to spec draft 3 (`docs/plans/p10-precedent-ledger-spec.md`,
+rows CLI-INV-159..168, W-INV-17; demo `docs/releases/p10/demo-precedents.sh` passes on a real clone).
+Now: the one non-author code round (Law 11) and a green `make check`; fold HIGH/MED fixes, record LOWs
+as `DEF-P10-CODE-LOWS-001`; mark P10 built in ROADMAP. **Owner: do not push until P10 is finished, then
+push everything at once** ("dont push yet, lets finish and push at the end"). Unpushed: 102d5b8 onward.
+`VD-p10-precedent-ledger-2026-12-08`, intent `CI-precedent-ledger-u8zryb`; after P10 the 2028-2030 queue in
+ROADMAP (production truth, model-change awareness, behavior locks, regulatory evidence pack, then router
+and verifier calibration). P8 and P9 are built and pushed. The owner will try P8/P9 on ScentBid later,
+which is also P8's open noise measurement (never change ScentBid from here). Fix `DEF-P8-CODE-LOWS-001`
+L1 before P9 uses `report promises` in CI.
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are

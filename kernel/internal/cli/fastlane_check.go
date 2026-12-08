@@ -276,7 +276,8 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 			return "the record " + rel + " it relied on changed or is gone at HEAD"
 		}
 	}
-	if by, _, err := readAreaRecord(ctx, root, x); err != nil || by != verifier {
+	by, areaDecisions, err := readAreaRecord(ctx, root, x)
+	if err != nil || by != verifier {
 		return areaRecordPath(x) + " is not signed by " + verifier
 	}
 	tf, hunks, err := readTestsRecord(ctx, root, x)
@@ -352,6 +353,62 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 	// ...and signed over the unit's own claims (code review L1), so a sample cannot be chosen.
 	if !samplesMatchDraft(fields, e.Draft) {
 		return fastLaneRecordPath(x) + "'s sample is not signed over this unit's promises"
+	}
+	return s.judgePrecedents(ctx, x, fields, lanePoint, e, areaDecisions, hunks)
+}
+
+// judgePrecedents is P10 §4.2 and §4.3 for a seal (CLI-INV-164, CLI-INV-165): the FL record names
+// exactly the precedents that stood in for this unit (eligibility read them from S's tree by digest
+// and found them live at B and S), each at its recomputed use index, and every fl- accept in the AREA
+// and TESTS records is one of them, for that very hunk or part, with its reason.
+func (s *signedRange) judgePrecedents(ctx context.Context, x string, fields map[string]string, lanePoint string, e flEligibility, areaDecisions []areaDecision, hunks []testsHunk) string {
+	rel := fastLaneRecordPath(x)
+	named := flRecordPrecedents(fields)
+	if fields["precedents"] != "" && named == nil {
+		return rel + " lists its precedents unreadably"
+	}
+	if len(named) != len(e.Precedents) {
+		return fmt.Sprintf("%s names %d precedent use(s), but %d stood in at its seal", rel, len(named), len(e.Precedents))
+	}
+	byKey := map[string]flPrecedentUse{}
+	for i, u := range named {
+		if u.key() != e.Precedents[i].key() {
+			return rel + " names precedent " + printableUnit(u.ID) + " for " + printableUnit(u.Path) + " " + printableUnit(u.Lines) + ", which is not what stood in at its seal"
+		}
+		if !s.noUseIndex {
+			if want := precedentPriorUses(ctx, s.root, s.ledger, lanePoint, u.Digest) + 1; u.Use != want {
+				return fmt.Sprintf("%s names precedent %s at use %d, but its use index at the seal is %d", rel, u.ID, u.Use, want)
+			}
+		}
+		byKey[u.Kind+"\x00"+u.Path+"\x00"+u.Lines] = u
+	}
+	accepted := func(kind, file, lines, reason string) bool {
+		u, ok := byKey[kind+"\x00"+file+"\x00"+lines]
+		return ok && reason == precedentReason(u.ID, u.Digest)
+	}
+	for _, d := range areaDecisions {
+		if d.Decision == "accept" && !accepted(precedentArea, d.Path, d.Lines, d.Reason) {
+			return areaRecordPath(x) + ": " + printableUnit(d.Path) + " " + d.Lines + " " + flAcceptFinding
+		}
+	}
+	recorded := map[string]bool{}
+	for _, d := range areaDecisions {
+		if d.Decision == "accept" {
+			recorded[precedentArea+"\x00"+d.Path+"\x00"+d.Lines] = true
+		}
+	}
+	for _, h := range hunks {
+		if h.Decision == "accept" && !accepted(precedentUntested, h.Path, h.Lines, h.Reason) {
+			return testsRecordPath(x) + ": " + printableUnit(h.Path) + " " + h.Lines + " " + flAcceptFinding
+		}
+		if h.Decision == "accept" {
+			recorded[precedentUntested+"\x00"+h.Path+"\x00"+h.Lines] = true
+		}
+	}
+	for k, u := range byKey {
+		if !recorded[k] {
+			return fmt.Sprintf("the seal's records do not accept %s %s, which precedent %s stood in for", printableUnit(u.Path), u.Lines, u.ID)
+		}
 	}
 	return ""
 }

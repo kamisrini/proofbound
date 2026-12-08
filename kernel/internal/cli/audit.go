@@ -121,6 +121,21 @@ type auditReport struct {
 	track map[string]*commitTrack
 	// units are the covering units C10..C12 recompute over (fix-forward-spec §11 N4).
 	units map[string]reviewUnit
+	// ledger is the record the report was computed from: C10 and C11 judge an fl- accept's precedent
+	// with it (P10 §4.2), and prec memoizes those judgments; precNow are Now's precedent items
+	// (CLI-INV-162). None is in the transcript.
+	ledger    *store.Store
+	prec      *precEnv
+	precNow   []nowItem
+	precFlags map[string]string
+}
+
+// precEnvFor is the report's precedent judge, made once.
+func (rep *auditReport) precEnvFor(root string) *precEnv {
+	if rep.prec == nil {
+		rep.prec = newPrecEnv(root, rep.ledger)
+	}
+	return rep.prec
 }
 
 // commitTrack is one claimed commit's counts from records its control trusted (verified, judging this
@@ -151,6 +166,7 @@ func (rep *auditReport) trackFor(sha string) *commitTrack {
 func computeAudit(ctx context.Context, root string, ledger *store.Store, base string) (auditReport, error) {
 	var rep auditReport
 	rep.Schema = auditSchema
+	rep.ledger = ledger
 	var err error
 	if rep.Base, err = resolveCommit(ctx, root, base); err != nil {
 		return rep, err
@@ -465,7 +481,12 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	rep.Controls = []auditControl{c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12}
 	// C13: the fast lane (P9 §6), only where the repository uses it.
 	if rep.Lanes = auditLanes(ctx, root, ledger, rep.Head); rep.Lanes != nil {
+		// P10 §4.3: a precedent a unit used that is no longer live at HEAD flags it, never voids it.
+		rep.precFlags = precedentFlags(ctx, rep.precEnvFor(root), rep.Head, laneSeals(rep.Lanes))
 		rep.Controls = append(rep.Controls, fastLaneAuditControl(&rep, except))
+	}
+	if strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "--name-only", rep.Head, "--", precedentsDir)) != "" {
+		rep.precNow = precedentNowItems(ctx, rep.precEnvFor(root), rep.Base, rep.Head)
 	}
 	if rep.Counts.Total == 0 {
 		// An empty range holds nothing: no control can be held in it (spec review F5).

@@ -102,6 +102,9 @@ type signedRange struct {
 	sealUnits map[string]bool
 	sealSeals map[string]string
 	sealInner map[string]string
+	// noUseIndex judges seals without recomputing their precedents' use indexes (P10 §4.2): set only
+	// where the use index itself counts the seals that hold, so the count never recurs.
+	noUseIndex bool
 }
 
 // changedRecord is one path under docs/verification/verdicts/ that a commit in base..HEAD added,

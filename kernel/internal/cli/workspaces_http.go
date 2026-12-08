@@ -217,6 +217,10 @@ type reviewPage struct {
 	AgentNote string               `json:"agent_note,omitempty"`
 	Agent     *agentReview         `json:"agent,omitempty"`
 	AgentBy   map[string]agentItem `json:"-"`
+	// Decided is "decided before" per area and untested question (CLI-INV-161), keyed as AgentBy.
+	Decided map[string]*decidedBefore `json:"decided_before,omitempty"`
+	// Offers are "Make this a standing precedent" on a reviewed commit's accepts (CLI-INV-167).
+	Offers []precedentOffer `json:"precedent_offers,omitempty"`
 	// Reviewed lists every reviewed claiming commit of the period, passed or needs work, and View is
 	// one of them opened read-only from HEAD's records (CLI-INV-91).
 	Reviewed []reviewedItem `json:"reviewed"`
@@ -270,6 +274,12 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	}
 	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
 	p.FastLane = fastLaneBench(r.Context(), s.root, v.Report.Lanes, v.Link)
+	for i := range p.FastLane {
+		// P10 §4.3: a precedent it used is no longer live; flagged, never voided.
+		if why := v.Report.precFlags[p.FastLane[i].Seal.Commit]; why != "" {
+			p.FastLane[i].Flag = strings.TrimPrefix(p.FastLane[i].Flag+"; "+why, "; ")
+		}
+	}
 	if v.Actor.Fingerprint != "" && v.Actor.Problem == "" {
 		p.Signer = v.Actor.Name + " (key " + v.Actor.Fingerprint + ")"
 	}
@@ -383,6 +393,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			}
 			if view != nil {
 				p.View = view
+				p.Offers = precedentOffers(r.Context(), s.root, v.Report.Head, sha)
 				s.renderPage(w, r, "review.html", p, p)
 				return
 			}
@@ -426,6 +437,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			p.ProvError = printableUnit(err.Error())
 		}
 		p.Commit, p.Draft = found, &d
+		p.Decided = decidedFor(r.Context(), newPrecEnv(s.root, nil).withHead(v.Report.Head, v.Promises), v.Report.Head, unit, d)
 		if l, ok := under[sha]; ok {
 			p.Folded = &foldedNote{Change: "sdd:" + v.folds[l].Change, Covering: short(l, 12), Link: v.Link("/review", "commit", l)}
 		}
@@ -880,6 +892,7 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 		if prov, err := commitProvenance(r.Context(), s.root, sha); err == nil {
 			asked.Provenance = &prov
 		}
+		asked.decidedCtx = agentDecidedContext(r.Context(), newPrecEnv(s.root, nil).withHead(v.Report.Head, v.Promises), v.Report.Head, asked)
 		err := s.jobs.start(s.jobContext(r), "agent", sha, func(ctx context.Context, say func(string)) (map[string]any, error) {
 			rv, err := agentReviewCommit(ctx, s.root, asked, cfg, say)
 			if err != nil {

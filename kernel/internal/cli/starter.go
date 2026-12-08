@@ -260,6 +260,8 @@ type draftFile struct {
 	// takes ClarityReviewed only from its own truth.
 	ClarityBase     string           `json:"clarity_base,omitempty"`
 	ClarityReviewed []clarityCarried `json:"clarity_reviewed,omitempty"`
+	// decidedCtx is "decided before" for the agent reviewer (CLI-INV-161): context, never written.
+	decidedCtx string
 }
 
 type draftReview struct {
@@ -473,6 +475,12 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 	}
 	if err := writeTestsLines(output, tests); err != nil {
 		return err
+	}
+	// CLI-INV-161: what people decided before about these questions; nothing is pre-selected.
+	if head, err := resolveCommit(ctx, root, "HEAD"); err == nil {
+		if err := writeDecidedLines(output, draft, decidedFor(ctx, newPrecEnv(root, ledger), head, unit, draft)); err != nil {
+			return err
+		}
 	}
 	if err := writeProvLines(output, prov); err != nil {
 		return err

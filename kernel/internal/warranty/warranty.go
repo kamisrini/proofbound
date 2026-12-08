@@ -48,7 +48,13 @@ type ReviewKind struct {
 	VerifierKey string     `json:"verifier_key,omitempty"`
 	Family      string     `json:"family,omitempty"`
 	FLRecord    *RecordRef `json:"fl_record,omitempty"`
+	// Precedents are the ids of the standing precedents the fast-lane unit used (W-INV-17), sorted
+	// and unique; absent when it used none, and never on a person's review.
+	Precedents []string `json:"precedents,omitempty"`
 }
+
+// precedentIDRE is a standing precedent's id (the CLI's `precedent set`).
+var precedentIDRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // RecordRef cites one committed record by path and the sha256 of its bytes.
 type RecordRef struct {
@@ -464,12 +470,20 @@ func checkKinds(b Body) error {
 		name := KeyName(who)
 		switch k.Kind {
 		case KindPerson:
-			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
+			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
 				return fmt.Errorf("%s is not a person's review", k.Artifact)
 			}
 		case KindFastLane:
 			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family == "" || k.FLRecord == nil || k.FLRecord.Path == "" || !hex64RE.MatchString(k.FLRecord.SHA256) {
 				return fmt.Errorf("%s is not a fast-lane review by its verifier key", k.Artifact)
+			}
+			if k.Precedents != nil && len(k.Precedents) == 0 {
+				return fmt.Errorf("%s names an empty precedent list", k.Artifact)
+			}
+			for i, id := range k.Precedents {
+				if len(id) > 64 || !precedentIDRE.MatchString(id) || (i > 0 && k.Precedents[i-1] >= id) {
+					return fmt.Errorf("%s names precedents that are not valid ids, sorted and unique", k.Artifact)
+				}
 			}
 		default:
 			return fmt.Errorf("%s has kind %q", k.Artifact, k.Kind)

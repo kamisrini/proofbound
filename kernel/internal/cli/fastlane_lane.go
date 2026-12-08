@@ -195,6 +195,12 @@ func recordHistory(ctx context.Context, root, x string) []histRecord {
 	if err != nil {
 		return nil
 	}
+	return parseRawHistory(raw)
+}
+
+// parseRawHistory reads `git log --raw -z --format=C%H` output: every blob added or changed, once per
+// path and blob, with the commit that brought it (P10 reads .proofbound/precedents/ the same way).
+func parseRawHistory(raw []byte) []histRecord {
 	const zero = "0000000000000000000000000000000000000000"
 	var out []histRecord
 	seen := map[string]bool{}
@@ -606,7 +612,7 @@ func pointSeals(ctx context.Context, root, x string, policy fastLanePolicy, keys
 		_ = json.Unmarshal([]byte(fields["commits"]), &s.Commits)
 		_ = json.Unmarshal([]byte(fields["agents"]), &s.Agents)
 		s.S = strings.TrimSpace(firstLine(gitOutput(ctx, root, "log", "--diff-filter=A", "--format=%H", x, "--", p)))
-		s.Selected = sampleSelectedFields(fields, keys[fields["by"]], policy.SamplePercent) == nil
+		s.Selected = sealSelected(fields, keys[fields["by"]], policy.SamplePercent) == nil
 		out = append(out, s)
 	}
 	return out
@@ -629,11 +635,14 @@ func sampleMessage(agents []string, intent string, obligations []string) []byte 
 
 // sampleSelected is the selection rule: the signature's first four bytes, big-endian, mod 10000,
 // below sample_percent × 100.
-func sampleSelected(sig []byte, percent int) bool {
+func sampleSelected(sig []byte, percent int) bool { return sampleSelectedBP(sig, percent*100) }
+
+// sampleSelectedBP is sampleSelected with the threshold in hundredths of a percent (P10 §4.4 doubles it).
+func sampleSelectedBP(sig []byte, threshold int) bool {
 	if len(sig) < 4 {
 		return false
 	}
-	return int(binary.BigEndian.Uint32(sig[:4])%10000) < percent*100
+	return int(binary.BigEndian.Uint32(sig[:4])%10000) < threshold
 }
 
 // flSample is one intent's sample signature in an FL record.
@@ -650,6 +659,11 @@ var errNotSelected = fmt.Errorf("not selected")
 // they verify and one selects the unit, errNotSelected when they verify and none does, otherwise why
 // they do not verify.
 func sampleSelectedFields(fields map[string]string, pub ed25519.PublicKey, percent int) error {
+	return sampleSelectedFieldsBP(fields, pub, percent*100)
+}
+
+// sampleSelectedFieldsBP is sampleSelectedFields with the threshold in hundredths of a percent.
+func sampleSelectedFieldsBP(fields map[string]string, pub ed25519.PublicKey, threshold int) error {
 	var samples []flSample
 	var agents []string
 	if json.Unmarshal([]byte(fields["samples"]), &samples) != nil || json.Unmarshal([]byte(fields["agents"]), &agents) != nil || len(samples) == 0 || pub == nil {
@@ -661,7 +675,7 @@ func sampleSelectedFields(fields map[string]string, pub ed25519.PublicKey, perce
 		if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, sampleMessage(agents, s.Intent, s.Obligations), sig) {
 			return fmt.Errorf("the fast-lane record's sample signature does not verify")
 		}
-		selected = selected || sampleSelected(sig, percent)
+		selected = selected || sampleSelectedBP(sig, threshold)
 	}
 	if !selected {
 		return errNotSelected

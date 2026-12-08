@@ -56,7 +56,10 @@ var recordFields = map[string][]string{
 	// Business acceptance (CLI-INV-118): one change's acceptance at its newest commit.
 	accSchema: {"schema", "commit", "change", "change_intent_sha256", "by", "key", "at", "decisions"},
 	// The fast lane's record (CLI-INV-151): what the verifier relied on, its answers and its sample.
-	fastLaneRecordSchema: {"schema", "commit", "commits", "from", "base", "runs", "workflow", "workflow_blob", "by", "key", "at", "family", "model", "command", "session", "records", "verdicts", "answers", "agents", "samples", "facts"},
+	fastLaneRecordSchema: {"schema", "commit", "commits", "from", "base", "runs", "workflow", "workflow_blob", "by", "key", "at", "family", "model", "command", "session", "records", "verdicts", "answers", "agents", "samples", "facts", "precedents"},
+	// The precedent ledger (CLI-INV-159): a standing precedent and a revocation of one digest.
+	precedentSchema:       {"schema", "id", "kind", "paths", "line_prefixes", "from", "from_record", "from_hunks", "reason", "by", "key", "expires"},
+	precedentRevokeSchema: {"schema", "id", "digest", "reason", "by", "key"},
 }
 
 type outcomeView struct {

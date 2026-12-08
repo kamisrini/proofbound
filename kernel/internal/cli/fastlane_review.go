@@ -270,13 +270,14 @@ func keptReason(a flAnswers, qs []agentQuestion, verifier flVerifier) string {
 }
 
 // verifierAsk runs the verifier's command on the draft's questions, the diff as untrusted data.
-func verifierAsk(ctx context.Context, root string, u flUnit, d draftFile, area areaResult, verifier flVerifier) (flAnswers, []agentQuestion, error) {
+func verifierAsk(ctx context.Context, root string, u flUnit, d draftFile, area areaResult, verifier flVerifier, uses []flPrecedentUse) (flAnswers, []agentQuestion, error) {
 	qs := agentQuestions(d)
 	lines, _ := benchDiffUnit(ctx, root, u.Unit, benchFlags(d))
 	diff, seen := agentDiffText(lines)
 	prompt := agentPrompt(u.Tip, qs, benchSpec(ctx, root, u.Tip, area), diff, d.Provenance, d.Tests)
 	prompt = strings.Replace(prompt, "You are the first reviewer of one commit, before a person reviews it. The person decides every answer; you advise.",
 		"You are an independent verifier of one change an AI agent wrote. Answer each question only from the evidence; a person may check your answers.", 1)
+	prompt += verifierPrecedentText(d, uses)
 	sum := sha256.Sum256([]byte(prompt))
 	ans := flAnswers{Verifier: verifier.Key, Family: verifier.ModelFamily, Command: append([]string{}, verifier.Command...), Seen: seen, PromptSHA256: hex.EncodeToString(sum[:])}
 	out, err := agentRunner(ctx, verifier.Command, prompt, time.Duration(agentDefaultTimeout)*time.Second)
@@ -335,7 +336,7 @@ func fastLaneVerify(ctx context.Context, env flEnv, u flUnit, a fastLaneArgs, ou
 	if _, err := fmt.Fprintf(output, "verifier: %s (%s) answers %d question(s) on the change, read from git objects\n", verifier.Key, verifier.ModelFamily, len(agentQuestions(e.Draft))); err != nil {
 		return err
 	}
-	ans, qs, runErr := verifierAsk(ctx, root, u, e.Draft, e.Area, verifier)
+	ans, qs, runErr := verifierAsk(ctx, root, u, e.Draft, e.Area, verifier, e.Precedents)
 	ans.Schema, ans.Commit, ans.Commits, ans.From, ans.Base, ans.Sweep, ans.Run = fastLaneAnswersSchema, u.Tip, u.Commits, u.P, b, sweep, runID(a.runID)
 	ans.At = time.Now().UTC().Format(time.RFC3339)
 	ans.Outcome = "kept"
@@ -483,6 +484,11 @@ func fastLaneSeal(ctx context.Context, env flEnv, u flUnit, a fastLaneArgs, outp
 	if k := declaredKeys(ctx, root, b)[verifier.Key]; k == nil || !k.Equal(pub) {
 		return fmt.Errorf("seal: %s is not declared with this key at B (%s)", verifier.Key, short(b, 12))
 	}
+	// Each precedent's use index (P10 §4.2, r2 M2): its place among the FL records naming its digest
+	// whose seal holds, reachable from this seal.
+	for i := range e.Precedents {
+		e.Precedents[i].Use = precedentPriorUses(ctx, root, env.ledger, head, e.Precedents[i].Digest) + 1
+	}
 	files, order, err := fastLaneFiles(ctx, root, u, e, ans, *verifier, key, b, wfAtB, a)
 	if err != nil {
 		return err
@@ -511,12 +517,30 @@ func fastLaneFiles(ctx context.Context, root string, u flUnit, e flEligibility, 
 	at := time.Now().UTC().Format(time.RFC3339)
 	short12 := u.Tip[:12]
 	tests := ans.Sweep.Tests
+	// P10 §4.2 (r1 H3): each hunk or part a precedent stood in for is recorded as the seal's accept,
+	// naming the precedent and its digest.
+	stood := map[string]flPrecedentUse{}
+	for _, use := range e.Precedents {
+		stood[use.Kind+"\x00"+use.Path+"\x00"+use.Lines] = use
+	}
+	tests.Hunks = append([]testsHunk{}, tests.Hunks...)
+	for i, h := range tests.Hunks {
+		if use, ok := stood[precedentUntested+"\x00"+h.Path+"\x00"+h.Lines]; ok {
+			tests.Hunks[i].Decision, tests.Hunks[i].Reason = "accept", precedentReason(use.ID, use.Digest)
+		}
+	}
+	areaDecisions := []areaDecision{}
+	for _, h := range e.Area.Hunks {
+		if use, ok := stood[precedentArea+"\x00"+h.Path+"\x00"+h.Lines]; ok {
+			areaDecisions = append(areaDecisions, areaDecision{Path: h.Path, Lines: h.Lines, Decision: "accept", Reason: precedentReason(use.ID, use.Digest)})
+		}
+	}
 	data, err := unitTestsRecordBytes(u.Unit, verifier.Key, tests, key, at)
 	if err != nil {
 		return nil, nil, err
 	}
 	add(testsRecordPath(u.Tip), data)
-	if data, err = unitAreaRecordBytes(u.Unit, verifier.Key, []areaDecision{}, key, at); err != nil {
+	if data, err = unitAreaRecordBytes(u.Unit, verifier.Key, areaDecisions, key, at); err != nil {
 		return nil, nil, err
 	}
 	add(areaRecordPath(u.Tip), data)
@@ -567,6 +591,10 @@ func fastLaneFiles(ctx context.Context, root string, u flUnit, e flEligibility, 
 		"workflow": e.Policy.Workflow, "workflow_blob": wfBlob, "by": verifier.Key, "at": at, "family": verifier.ModelFamily, "model": ans.Model,
 		"command": str(verifier.Command), "session": ans.Session, "records": str(records), "verdicts": str(verdicts), "answers": str(ans.Answer),
 		"agents": str(u.Agents), "samples": str(samples), "facts": str(e.Facts), "key": pbwarranty.Fingerprint(key.Public().(ed25519.PublicKey))}
+	if len(e.Precedents) > 0 {
+		// Only a unit a precedent stood in for names any, so a P9 record keeps its form byte for byte.
+		fields["precedents"] = str(e.Precedents)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -618,4 +646,47 @@ func ledgerPromises(root string, ledger *store.Store) promisesAt {
 		fillCodeSince(ctx, root, point, changes)
 		return changes
 	}
+}
+
+// verifierPrecedentText tells the fast-lane verifier, per question, which standing precedent covers
+// it: its id, kind, patterns and prefixes only, never an earlier reviewer's reason (P10 §3, r1 L4), so
+// people's past words do not bias it toward Kept.
+func verifierPrecedentText(d draftFile, uses []flPrecedentUse) string {
+	if len(uses) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nSTANDING PRECEDENTS (a person signed that this kind of question is settled for these paths; judge the change yourself all the same):\n")
+	key := func(use flPrecedentUse) string {
+		if use.Kind == precedentArea {
+			for i, a := range d.OutOfArea {
+				if a.Path == use.Path && a.Lines == use.Lines {
+					return fmt.Sprintf("a-%d", i)
+				}
+			}
+		} else if d.Tests != nil {
+			for i, h := range d.Tests.Hunks {
+				if h.Path == use.Path && h.Lines == use.Lines {
+					return fmt.Sprintf("t-%d", i)
+				}
+			}
+		}
+		return use.Path + " " + use.Lines
+	}
+	for _, use := range uses {
+		fmt.Fprintf(&b, "- %s is covered by precedent %s (kind %s; patterns: %s", key(use), use.ID, use.Kind, strings.Join(use.patterns, ", "))
+		if len(use.prefixes) > 0 {
+			fmt.Fprintf(&b, "; line prefixes: %s", strings.Join(quoteAll(use.prefixes), ", "))
+		}
+		b.WriteString(")\n")
+	}
+	return b.String()
+}
+
+func quoteAll(in []string) []string {
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = fmt.Sprintf("%q", s)
+	}
+	return out
 }

@@ -564,7 +564,7 @@ func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) erro
 	add := func(path, reviewer string) {
 		k := pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindPerson}
 		if name := pbwarranty.KeyName(reviewer); isVerifierKey(name) {
-			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}}
+			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}, Precedents: flPrecedentIDs(fields)}
 		}
 		b.Kinds = append(b.Kinds, k)
 	}
@@ -607,6 +607,9 @@ func warrantyKindsProblem(ctx context.Context, repo string, b pbwarranty.Body) s
 		if fields["commit"] != b.Commit || fields["by"] != k.VerifierKey || fields["family"] != k.Family {
 			return "the fast-lane record " + k.FLRecord.Path + " does not name this commit, verifier and family"
 		}
+		if strings.Join(flPrecedentIDs(fields), ",") != strings.Join(k.Precedents, ",") {
+			return "the fast-lane record " + k.FLRecord.Path + " does not name the precedents the warranty lists"
+		}
 	}
 	return ""
 }
@@ -621,7 +624,13 @@ func kindWords(b pbwarranty.Body) string {
 	for _, v := range b.Verdicts {
 		w := v.VerdictID + ":" + pbwarranty.KindOf(b, v.ArtifactPath, v.DeclaredReviewer)
 		if w == v.VerdictID+":"+pbwarranty.KindFastLane {
-			w += "(" + printableUnit(pbwarranty.KeyName(v.DeclaredReviewer)) + ")"
+			w += "(" + printableUnit(pbwarranty.KeyName(v.DeclaredReviewer))
+			for _, k := range b.Kinds {
+				if k.Artifact == v.ArtifactPath && len(k.Precedents) > 0 {
+					w += "; precedents " + printableUnit(strings.Join(k.Precedents, " "))
+				}
+			}
+			w += ")"
 		}
 		out = append(out, w)
 	}

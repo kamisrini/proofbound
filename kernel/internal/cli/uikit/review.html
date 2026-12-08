@@ -80,6 +80,12 @@
   <section class="reviewed-file"><h3>Lines outside the area <span class="muted">· decided by {{.AreaBy}}</span></h3>
   <div class="tablewrap"><table class="grid"><thead><tr><th scope="col">Line</th><th scope="col">Decision</th><th scope="col">Reason</th></tr></thead><tbody>{{range .Area}}<tr><td><a href="#{{lineID .Path (jumpLine .Lines)}}"><code>{{.Path}}</code> {{.Lines}}</a></td><td>{{.Decision}}</td><td>{{if .Reason}}{{.Reason}}{{else}}<span class="muted">no reason given</span>{{end}}</td></tr>{{end}}</tbody></table></div></section>
   {{end}}
+  {{if $.Offers}}
+  <section class="reviewed-file make-precedent"><h3>Make this a standing precedent</h3>
+  <p class="muted">A person's accept here can become a standing precedent: an expiring, signed statement that this kind of question is settled for this file. Run the command yourself with your own key; nothing is signed for you, and <code>precedent set</code> refuses a decision that does not qualify.</p>
+  {{range $.Offers}}<p><code>{{.Path}}</code> {{.Lines}} <span class="muted">· {{.Kind}} · accepted by {{.By}}</span></p><pre>{{.Command}}</pre>{{end}}
+  </section>
+  {{end}}
   {{with .Tests}}
   <section class="reviewed-file"><h3>Tests <span class="muted">· <code>{{.Run}}</code></span></h3>
   <p>{{testsSummary .}}</p>
@@ -176,9 +182,10 @@
     {{if .Area}}<p class="muted area-note">{{.Area}}</p>{{end}}
     {{range $ai, $a := .Draft.OutOfArea}}
     <fieldset class="promise area" data-part="area" data-group="0" data-index="{{$ai}}" data-obligation="" data-path="{{$a.Path}}" data-lines="{{$a.Lines}}">
-      <legend><strong>Outside the area</strong> <code>{{$a.Path}}</code> {{$a.Lines}}</legend>
+      <legend><strong>Outside the area</strong> <code>{{$a.Path}}</code> {{$a.Lines}}{{if decidedAt $.Decided "a-%d" $ai}} <span class="tag tag-decided">decided before</span>{{end}}</legend>
       <p class="muted">The spec does not declare this file. Was this change needed?</p>
       <p class="hint">The spec lists the files this change may touch, and this one is not on it. Accept only if the change was needed, and say why. <a href="#the-change" class="jump" data-jump-path="{{$a.Path}}" data-jump-line="{{jumpLine $a.Lines}}">Show in the code</a></p>
+{{template "decidedBefore" (decidedAt $.Decided "a-%d" $ai)}}
 {{template "agentSays" (agentAt $.AgentBy "a-%d" $ai)}}
       <label class="choice"><input type="radio" name="a-{{$ai}}" value="accept"{{if eq $a.Decision "accept"}} checked{{end}}> Accept</label>
       <label class="choice"><input type="radio" name="a-{{$ai}}" value="reject"{{if eq $a.Decision "reject"}} checked{{end}}> Reject (the review needs work)</label>
@@ -200,9 +207,10 @@
           {{if eq $h.Result "caught"}}<p class="muted">{{if eq $.Draft.Tests.Baseline "pass"}}Tested{{else}}The tests failed without it, which counts for nothing while they do not pass reliably{{end}}: <code>{{$h.Path}}</code> {{$h.Lines}}</p>
           {{else}}
           <fieldset class="promise tests" data-part="tests" data-group="0" data-index="{{$ti}}" data-obligation="" data-path="{{$h.Path}}" data-lines="{{$h.Lines}}">
-            <legend><strong>{{if eq $h.Result "not caught"}}No test checks this{{else}}Not checked{{end}}</strong> <code>{{$h.Path}}</code> {{$h.Lines}}{{if ne $h.Result "not caught"}} <span class="muted">({{$h.Result}})</span>{{end}}</legend>
+            <legend><strong>{{if eq $h.Result "not caught"}}No test checks this{{else}}Not checked{{end}}</strong> <code>{{$h.Path}}</code> {{$h.Lines}}{{if ne $h.Result "not caught"}} <span class="muted">({{$h.Result}})</span>{{end}}{{if decidedAt $.Decided "t-%d" $ti}} <span class="tag tag-decided">decided before</span>{{end}}</legend>
             <p class="muted">{{if eq $h.Result "not caught"}}The tests still passed with this removed.{{else}}Proofbound could not check this part ({{$h.Result}}).{{end}} Is that OK?</p>
             <p class="hint"><b>Accept</b> only with a reason (for example: it is a comment, or you checked it by hand). <b>Reject</b> if it needs a test. <a href="#the-change" class="jump" data-jump-path="{{$h.Path}}" data-jump-line="{{jumpLine $h.Lines}}">Show in the code</a></p>
+{{template "decidedBefore" (decidedAt $.Decided "t-%d" $ti)}}
 {{template "agentSays" (agentAt $.AgentBy "t-%d" $ti)}}
             <label class="choice"><input type="radio" name="t-{{$ti}}" value="accept"{{if eq $h.Decision "accept"}} checked{{end}}> Accept</label>
             <label class="choice"><input type="radio" name="t-{{$ti}}" value="reject"{{if eq $h.Decision "reject"}} checked{{end}}> Reject (the review needs work)</label>
@@ -275,6 +283,7 @@
 </main>
 </body>
 </html>
+{{define "decidedBefore"}}{{with .}}<div class="decided-before"><p class="muted small"><b>Decided before</b> (nothing is pre-selected: you decide this question)</p><ul class="small">{{range .Remembered}}<li><strong>{{.Decision}}</strong> by {{.By}} on {{.Date}} in <code>{{short .Commit}}</code> ({{.Lines}}): “{{.Reason}}” · {{.Promise}}{{if .Command}}<details class="make-precedent"><summary>Make this a standing precedent</summary><p class="muted small">Run it yourself, with your own key; nothing is signed for you.</p><pre>{{.Command}}</pre></details>{{end}}</li>{{end}}{{if .More}}<li class="muted">and {{.More}} more</li>{{end}}{{range .Standing}}<li>standing precedent <code>{{.ID}}</code> ({{.Kind}}; {{join .Patterns}}{{if .Prefixes}}; line prefixes {{join .Prefixes}}{{end}}) · {{.Reach}} · expires {{.Expires}} · {{if .Live}}<span class="tag tag-passed">live</span>{{else}}<span class="tag tag-exception">not live</span> {{.Why}}{{end}}</li>{{end}}</ul></div>{{end}}{{end}}
 {{define "agentSays"}}{{with .}}<div class="agent-says"><p><span class="tag tag-agent">Agent</span> <strong>{{agentWord .Outcome}}</strong>{{if .Reason}}: {{.Reason}}{{end}}</p>{{if .Plain}}<p class="agent-plain"><b>For the spec owner (shown on the Acceptance page):</b> {{printable .Plain}}</p>{{end}}{{template "seeIt" .SeeIt}}{{if .Lines}}<p class="muted small">It relies on {{range $i, $l := .Lines}}{{if $i}}, {{end}}<a href="#the-change" class="jump" data-jump-path="{{$l.Path}}" data-jump-line="{{$l.Line}}">{{$l.Path}} line {{$l.Line}}</a>{{end}}</p>{{end}}</div>{{end}}{{end}}
 {{define "namedBy"}}{{with .}}<p class="hint named-by">{{if .Tests}}Tests that name {{.Key}}{{if .TestsGuessed}} (files that look like tests){{end}}: {{$k := .Key}}{{range $i, $t := .Tests}}{{if $i}}, {{end}}<a href="#the-change" class="jump" data-jump-path="{{$t.Path}}" data-jump-line="{{$t.Line}}" data-jump-key="{{$k}}"><code>{{$t.Path}}</code> line {{$t.Line}}</a>{{end}}. Read them: do they check what the promise says?{{else}}No test in this change names {{.Key}}.{{end}}
 {{if .N}}<a href="#the-change" class="jump" data-jump-path="{{.Path}}" data-jump-line="{{.Line}}" data-jump-key="{{.Key}}">Lines that name {{.Key}} ({{.N}})</a>{{else}}No line in this change names {{.Key}}{{end}}</p>{{end}}{{end}}

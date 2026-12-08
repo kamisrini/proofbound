@@ -48,6 +48,13 @@ var flowKeyNames = []string{"alice", "bob", "carol", "ag-claude", "ag-codex", "f
 // newFlowFix builds the repository up to the unsealed change x on branch feature.
 func newFlowFix(t *testing.T, pct int) *flowFix {
 	t.Helper()
+	return newFlowFixWith(t, pct, nil)
+}
+
+// newFlowFixWith is newFlowFix with before run on main after the earning reviews, before m0 (P10's
+// person decisions and precedents).
+func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
+	t.Helper()
 	ctx := context.Background()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -102,6 +109,9 @@ func newFlowFix(t *testing.T, pct int) *flowFix {
 		a := f.addLine(laneClaude, "ag-claude")
 		f.review(a, "bob", "SATISFIED")
 	}
+	if before != nil {
+		before(f)
+	}
 	f.m0 = uiGit(t, root, "rev-parse", "HEAD")
 	uiGit(t, root, "checkout", "-q", "-b", "feature")
 	f.x = f.addLine(laneClaude, "ag-claude")
@@ -126,6 +136,12 @@ func (f *flowFix) sync() {
 
 // review seals a real review of x by reviewer (every promise outcome, clarity VERIFIABLE) and commits it.
 func (f *flowFix) review(x, reviewer, outcome string) {
+	f.t.Helper()
+	f.reviewWith(x, reviewer, outcome, nil)
+}
+
+// reviewWith is review with decide editing the draft (its out_of_area and tests decisions) first.
+func (f *flowFix) reviewWith(x, reviewer, outcome string, decide func(draft map[string]any)) {
 	f.t.Helper()
 	ctx := context.Background()
 	f.sync()
@@ -154,6 +170,9 @@ func (f *flowFix) review(x, reviewer, outcome string) {
 		for _, o := range v.(map[string]any)["obligations"].([]any) {
 			o.(map[string]any)["outcome"] = outcome
 		}
+	}
+	if decide != nil {
+		decide(draft)
 	}
 	edited, _ := json.Marshal(draft)
 	if err := os.WriteFile(filepath.Join(dir, "draft.json"), edited, 0o644); err != nil {

@@ -65,6 +65,10 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"testsSummary": testsSummary,
 	"agentWord":    agentWord,
 	"seenWords":    seenWords,
+	// decidedAt is "decided before" for a question key (CLI-INV-161).
+	"decidedAt": func(by map[string]*decidedBefore, format string, a ...any) *decidedBefore {
+		return by[fmt.Sprintf(format, a...)]
+	},
 	// agentAt is the agent's answer to a question key, if any (agent-reviewer-spec §1.3).
 	"agentAt": func(by map[string]agentItem, format string, a ...any) *agentItem {
 		if it, ok := by[fmt.Sprintf(format, a...)]; ok {

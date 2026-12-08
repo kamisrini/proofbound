@@ -522,7 +522,7 @@ func agentReviewCommit(ctx context.Context, root string, d draftFile, cfg agentC
 	}
 	lines, _ := benchDiff(ctx, root, sha, benchFlags(d))
 	diff, seen := agentDiffText(lines)
-	prompt := agentPrompt(sha, qs, benchSpec(ctx, root, sha, area), diff, d.Provenance, d.Tests)
+	prompt := agentPrompt(sha, qs, benchSpec(ctx, root, sha, area), diff, d.Provenance, d.Tests) + d.decidedCtx
 	argv := agentArgv(cfg)
 	sum := sha256.Sum256([]byte(prompt))
 	say(fmt.Sprintf("agent: sending %d question(s), the spec, the change and the test results to `%s` (it may cost money)", len(qs), printableUnit(argv[0])))
@@ -780,6 +780,9 @@ func reviewAgent(ctx context.Context, root string, ledger *store.Store, arg stri
 	}
 	if prov, err := commitProvenance(ctx, root, sha); err == nil {
 		d.Provenance = &prov
+	}
+	if head, err := resolveCommit(ctx, root, "HEAD"); err == nil {
+		d.decidedCtx = agentDecidedContext(ctx, newPrecEnv(root, ledger), head, d)
 	}
 	rv, err := agentReviewCommit(ctx, root, d, cfg, func(line string) { _, _ = fmt.Fprintln(output, line) })
 	if err != nil {

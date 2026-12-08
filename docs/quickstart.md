@@ -265,6 +265,33 @@ fast lane's. The demo, the policy file and the CI workflow (three jobs, the veri
 last) are in [docs/releases/p9](releases/p9/README.md); the contract is
 [the fast-lane spec](plans/p9-fast-lane-spec.md).
 
+### Precedents: a question decided once (optional)
+
+Once a person has accepted a line outside a change's area, or a part no test catches, the Review bench
+shows that decision beside the same question on later changes, marked **decided before** (up to three,
+with who, when, why and whether that change's promise still holds). It informs; it never decides, and
+nothing is pre-selected.
+
+A person can turn such an accept into a **standing precedent**: a signed, expiring statement that this
+kind of question is settled for that file. The bench's **Make this a standing precedent** prints the
+command for you to run with your own key, for example:
+
+```bash
+proofbound precedent set untested-log-sh --kind untested --from <commit> --path 'lib/log.sh' \
+  --line-prefix 'echo "debug:' --reason 'debug lines need no test' --expires <YYYY-MM-DD>
+```
+
+It refuses unless you are a person, the decision was an independent accept on an ACCEPTABLE change,
+the path was never rejected, every `--path` matches a decided path, and the expiry is at most 90 days
+away. Commit the file it writes under `.proofbound/precedents/`. With the fast lane on, a live
+precedent stands in for that one rule, so an agent's otherwise caught change with a matching debug
+line can still take the lane; the seal names the precedent, the warranty lists it, and its first two
+uses are always spot-checked. `proofbound precedent revoke <id> --reason <text>` kills it, and it dies
+by itself when it expires, is disputed by a person's reject, or the decision's promise stops holding.
+`proofbound report precedents` lists them all. The demo is in
+[docs/releases/p10](releases/p10/README.md); the contract is
+[the precedent ledger spec](plans/p10-precedent-ledger-spec.md).
+
 ### Business acceptance: the spec owner signs off (optional)
 
 The technical review checks the code. A spec's owner, often not someone who reads code, can also sign

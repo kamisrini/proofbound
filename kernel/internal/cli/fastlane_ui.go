@@ -219,6 +219,9 @@ func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, t
 		default:
 			fast++
 		}
+		if why := rep.precFlags[s.Commit]; why != "" {
+			c.Evidence = append(c.Evidence, auditEvidence{Commit: s.Commit, Text: fmt.Sprintf("%q: flagged, not voided: %s", cm.Subject, printableUnit(why))})
+		}
 		if s.Selected && !s.Checked {
 			open++
 			text := fmt.Sprintf("%q: selected for a spot check of its fast-lane review by %s; no person has checked it", cm.Subject, s.Verifier)

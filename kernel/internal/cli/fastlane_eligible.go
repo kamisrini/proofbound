@@ -65,6 +65,9 @@ type flEligibility struct {
 	Policy *fastLanePolicy
 	Lanes  *laneReport
 	Tests  testsResult
+	// Precedents are the standing precedents that stood in for a question (P10 §4.1), sorted by kind,
+	// path and lines; their use index is set by the seal.
+	Precedents []flPrecedentUse
 }
 
 // flPoints are the pinned points of §3.1: P (the unit's oldest commit's parent), B (the base the CI
@@ -100,6 +103,10 @@ func trustInputs(ctx context.Context, root, rev string, area map[string]bool) (i
 		switch {
 		case readyGateRE.MatchString(path):
 			ready[path] = f[0] + " " + f[2]
+		case strings.HasPrefix(path, precedentsDir):
+			// P10 §4.1 (r2 L4): dropped from the P/B/S comparison and the person's-version check; only
+			// the precedents a unit uses are pinned, by digest, and commitsTouching still refuses any
+			// unit or B..S commit that touches the directory.
 		case trustPath(path, area):
 			inputs[path] = f[0] + " " + f[2]
 		}
@@ -295,6 +302,7 @@ func fastLaneEligible(ctx context.Context, env flEnv, u flUnit, pts flPoints, la
 		return fail("%v", err)
 	}
 	t := env.tests
+	pj := newPrecJudge(ctx, env, u, pts)
 	switch {
 	case !t.Declared || t.Invalid != "" || t.Run != cfg.Run:
 		return fail("the sweep did not run the declared tests (%s)", printableUnit(cfg.Run))
@@ -309,15 +317,45 @@ func fastLaneEligible(ctx context.Context, env flEnv, u flUnit, pts flPoints, la
 	case len(t.Hunks) != len(units):
 		return fail("the sweep's parts do not match the unit's (%d, not %d)", len(t.Hunks), len(units))
 	}
+	coveredParts, coveredLines, caughtOther := 0, 0, false
+	var uses []flPrecedentUse
 	for i, h := range t.Hunks {
 		if h.Path != units[i].Path || h.Lines != units[i].Lines {
 			return fail("the sweep's parts do not match the unit's (%s %s)", printableUnit(h.Path), h.Lines)
 		}
-		if h.Result != testsCaught {
-			return fail("a part is %s by the tests: %s %s", h.Result, printableUnit(h.Path), h.Lines)
+		if h.Result == testsCaught {
+			caughtOther = true
+			continue
 		}
+		// P10 §4.1 item 2: a `not caught` part a live untested precedent covers no longer fails;
+		// `not run`, `undo failed` and a part past the 20th never match.
+		why := ""
+		if h.Result == testsNotCaught && i < testsMaxHunks {
+			use, w := pj.standIn(ctx, precedentUntested, h.Path, h.Lines)
+			if use != nil {
+				uses = append(uses, *use)
+				coveredParts++
+				coveredLines += use.changed
+				continue
+			}
+			why = w
+		}
+		if why != "" {
+			return fail("a part is %s by the tests: %s %s; %s", h.Result, printableUnit(h.Path), h.Lines, why)
+		}
+		return fail("a part is %s by the tests: %s %s", h.Result, printableUnit(h.Path), h.Lines)
 	}
-	e.Facts = append(e.Facts, fmt.Sprintf("the tests catch each of %d part(s) and the whole change undone", len(units)))
+	switch {
+	case coveredParts > 0 && !caughtOther:
+		return fail("every part the tests do not catch is covered by a precedent, and no other part is caught: at least one part not covered by a precedent must be caught")
+	case coveredLines > precedentMaxCovered:
+		return fail("untested precedents cover %d changed lines of this unit, over the %d a unit may have covered", coveredLines, precedentMaxCovered)
+	}
+	if coveredParts > 0 {
+		e.Facts = append(e.Facts, fmt.Sprintf("the tests catch the whole change undone and each of %d part(s); %d part(s) (%d changed lines) are covered by standing precedents", len(units)-coveredParts, coveredParts, coveredLines))
+	} else {
+		e.Facts = append(e.Facts, fmt.Sprintf("the tests catch each of %d part(s) and the whole change undone", len(units)))
+	}
 	// 2. Inside its area (C10).
 	area, err := unitArea(ctx, root, u.Unit)
 	if err != nil {
@@ -329,10 +367,37 @@ func fastLaneEligible(ctx context.Context, env flEnv, u flUnit, pts flPoints, la
 		return fail("%s", area.Invalid)
 	case !area.Declared:
 		return fail("its spec declares no area (%s)", areaFileName)
-	case len(area.Hunks) > 0:
-		return fail("it changes %d line range(s) outside its area, first %s %s", len(area.Hunks), printableUnit(area.Hunks[0].Path), area.Hunks[0].Lines)
 	}
-	e.Facts = append(e.Facts, "every line is inside its area")
+	// P10 §4.1 item 1: an out-of-area hunk a live area precedent covers no longer fails.
+	var outside []areaHunk
+	areaWhy := ""
+	areaCovered := 0
+	for _, h := range area.Hunks {
+		if use, why := pj.standIn(ctx, precedentArea, h.Path, h.Lines); use != nil {
+			uses = append(uses, *use)
+			areaCovered++
+			continue
+		} else if areaWhy == "" {
+			areaWhy = why
+		}
+		outside = append(outside, h)
+	}
+	if len(outside) > 0 {
+		if areaWhy != "" {
+			return fail("it changes %d line range(s) outside its area, first %s %s; %s", len(outside), printableUnit(outside[0].Path), outside[0].Lines, areaWhy)
+		}
+		return fail("it changes %d line range(s) outside its area, first %s %s", len(outside), printableUnit(outside[0].Path), outside[0].Lines)
+	}
+	if areaCovered > 0 {
+		e.Facts = append(e.Facts, fmt.Sprintf("every line is inside its area but %d line range(s) covered by standing precedents", areaCovered))
+	} else {
+		e.Facts = append(e.Facts, "every line is inside its area")
+	}
+	sortUses(uses)
+	for _, use := range uses {
+		e.Facts = append(e.Facts, fmt.Sprintf("standing precedent %s (%s) stands in for %s %s; it %s, set from %s", precedentReason(use.ID, use.Digest)[len("precedent "):], use.Kind, printableUnit(use.Path), use.Lines, precedentReach, short(use.from, 12)))
+	}
+	e.Precedents = uses
 	// 3. Small and plain.
 	if why := plainReason(ctx, root, u, cfg, policy.MaxLines, &e.Lines); why != "" {
 		return fail("%s", why)
