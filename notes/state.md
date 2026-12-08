@@ -6,16 +6,24 @@ As of: 2026-12-08
 
 ## Resume — 2026-12-08
 
-**Exact next action:** P10 (precedent ledger) is BUILT to spec draft 3 (`docs/plans/p10-precedent-ledger-spec.md`,
-rows CLI-INV-159..168, W-INV-17; demo `docs/releases/p10/demo-precedents.sh` passes on a real clone).
-Code round done (NEEDS_WORK: 4 MED fixed and calibrated; LOWs in `DEF-P10-CODE-LOWS-001`). Now: a green `make check`, then push;
-ROADMAP marks P10 built. **Owner: do not push until P10 is finished, then
-push everything at once** ("dont push yet, lets finish and push at the end"). Unpushed: 102d5b8 onward.
-`VD-p10-precedent-ledger-2026-12-08`, intent `CI-precedent-ledger-u8zryb`; after P10 the 2028-2030 queue in
-ROADMAP (production truth, model-change awareness, behavior locks, regulatory evidence pack, then router
-and verifier calibration). P8 and P9 are built and pushed. The owner will try P8/P9 on ScentBid later,
-which is also P8's open noise measurement (never change ScentBid from here). Fix `DEF-P8-CODE-LOWS-001`
-L1 before P9 uses `report promises` in CI.
+**Exact next action:** start the next ROADMAP phase, **production truth** (promises checked against
+what happens after deployment; deployment outcomes and incidents mark promises broken and close the
+responsible agent's lane). It is re-decided when reached: first a short decision record for the owner
+(where deploy/incident signals come from, what they may close, how a person overrides), then a spec
+with at most two non-author rounds. The owner agreed on 2026-12-08 to start there next session.
+**Immediate blockers:** none.
+
+**P10 (precedent ledger) is done 2026-12-08:** spec `docs/plans/p10-precedent-ledger-spec.md` (draft 3,
+two non-author rounds), built (f8f8e1d), code round fixed (06e03d0; LOWs `DEF-P10-CODE-LOWS-001`), gate
+green at b92e6a8 (the cli package's test timeout went 45m→75m, `DEF-CLI-TEST-RUNTIME-001`), pushed;
+`docs/releases/p10/demo-precedents.sh` passed here and on the owner's run. `VD-p10-precedent-ledger-2026-12-08`.
+P8 and P9 are built and pushed. The owner will try P8/P9 on ScentBid later, which is also P8's open
+noise measurement (never change ScentBid from here). Fix `DEF-P8-CODE-LOWS-001` L1 before P9 uses
+`report promises` in CI. Still unverified for P9: install from a release, a real model as verifier,
+environment protection rules, fork PRs, the decline paths on GitHub.
+
+**Branch / health (2026-12-08 EOD):** `main` = `origin/main` after this closeout; gate green at b92e6a8.
+Untracked, not ours: docs/plans/P5-intent-provenance-plan.md and kernel/cmd/p6dbprobe/.
 
 **Decided 2026-12-07 (owner: "okay, update roadmap"):** focus moved from ScentBid to the long-term
 vision. `VD-p8-living-promises-2026-12-07` (intent `CI-p8-living-promises-0zx4so`): the releases are
