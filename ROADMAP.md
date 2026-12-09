@@ -438,7 +438,7 @@ agents' lanes. A person's signed attribution sets the responsible change's promi
    pauses; a person attributes it, the promise is NOT KEPT (production), the lane closes and a
    precedent dies; withdrawing the attribution restores everything.
 
-## P12 — Model-change awareness (decided 2026-12-09; spec to be written)
+## P12 — Model-change awareness (decided 2026-12-09; spec `docs/plans/p12-model-change-awareness-spec.md` accepted for build 2026-12-09)
 
 **The 2028 problem:** models update roughly monthly, often silently behind the same name, and fleets
 mix families, so a fast lane earned by one model is quietly inherited by another. Decision:

@@ -6,14 +6,14 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** write the P12 (model-change awareness) spec, at most two non-author rounds
-(Law 11), from `VD-p12-model-change-awareness-2026-12-09`. The owner approved the recommendations
-2026-12-09 ("approved"). A new version means flag plus 2-change probation (a verifier at a higher
-spot-check rate); a new family or an unknown model resets the lane; a person-committed family map
-extends the built-in `modelFamilies` table; each agent key is bound to its family; a signed `Model:`
-trailer is the source now, with an optional provider-attestation slot. Intent chain
-`BD-model-change-awareness-6hfavm` → `BR-model-change-awareness-kwru6j` O-1 →
-`CI-model-change-awareness-y8b9j7`. Ask the owner before starting the spec (planning vs building).
+**Exact next action:** build P12 to `docs/plans/p12-model-change-awareness-spec.md` draft 3 (accepted
+for build 2026-12-09 after two non-author rounds: r1 4 HIGH 8 MED, r2 2 HIGH 10 MED, all folded in; r2
+L4 in `DEF-P12-SPEC-LOWS-001`). Ask the owner before starting the build (planning vs building). Key
+shape: `Model:` trailer; opt-in `model_required` (owner, VD amended 97b0a3e); one normalizer `modelOf`
+over the built-in table plus `model_families`; closing event 7; pending IDs cleared by independent
+checks on 2 distinct changes; verifier `strict`/`probation`/`normal` at `S^1`; v3 warranty `models`.
+Contract rows CLI-INV-176..180 and W-INV-18. Then one code round and the demo
+`docs/releases/p12/demo-model-change.sh`.
 **Immediate blockers:** none.
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green
