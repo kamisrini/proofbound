@@ -2,16 +2,23 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-08
+As of: 2026-12-09
 
-## Resume — 2026-12-08
+## Resume — 2026-12-09
 
-**Exact next action:** start the next ROADMAP phase, **production truth** (promises checked against
-what happens after deployment; deployment outcomes and incidents mark promises broken and close the
-responsible agent's lane). It is re-decided when reached: first a short decision record for the owner
-(where deploy/incident signals come from, what they may close, how a person overrides), then a spec
-with at most two non-author rounds. The owner agreed on 2026-12-08 to start there next session.
+**Exact next action:** write the P11 spec, `docs/plans/p11-production-truth-spec.md` (Law 6; at most two
+non-author rounds), from `VD-p11-production-truth-2026-12-09` and ROADMAP "P11 — Production truth" DoD 1.
+It must decide: the outcome record format and its `ops-` key role; the suspect range per environment;
+when attribution may be automatic; lane pause, closing event 6 and voiding; and how `check`, the
+warranty, the Review bench and the Now page show outcomes. Stop after the spec's rounds for the owner
+before building.
 **Immediate blockers:** none.
+
+**P11 decided 2026-12-09:** the owner approved the decision record's recommended options ("approved":
+1A signed outcome records in the repository, 2A machine narrows and a person attributes, 3 two-way
+overrides by a person). Intent chain `BD-production-truth-7c78ox` → `BR-production-truth-gn2ssz` O-1 →
+`CI-production-truth-v4zcdx`. Meta-tax was 78% at session start, so the spec stays lean and heads
+straight to the payoff script.
 
 **P10 (precedent ledger) is done 2026-12-08:** spec `docs/plans/p10-precedent-ledger-spec.md` (draft 3,
 two non-author rounds), built (f8f8e1d), code round fixed (06e03d0; LOWs `DEF-P10-CODE-LOWS-001`), gate

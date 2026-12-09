@@ -314,7 +314,7 @@ out-of-area lines and uncaught parts).
 
 **Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
 P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → **production
-truth** → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+truth** (P11, decided 2026-12-09) → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
 decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
 problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
@@ -409,12 +409,39 @@ precedents` lists them.
    question later shows the precedent, the fast lane admits the repeat, and breaking the promise kills
    the precedent.
 
+## P11 — Production truth (decided 2026-12-09; spec next)
+
+**The 2028 problem:** agent fleets ship continuously, and a warranty that speaks only about review and
+tests never hears that its code took production down. "Done" is not a terminal state (vision-2028):
+reality is the final verifier. P8 watches the code after the merge; P11 watches the running system.
+Decision: `VD-p11-production-truth-2026-12-09` (owner chose 1A, 2A, 3). Intent: `CI-production-truth-v4zcdx`.
+
+**What it does:** `proofbound record outcome` writes a signed outcome record (`deployed`,
+`deploy_failed`, `rolled_back`, `incident`) into the repository, from a protected CI job with an `ops-`
+key (a sample workflow on GitHub's `deployment_status`) or from a person. A bad outcome makes the
+claiming changes since that environment's last good deploy **production suspects** and pauses their
+agents' lanes. A person's signed attribution sets the responsible change's promises to **NOT KEPT
+(production)**, closes its agent's lane (P9 closing event 6) and kills precedents on those promises
+(P10). A person can dismiss, withdraw or re-attribute; the author agent and `ops-` keys never can.
+
+**DoD:**
+1. A spec, at most two non-author rounds, decides: the outcome record and its keys; the suspect range
+   per environment; when attribution may be automatic; pause, close and voiding in the lane; how
+   `check`, the warranty, the Review bench and the Now page show outcomes.
+2. `record outcome` and `report outcomes [--json]`; `report promises` shows "PROVEN, suspect in
+   production" and NOT KEPT (production).
+3. A sample GitHub Actions workflow records deployment statuses.
+4. One non-author code review; HIGH and MED findings fixed.
+5. **Payoff (Law 11):** `docs/releases/p11/demo-production-truth.sh` on a real repository, no network:
+   a good deploy, the agent's next change fails to deploy, its promise becomes a suspect and the lane
+   pauses; a person attributes it, the promise is NOT KEPT (production), the lane closes and a
+   precedent dies; withdrawing the attribution restores everything.
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
 
-1. **Production truth.** Deployment outcomes and incidents break promises and close the responsible
-   agent's lane: reality is the final verifier. Needs deployment statuses ingested first.
+1. **Production truth.** Now P11, decided 2026-12-09 (`VD-p11-production-truth-2026-12-09`).
 2. **Model-change awareness.** Every change and review records its model; a model change resets or
    flags an agent's or verifier's earned lane.
 3. **Behavior locks you can run** (vision 2 / 2b). The P7 lock and the regeneration gate on the CLI,
