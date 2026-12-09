@@ -132,6 +132,11 @@ func nextStep(change string, commits []stepCommit, promises []promiseView, owner
 			}
 			return personStep{Words: c.Label, Link: link("/accept", "change", change)}
 		}
+		// P11 (CLI-INV-173, r2 M1): its own row, before NEEDS_WORK's; an earlier review never covers it.
+		if cause.Kind == causeProduction {
+			return personStep{Words: "Fix it in a new commit claiming this spec; a person reviews the fix after the failure.",
+				Command: "proofbound task start " + change, Link: changeLink + "#" + commitAnchor(c.Commit.Commit)}
+		}
 		// The cause is shown beside the step; the step is only the action (code review F3).
 		if needsWorkKinds[cause.Kind] {
 			return personStep{Words: "Fix it in a new commit claiming this spec; its review of the whole change covers this one.",

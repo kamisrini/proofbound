@@ -67,6 +67,7 @@ main.page { padding-top: 24px; padding-bottom: 32px; display: flex; flex-directi
 .tag-exception { color: var(--exc); background: var(--exc-bg); }
 .tag-disclosed { color: var(--disc); background: var(--disc-bg); }
 .tag-codechanged { color: var(--disc); background: var(--disc-bg); outline: 1px dashed var(--disc); }
+.tag-suspect { color: var(--exc); background: var(--disc-bg); outline: 1px dashed var(--exc); }
 .code-since { margin: 4px 0 0; font-size: .9rem; }
 .tag-none { color: var(--none); background: var(--none-bg); }
 .tag-agent { color: var(--agent); background: var(--agent-bg); }

@@ -50,6 +50,12 @@ type promiseView struct {
 	// CodeSinceProof is set by fillCodeSince on a PROVEN promise whose proven code changed after its
 	// proof, or whose proof's commit is missing (P8, CLI-INV-141/142); derived on read, never counted.
 	CodeSinceProof *codeSinceProof `json:"code_since_proof,omitempty"`
+	// Production is set by fillProduction when a live attribution broke this promise (P11 §4.4); the
+	// state is then NOT KEPT, shown as NOT KEPT (production). Suspect is an open suspect's label on a
+	// PROVEN promise; FixedAfter notes a fix proven after a production failure.
+	Production *prodPromise `json:"production,omitempty"`
+	Suspect    *prodPromise `json:"production_suspect,omitempty"`
+	FixedAfter string       `json:"fixed_after,omitempty"`
 	seq            int64           // the ledger position of the verdict that decided State; 0 when none did
 	// The deciding verdict's file, its digest, and the obligation's key in it (for fillWhy).
 	verdictPath, verdictSHA, whyKey string
@@ -63,7 +69,16 @@ type promiseView struct {
 // ShownState is the state as the page and the text show it: a PROVEN promise whose code changed
 // since its proof reads "PROVEN, code changed since" (CLI-INV-142); the State field is unchanged.
 func (p promiseView) ShownState() string {
-	if p.State == promiseProven && p.CodeSinceProof != nil && p.CodeSinceProof.Changed {
+	changed := p.State == promiseProven && p.CodeSinceProof != nil && p.CodeSinceProof.Changed
+	switch {
+	case p.Production != nil:
+		return promiseNotKeptProduction
+	case p.State == promiseProven && p.Suspect != nil && changed:
+		// Labels beside PROVEN are shown together, suspect first (P11 §4.4, r1 L4).
+		return promiseSuspect + "; code changed since"
+	case p.State == promiseProven && p.Suspect != nil:
+		return promiseSuspect
+	case changed:
 		return promiseCodeChanged
 	}
 	return p.State

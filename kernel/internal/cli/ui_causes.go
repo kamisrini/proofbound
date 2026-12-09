@@ -32,6 +32,8 @@ const (
 	causeTestsWhole        = "whole-change-not-caught"
 	causeUnreadable        = "status-unreadable"
 	causeNeedsWork         = "needs-work-unmarked"
+	// causeProduction: a live attribution broke the change in production (P11 §4.5, r2 M1).
+	causeProduction = "not-kept-in-production"
 	causeUnsigned          = "review-unsigned"
 	causeBadSignature      = "review-bad-signature"
 	causeKeyNotAtBase      = "key-not-at-base"
@@ -251,6 +253,11 @@ func changeCauses(in causeInput) []blockCause {
 			out = append(out, blockCause{Kind: causeUnbound, Words: "The claim did not bind to a committed spec: check that the spec folder is committed and the claim is spelled right; `proofbound sync git` says why.", Command: "proofbound sync git"})
 		}
 	case checkBlocked:
+		// P11 (r2 M1): its own cause, before acceptance, so no review status ever hides it.
+		if rest, ok := strings.CutPrefix(reason, prodReasonPrefix); ok {
+			out = append(out, blockCause{Kind: causeProduction, Words: "Not kept in production:" + rest + ". A person reviews a fix made after the failure; `proofbound report outcomes` shows the outcome.", Command: "proofbound report outcomes"})
+			break
+		}
 		if c := acceptanceCause(reason); c.Kind != "" {
 			out = append(out, c)
 			break
@@ -381,6 +388,7 @@ var c1Labels = map[string]string{
 	causeTestsUnreliable:   "Review asked for changes",
 	causeTestsWhole:        "Review asked for changes",
 	causeNeedsWork:         "Review asked for changes",
+	causeProduction:        "Not kept in production",
 	causeUnreadable:        "Review status unreadable",
 	causeUnsigned:          "Review not signed",
 	causeBadSignature:      "Review signature does not verify",

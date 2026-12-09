@@ -6,12 +6,14 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** WAIT for the owner's go-ahead, then build P11 to
-`docs/plans/p11-production-truth-spec.md` draft 3 (accepted for build after two non-author rounds;
-contract rows CLI-INV-169..175), then one non-author code round, then the payoff
-`docs/releases/p11/demo-production-truth.sh`. The owner separates planning from building: do not start
-the code without that go-ahead.
-**Immediate blockers:** the owner's go-ahead to build.
+**Exact next action:** finish the P11 build (owner said go 2026-12-09). Built and tested so far
+(`kernel/internal/cli/production*.go`): records, policy, landing, suspects, attributions, `record` and
+`report outcomes`, the promise post-pass (via `fillCodeSinceMemo`), check's block + cause + C1 title +
+next step, lane pause / event 6 / lane at base. Left: Now items, Review bench Production section,
+agentNext check, sample workflow + `map-deployment-status.sh`, payoff `docs/releases/p11/`, SPEC rows
+CLI-INV-169..175, regression run of the P8-P10 tests, then one non-author code round.
+Records live in `.proofbound/production/` (`.proofbound/outcomes/` was already taken; note in spec).
+**Immediate blockers:** none.
 
 **P11 decided 2026-12-09:** the owner approved the decision record's recommended options ("approved":
 1A signed outcome records in the repository, 2A machine narrows and a person attributes, 3 two-way

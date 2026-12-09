@@ -192,6 +192,10 @@ func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base st
 // gate PASS stays PASS only when its reviews are signed and independent (CLI-INV-98).
 func classifiedRange(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, error) {
 	lines, _, err := classifiedRangeFF(ctx, root, ledger, base)
+	if err == nil {
+		// P11 (CLI-INV-173): after FIXED FORWARD, never inside classifiedRangeFF (r2 M1).
+		applyProduction(ctx, root, lines)
+	}
 	return lines, err
 }
 

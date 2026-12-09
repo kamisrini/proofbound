@@ -193,3 +193,98 @@ func TestSignerRules(t *testing.T) {
 		t.Error("an agent's key recorded an outcome")
 	}
 }
+
+func (f *prodFix) promises() []promiseChange {
+	f.t.Helper()
+	changes := []promiseChange{{Change: "pay", Promises: []promiseView{{ID: "O-1", State: promiseProven}, {ID: "O-2", State: promiseProven}}}}
+	fillProduction(context.Background(), f.root, uiGit(f.t, f.root, "rev-parse", "HEAD"), changes)
+	return changes
+}
+
+func (f *prodFix) checked(c string) checkLine {
+	f.t.Helper()
+	lines := []checkLine{{commit: c, state: checkPass}}
+	applyProduction(context.Background(), f.root, lines)
+	return lines[0]
+}
+
+// TestProductionPromise: suspect label, NOT KEPT (production) with its field, the --promise subset,
+// and a withdrawal restoring it (CLI-INV-172).
+func TestProductionPromise(t *testing.T) {
+	f := newProdFix(t, prodPolicyJSON(false))
+	_, b, oc := f.shipped()
+	p := f.promises()[0].Promises[0]
+	if p.ShownState() != promiseSuspect || p.Suspect == nil || p.Suspect.Commit != b {
+		t.Fatalf("suspect: %+v", p)
+	}
+	at := f.mustRecord("carol", lanePersonA, "attribution", oc, "--to", b, "--promise", "pay:O-1", "--reason", "O-1 broke")
+	ps := f.promises()[0].Promises
+	if ps[0].ShownState() != promiseNotKeptProduction || ps[0].Production == nil || ps[0].Production.Attribution != at || !strings.HasPrefix(ps[0].Why, prodReasonPrefix) {
+		t.Fatalf("attributed O-1: %+v", ps[0])
+	}
+	if ps[1].State != promiseProven || ps[1].Suspect != nil {
+		t.Fatalf("O-2 is neither named nor still suspected once the outcome is explained: %+v", ps[1])
+	}
+	f.mustRecord("alice", lanePersonA, "withdrawal", at, "--reason", "not B")
+	if p := f.promises()[0].Promises[0]; p.State != promiseProven || p.Production != nil || p.ShownState() != promiseSuspect {
+		t.Fatalf("after the withdrawal: %+v", p)
+	}
+}
+
+// TestCheckProduction and TestFixedAfterTiming (r2 H1): the attributed commit is BLOCKED with the
+// prefix; a fix reviewed before the attribution never clears it; one reviewed after it, touching the
+// broken code, does; a fix outside the code that broke does not.
+func TestCheckProduction(t *testing.T) {
+	f := newProdFix(t, prodPolicyJSON(false))
+	_, b, oc := f.shipped()
+	if l := f.checked(b); l.state != checkPass {
+		t.Fatalf("an open suspect never blocks: %+v", l)
+	}
+	early := f.change("pay", "pay.go")
+	f.keep(early) // a review before the attribution never judged it as a fix
+	at := f.mustRecord("carol", lanePersonA, "attribution", oc, "--to", b, "--reason", "B broke it")
+	if l := f.checked(b); l.state != checkBlocked || !strings.HasPrefix(l.reason, prodReasonPrefix) {
+		t.Fatalf("attributed: %+v", l)
+	}
+	elsewhere := f.change("pay", "other.go")
+	f.keep(elsewhere)
+	if l := f.checked(b); l.state != checkBlocked {
+		t.Fatalf("a fix that does not touch the broken code cleared it: %+v", l)
+	}
+	if causes := changeCauses(causeInput{State: checkBlocked, Reason: f.checked(b).reason, Status: "ACCEPTABLE"}); len(causes) == 0 || causes[0].Kind != causeProduction {
+		t.Fatalf("the cause under an ACCEPTABLE review: %+v", causes)
+	}
+	fix := f.change("pay", "pay.go")
+	f.keep(fix)
+	if l := f.checked(b); l.state != checkPass {
+		t.Fatalf("a fix reviewed after the attribution, on the broken code, restores it: %+v", l)
+	}
+	if p := f.promises()[0].Promises[0]; p.State != promiseProven || !strings.Contains(p.FixedAfter, short(fix, 12)) {
+		t.Fatalf("the promise after the fix: %+v", p)
+	}
+	_ = at
+}
+
+// TestLaneProduction (r1 H1, r2 M7): an open suspect pauses an open lane; the attribution closes it
+// (event 6) and verdicts landed before the attribution never reopen it; a withdrawal removes it.
+func TestLaneProduction(t *testing.T) {
+	f := newProdFix(t, prodPolicyJSON(false))
+	f.opened()
+	_, b, oc := f.shipped()
+	wantLane(t, f.lane("ag-claude"), lanePaused, "suspects "+short(b, 12))
+	// Two more kept changes before anyone attributes: under P9's rule alone they would reopen it.
+	f.keep(f.change("pay", "more.go"))
+	f.keep(f.change("pay", "more.go"))
+	at := f.mustRecord("carol", lanePersonA, "attribution", oc, "--to", b, "--reason", "B broke it")
+	wantLane(t, f.lane("ag-claude"), laneClosed, "broke "+short(b, 12)+" in production")
+	f.keep(f.change("pay", "late.go"))
+	f.keep(f.change("pay", "late.go"))
+	wantLane(t, f.lane("ag-claude"), laneOpen, "since it closed")
+	f.mustRecord("alice", lanePersonA, "withdrawal", at, "--reason", "not B")
+	// The outcome is unexplained again, so B is an open suspect again: paused, not closed.
+	wantLane(t, f.lane("ag-claude"), lanePaused, "suspects "+short(b, 12))
+	// A closed lane never reads paused (r2 M7): ag-codex never earned.
+	if l := f.lane("ag-codex"); l.State != laneClosed {
+		t.Fatalf("an unearned lane: %+v", l)
+	}
+}

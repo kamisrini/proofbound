@@ -137,6 +137,9 @@ func fillCodeSinceMemo(ctx context.Context, root, head string, changes []promise
 	if len(head) != 40 {
 		return
 	}
+	// P11 (CLI-INV-172): the production post-pass runs after this one, at the same point, wherever
+	// promises are shown.
+	defer fillProduction(ctx, root, head, changes)
 	if memo == nil {
 		memo = &codeMemo{}
 	}

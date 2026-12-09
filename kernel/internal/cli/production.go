@@ -152,6 +152,7 @@ type prodAttribution struct {
 	Automatic bool     `json:"automatic,omitempty"`
 	Outside   bool     `json:"outside_range,omitempty"`
 	Landed    string   `json:"landed"`
+	Changes   []string `json:"changes,omitempty"` // the changes `to` claims
 	Pos       int      `json:"-"`
 	Seq       int      `json:"-"`
 	out       *prodOutcome
@@ -707,6 +708,7 @@ func computeProductionAt(ctx context.Context, root, x string, owners ownersOf) *
 		return a.Pos < b.Pos || a.Pos == b.Pos && a.Seq < b.Seq
 	})
 	for _, a := range rep.Attributions {
+		a.Changes = claims(a.To)
 		if a.out.Attribution == nil {
 			a.out.Attribution = a
 		}
@@ -838,4 +840,119 @@ func (a *prodAttribution) words() string {
 		who = "named by the outcome, signed by " + a.By
 	}
 	return fmt.Sprintf("%s in %s at %s (%s), %s: %s", a.out.Kind, a.out.Environment, short(a.out.Deployed, 12), a.out.Name, who, printableUnit(a.Reason))
+}
+
+// prodPromise is a promise's production field (§4.4): what broke it, or the suspicion on it.
+type prodPromise struct {
+	Kind        string `json:"kind"`
+	Environment string `json:"environment"`
+	Deployed    string `json:"deployed"`
+	Outcome     string `json:"outcome"`
+	Landed      string `json:"landed"`
+	By          string `json:"by,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Attribution string `json:"attribution,omitempty"`
+	Digest      string `json:"digest,omitempty"`
+	Commit      string `json:"commit"` // the attributed commit, or the open suspect
+}
+
+// fillProduction is the production post-pass (§4.4, CLI-INV-172), run after fillCodeSince at the same
+// point, so every site that shows promises reads the records of its own point (r1 M4): a live
+// attribution makes the promises it names NOT KEPT (production) unless a fix proven after the
+// failure restores them; an open suspect labels a PROVEN promise. Spec owners are refused at write
+// time by the record commands; counting judges makers, signers and reviewers from git alone, the
+// same on every surface.
+func fillProduction(ctx context.Context, root, head string, changes []promiseChange) {
+	rep := computeProduction(ctx, root, head, nil)
+	if !rep.Active || len(rep.Attributions) == 0 && len(rep.open) == 0 {
+		return
+	}
+	for i := range changes {
+		pc := &changes[i]
+		for j := range pc.Promises {
+			p := &pc.Promises[j]
+			for _, a := range rep.Attributions {
+				if !containsString(a.Changes, pc.Change) || !a.names(pc.Change, p.ID) {
+					continue
+				}
+				view := &prodPromise{Kind: a.out.Kind, Environment: a.out.Environment, Deployed: a.out.Deployed, Outcome: a.out.Name, Landed: a.Landed, By: a.By, Reason: a.Reason, Attribution: a.Name, Digest: a.Digest, Commit: a.To}
+				if f := rep.fixedAfter(a, pc.Change); f != "" && p.State == promiseProven {
+					p.FixedAfter = fmt.Sprintf("fixed after a production failure (%s) by %s", a.out.Name, short(f, 12))
+					continue
+				}
+				if p.Production == nil {
+					p.Production = view
+					p.State = promiseNotKept
+					p.Why = prodReasonPrefix + " " + a.words()
+				}
+			}
+			if p.State != promiseProven || p.Production != nil {
+				continue
+			}
+			for _, o := range rep.Outcomes {
+				for _, s := range o.Suspects {
+					if s.Status == "open" && containsString(s.Changes, pc.Change) && p.Suspect == nil {
+						p.Suspect = &prodPromise{Kind: o.Kind, Environment: o.Environment, Deployed: o.Deployed, Outcome: o.Name, Landed: o.Landed, Commit: s.Commit}
+					}
+				}
+			}
+		}
+	}
+}
+
+// applyProduction is P11's block in check (§4.5, CLI-INV-173): a PASS or FIXED FORWARD claiming
+// commit with a live attribution becomes BLOCKED with the fixed prefix `not kept in production:`,
+// unless a fix proven after the failure restored every change the attribution names; with the
+// policy failing closed, every passing claiming commit is BLOCKED with the same prefix (r2 M2).
+// Records are read at HEAD, the point check judges. classifiedRange runs it, so the PR check,
+// warranty export, the bundle and the Audit room's C1 follow.
+func applyProduction(ctx context.Context, root string, lines []checkLine) {
+	rep := computeProduction(ctx, root, "HEAD", nil)
+	if !rep.Active {
+		return
+	}
+	for i := range lines {
+		l := &lines[i]
+		if l.state != checkPass && l.state != checkFixedForward {
+			continue
+		}
+		if rep.FailClosed {
+			l.state, l.reason = checkBlocked, prodReasonPrefix+" the outcome policy is invalid or removed ("+rep.Problem+"); every passing commit waits until a person fixes it"
+			continue
+		}
+		for _, a := range rep.liveOn(l.commit) {
+			restored := len(a.Changes) > 0
+			for _, ch := range a.Changes {
+				restored = restored && rep.fixedAfter(a, ch) != ""
+			}
+			if !restored {
+				l.state, l.reason = checkBlocked, prodReasonPrefix+" "+a.words()
+				break
+			}
+		}
+	}
+}
+
+// productionAtBase is why a fast-lane verdict stops counting because of production truth at check's
+// base (§5, r2 M7): one of its agents' lanes there is paused by suspects, or closed by event 6.
+func productionAtBase(ctx context.Context, root, base string, agents []string) string {
+	if computeProduction(ctx, root, base, nil).Active == false {
+		return ""
+	}
+	lanes := computeLanes(ctx, root, base, nil)
+	for _, k := range agents {
+		l := lanes.lane(k)
+		if l == nil {
+			continue
+		}
+		if l.prodPause != "" {
+			return k + "'s lane at the base is paused: " + l.prodPause + "; ask a person to review it"
+		}
+		for _, e := range l.Events {
+			if e.Kind == closeProduction && l.State == laneClosed {
+				return k + "'s lane at the base is closed: " + e.Words + "; ask a person to review it"
+			}
+		}
+	}
+	return ""
 }

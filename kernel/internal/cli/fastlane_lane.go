@@ -33,6 +33,8 @@ const (
 	closeSpotCheck = "spot-check"
 	closeCodeSince = "code-changed"
 	closeRevert    = "revert"
+	// closeProduction is P11's closing event 6: a live attribution on one of the agent's commits.
+	closeProduction = "production"
 )
 
 // laneOrder orders reviews and events (round 1 M6): by the position, in first-parent history, of the
@@ -95,6 +97,8 @@ type agentLane struct {
 	Events      []laneEvent `json:"closing_events"`
 	Seals       []laneSeal  `json:"seals"`
 	earning     []laneVerdict
+	// prodPause is why open suspects in production pause the lane (P11 §5), "" when none do.
+	prodPause string
 }
 
 // laneReport is every lane at one point.
@@ -495,6 +499,32 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 			}
 		}
 	}
+	// P11 (§5, CLI-INV-173): open suspects pause, live attributions close (event 6), dated at the
+	// attribution's landing for Order and Landed alike (r1 H1), so verdicts landed before it never
+	// reopen the lane; reached through closingLanes, so unsigned agent-named work counts too (r1 M7).
+	if prod := computeProduction(ctx, root, x, nil); prod.Active {
+		if prod.FailClosed {
+			for i := range rep.Lanes {
+				rep.Lanes[i].prodPause = "the outcome policy is invalid or removed (" + prod.Problem + ")"
+			}
+		}
+		for _, o := range prod.Outcomes {
+			for _, s := range o.Suspects {
+				if s.Status != "open" {
+					continue
+				}
+				for _, l := range closingLanes(s.Commit) {
+					if l.prodPause == "" {
+						l.prodPause = fmt.Sprintf("%s in %s at %s (%s) suspects %s; a person attributes or dismisses it", o.Kind, o.Environment, short(o.Deployed, 12), o.Name, short(s.Commit, 12))
+					}
+				}
+			}
+		}
+		for _, a := range prod.Attributions {
+			at := rep.pos[a.Landed]
+			closeLanes(closingLanes(a.To), laneEvent{Kind: closeProduction, Commit: a.Landed, Subject: a.To, Words: fmt.Sprintf("%s broke %s in production (%s)", a.out.Kind, short(a.To, 12), a.Name), Order: at, Landed: at})
+		}
+	}
 	// The seals: counted, checked, flagged.
 	for i := range seals {
 		s := &seals[i]
@@ -584,6 +614,11 @@ func decideLane(l *agentLane, need int, subject func(string) string) {
 		if l.Unchecked >= fastLanePauseAt {
 			l.State = lanePaused
 			l.Why = fmt.Sprintf("paused: %d spot checks of its fast-lane reviews are unchecked; a person checks them on the Review bench", l.Unchecked)
+		}
+		// P11: pause stays a refinement of open; a closed or unearned lane never reads paused (r2 M7).
+		if l.prodPause != "" {
+			l.State = lanePaused
+			l.Why = "paused: " + l.prodPause
 		}
 	case latest != nil:
 		l.State, l.Since = laneClosed, latest.Commit

@@ -104,6 +104,11 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 			return "disclosed"
 		case promiseCodeChanged:
 			return "codechanged" // its own class, never "none" (CLI-INV-144)
+		case promiseNotKeptProduction:
+			return "exception"
+		}
+		if strings.HasPrefix(state, promiseSuspect) {
+			return "suspect" // P11: an open suspect in production (CLI-INV-174)
 		}
 		return "none"
 	},
