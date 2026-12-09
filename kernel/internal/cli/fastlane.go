@@ -46,8 +46,9 @@ func fastLaneRecordPath(sha string) string { return fastLaneRecordPrefix + sha[:
 func isVerifierKey(name string) bool { return strings.HasPrefix(name, verifierKeyPrefix) }
 func isAgentKey(name string) bool    { return strings.HasPrefix(name, agentKeyPrefix) }
 
-// isMachineKey is a key that never counts as a person's review, anywhere.
-func isMachineKey(name string) bool { return isVerifierKey(name) || isAgentKey(name) }
+// isMachineKey is a key that never counts as a person's review, anywhere: a verifier's, an agent's,
+// or an outcome key (P11, CLI-INV-169), which signs outcome records and nothing else.
+func isMachineKey(name string) bool { return isVerifierKey(name) || isAgentKey(name) || isOpsKey(name) }
 
 // modelFamily is one row of the closed family table (CLI-INV-156): the git authorship markers that
 // name it and the model-name prefixes a verifier's reply may report. Adding a family is a code change.

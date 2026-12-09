@@ -60,6 +60,11 @@ var recordFields = map[string][]string{
 	// The precedent ledger (CLI-INV-159): a standing precedent and a revocation of one digest.
 	precedentSchema:       {"schema", "id", "kind", "paths", "line_prefixes", "from", "from_record", "from_hunks", "reason", "by", "key", "expires"},
 	precedentRevokeSchema: {"schema", "id", "digest", "reason", "by", "key"},
+	// Production truth (CLI-INV-170): an outcome, an attribution, a dismissal and a withdrawal.
+	prodOutcomeSchema:     {"schema", "kind", "environment", "deployed", "blame", "promises", "source", "reason", "by", "key", "nonce"},
+	prodAttributionSchema: {"schema", "outcome", "to", "promises", "outside_range", "reason", "by", "key", "nonce"},
+	prodDismissalSchema:   {"schema", "outcome", "suspect", "all", "reason", "by", "key", "nonce"},
+	prodWithdrawalSchema:  {"schema", "target", "reason", "by", "key", "nonce"},
 }
 
 type outcomeView struct {

@@ -57,6 +57,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound report promises [--json]   # every promise today, and whether its proven code changed since",
 	"proofbound report promises --recheck <change>   # re-run the proof's tests at HEAD (runs HEAD's code)",
 	"proofbound report precedents [--json]   # standing precedents, remembered decisions, waivers",
+	"proofbound report outcomes [--json]   # production outcomes, suspects and attributions",
 	"proofbound intent check --commit <sha>",
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
@@ -71,6 +72,10 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
 	"proofbound precedent set <id> --kind {area|untested} --from <commit> --path <pattern> [--path <pattern>]... [--line-prefix <text>]... --reason <text> --expires <YYYY-MM-DD>",
 	"proofbound precedent revoke <id> --reason <text>",
+	"proofbound record outcome --kind {deployed|deploy_failed|rolled_back|incident} --env <name> --deployed <commit> [--blame <commit>] [--promise <change>:<O-id>]... [--source <system> --source-id <id> [--source-url <url>]] [--reason <text>] [--commit [--push]]",
+	"proofbound record attribution <OC-id> --to <commit> [--promise <change>:<O-id>]... --reason <text> [--outside-range] [--commit [--push]]",
+	"proofbound record dismissal <OC-id> {--suspect <commit>|--all} --reason <text> [--commit [--push]]",
+	"proofbound record withdrawal <AT-id|OC-id> --reason <text> [--commit [--push]]",
 	"proofbound warranty export <commit> [--base <rev>] [-o <file>]   # base: merge-base with origin/HEAD, or the merge that brought it in; else the commit's parent",
 	"proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>]",
 	"proofbound warranty cosign <file> [-o <file>]",
@@ -138,6 +143,8 @@ const (
 	commandPrecedentSet
 	commandPrecedentRevoke
 	commandReportPrecedents
+	commandRecord
+	commandReportOutcomes
 )
 
 func parseCommand(args []string) command {
@@ -204,6 +211,16 @@ func parseCommand(args []string) command {
 	case len(args) >= 2 && args[0] == "report" && args[1] == "precedents":
 		if _, ok := parseReportPrecedents(args); ok {
 			return commandReportPrecedents
+		}
+		return commandInvalid
+	case len(args) >= 2 && args[0] == "report" && args[1] == "outcomes":
+		if _, ok := parseReportOutcomes(args); ok {
+			return commandReportOutcomes
+		}
+		return commandInvalid
+	case len(args) >= 2 && args[0] == "record":
+		if _, ok := parseRecord(args); ok {
+			return commandRecord
 		}
 		return commandInvalid
 	case args0(args, "precedent", "set"):
@@ -1062,6 +1079,12 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		return precedentRevoke(ctx, root, id, reason, output)
 	case commandReportPrecedents:
 		return runReportPrecedents(ctx, root, databaseURL, args, output)
+	case commandRecord:
+		a, _ := parseRecord(args)
+		return runRecord(ctx, root, databaseURL, a, output)
+	case commandReportOutcomes:
+		asJSON, _ := parseReportOutcomes(args)
+		return runReportOutcomes(ctx, root, databaseURL, asJSON, output)
 	case commandTask:
 		ta, _ := parseTaskArgs(args)
 		return runTaskArgs(root, ta, output)
