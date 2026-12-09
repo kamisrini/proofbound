@@ -1,9 +1,16 @@
 # Spec: production truth (P11)
 
-**Status:** draft 1, 2026-12-09, before non-author review (at most two rounds, Law 11). Decision:
-`VD-p11-production-truth-2026-12-09` (the owner chose 1A, 2A and 3). DoD: [ROADMAP.md](../../ROADMAP.md)
-"P11 — Production truth". Intent: CI-production-truth-v4zcdx. **Contract rows (proposed):**
-CLI-INV-169..176.
+**Status:** draft 2, 2026-12-09. Round 1 (non-author) returned NEEDS_WORK: 5 HIGH, 12 MED, 8 LOW.
+Every HIGH and MED is folded in here (marked "r1"). The definitional LOWs (L2–L6, L8) are folded in
+too. L1 is moot after the move to the default branch. L7 (scope) is applied: surfaces are cut to what
+the DoD names. **Owner, 2026-12-09:** outcome records live on the **default branch**, not on a separate
+branch ("go with recommendation", r1 M1). That is decision 1A as written; the amendment covers the bot
+bypass and the record details.
+
+Decision: `VD-p11-production-truth-2026-12-09` (1A, 2A, 3; amended 2026-12-09). DoD:
+[ROADMAP.md](../../ROADMAP.md) "P11 — Production truth". Intent: CI-production-truth-v4zcdx.
+**Contract rows (proposed):** CLI-INV-169..175. Budget (Law 11): one spec round left, then one code
+round.
 
 ## 0. The problem
 
@@ -12,411 +19,505 @@ hears that its code took production down. P8 watches the code after the merge; n
 running system. "Done" is not a terminal state (vision-2028), and reality is the final verifier.
 
 **What P11 adds:**
-- signed **outcome records**: a deploy, a failed deploy, a rollback or an incident;
-- **suspects**: the claiming changes a bad outcome could have come from;
+- signed **outcome records** on the default branch: a deploy, a failed deploy, a rollback or an incident;
+- **suspects**: the commits a bad outcome could have come from;
 - a person's **attribution**, which marks the responsible change's promises NOT KEPT in production
   and closes its agent's lane;
 - **overrides** in both directions, by a person.
 
 **What must not change:**
-- No actor grades its own work (Law 9). Neither the author of a change nor an `ops-` key ever
-  attributes, dismisses or withdraws an outcome on that change.
+- No actor grades its own work (Law 9). Nobody who holds a role in a commit, and no `ag-`, `fl-` or
+  `ops-` key, ever attributes, dismisses or withdraws on that commit. For a dismissal or withdrawal,
+  the roles include the reviewers whose verdicts proved its promises (r1 M12).
 - An outcome alone never breaks a promise. Only an attribution does (decision 2A), apart from the one
   narrow automatic case in §4.3.
-- Everything is computed from the repository and verifies offline. Proofbound never calls a deploy
-  system's API when it computes.
-- Without `.proofbound/outcomes.json`, nothing in this spec runs, and every output is byte-identical
+- Everything is computed from `X`'s history, where `X` is the point being judged (normally HEAD). It
+  verifies offline. Proofbound never calls a deploy system's API when it computes.
+- If neither the policy nor any outcome record exists in `X`'s history, every output is byte-identical
   to P10's.
 
 ## 1. The policy and the `ops-` key (CLI-INV-169)
 
 **Key role by prefix**, as P9 does for `fl-` and `ag-`: a key declared in `.proofbound/keys/` whose
-name starts with `ops-` is an **outcome key**. It may sign outcome records and nothing else counts
-from it. It is never a person's review anywhere (`isMachineKey` gains `ops-`): `check`, signed
-reviews, the Audit room, lane earning, precedents. A key named `ops-…` declared before P11 is treated
-by its prefix; the release notes say so.
+name starts with `ops-` is an **outcome key**.
+- It may sign outcome records (§3.1) and nothing else.
+- `isMachineKey` gains `ops-`, so it is never a person anywhere: `check`, signed reviews, the Audit
+  room, lane earning, precedents, attribution.
+- A commit signed by an `ops-` key is machine-signed (`machineSigned`, `notAPersonCommit`).
+- A key named `ops-…` declared before P11 is treated by its prefix, and the release notes say so.
 
-**Policy: `.proofbound/outcomes.json`.** It is a **trust input**: read only from a person's version,
-as `personVersionAt` reads `acceptance.json`, and `trustPath` covers it, so a change that edits it is
-never fast-lane eligible. Unknown fields are refused. An invalid file is reported by every command
-that reads outcomes, and outcomes are then ignored (said in the output) while every lane is paused,
-which is the safe direction.
+**Policy: `.proofbound/outcomes.json`.** It is a **trust input**: read with `fastLanePersonVersionAt`
+(fastlane.go:317), which skips commits that are agent-named or machine-signed (r1 M5). `trustPath`
+covers it. Unknown fields are refused.
 
 ```json
 {
   "schema": "proofbound.outcomes.v1",
-  "branch": "proofbound-outcomes",
   "environments": ["production"],
   "auto_attribute": false
 }
 ```
 
-- `branch`: the outcome log's branch (§2). Default `proofbound-outcomes`. A valid branch name that is
-  not the repository's default branch.
-- `environments`: the environments that count, a non-empty list of names (`[a-z0-9][a-z0-9._-]{0,62}`).
-  An outcome in any other environment is recorded but ignored, and shown as ignored.
-- `auto_attribute`: whether an `ops-`-signed outcome that names a commit may attribute automatically
-  (§4.3). Default false. A person-signed outcome never needs this flag.
+- `environments`: a non-empty list of names matching `[a-z0-9][a-z0-9._-]{0,62}`.
+- `auto_attribute`: whether an `ops-`-signed outcome that names a commit may attribute by itself
+  (§4.3). Default false.
 
-## 2. The outcome log (CLI-INV-170)
+**Fail closed (r1 M2).** Each record is judged by the policy **as it stood when the record landed**:
+the person's version at the first parent of the commit that added the record. So:
+- removing an environment, or the whole policy, later never voids a record that already landed;
+- `record outcome` refuses an environment the current policy does not list.
 
-**Where the records live.** Decision 1A says outcome records are committed to the repository. A
-deploy job cannot normally push to a protected default branch, and one commit per deploy on `main`
-would be noise. So the records live on **their own branch**, `branch`, an orphan branch that holds
-only `outcomes/*.json` files. It is in the repository, it is pushed and fetched like any branch, and
-it verifies offline. This is how the spec reads decision 1A; the decision's "dedicated ref" revisit
-trigger is met from the start, and the VD gets a dated amendment when the spec is accepted.
+At `X`, a policy that is invalid, or absent while outcome records exist in `X`'s history, has three
+effects. Every agent lane is **paused**. `check` is NOT WARRANTED with the reason "outcome policy
+invalid or removed". `report outcomes` says why.
 
-**Which copy is read.** Every reader uses, in order: `refs/remotes/origin/<branch>` when it exists,
-else `refs/heads/<branch>`. Readers never fetch. The sample workflows fetch the branch first. With
-the policy present and neither ref present, the output says "outcome log not present: fetch
-<branch>". Outcomes are then empty, and §5's fast lane refuses.
+## 2. Where records live (CLI-INV-170)
 
-**Order.** Records are ordered by the first-parent history of the log branch, oldest first. Records
-added in the same commit are ordered by file name. The log is read with `git log --full-history` over
-`outcomes/`, so **deleting a record from the branch tip never erases it**, as P9 reads verdicts. A
-force-push that rewrites the branch does erase it: §9 states this, and the docs tell people to protect
-the branch against force-pushes.
+**Location.** Records are files under `.proofbound/outcomes/` on the **default branch**: decision 1A
+as written, and `VD-p11-production-truth-2026-12-09` amended 2026-12-09. Two kinds of writer:
+- **The deploy job** commits its outcome record directly to the default branch (§7). Only the job's
+  bot holds a narrow branch-protection bypass, and only that job holds the `ops-` secret.
+- **People** commit attributions, dismissals and withdrawals like any change: directly or through a PR.
 
-**Verification.** A record counts at a point `X` (a commit of the default branch's history, normally
-HEAD) only when its embedded signature (`signRecord`/`verifyRecord`, as AREA, TESTS, waivers and
-precedents are signed) verifies with a key declared in `X`'s tree, of the role its kind allows (§3).
-A record that does not verify is listed by `report outcomes` as "does not verify: <why>" and counts
-for nothing.
+`.proofbound/` is housekeeping (CLI-INV-33), so a record commit is never UNCOVERED code. It is also a
+trust path, so a change that touches a record is never fast-lane eligible.
 
-**Writing.** Every `record` command (§3) writes the file without a working tree:
-`hash-object`, a new tree from the log tip's tree plus the file, `commit-tree` on the tip (an orphan
-root when the branch does not exist), then `update-ref refs/heads/<branch>` guarded by the old value.
-With `--push` it pushes the branch. A rejected push fetches, rebuilds the commit on the new tip and
-retries, up to 5 times. Records are separate files, so the retry never conflicts. Never a force-push.
+**Reading at `X` (r1 H2, H3, M3).** Every record blob ever added under `.proofbound/outcomes/` in `X`'s
+history counts, read with `git log --full-history`, as P9 reads verdicts.
+- A record deleted later still counts, so an agent's commit cannot erase an attribution against it.
+- Rewriting the default branch is what branch protection already guards.
+- The PR check, the seal and every surface read the records from the checkout they already have. There
+  is no extra fetch, no extra ref and no unpinned data.
+- Lanes and precedents at `S` see exactly `S`'s records, so P9's re-derivation at `S` and the per-point
+  lane memo (fastlane_lane.go:136-157) stay correct unchanged.
+
+**Order.** A record's **landing** is the first-parent position, in `X`'s history, of the commit that
+added it. Records that landed in the same commit are ordered by file name. Committer dates are shown as
+information only and never order anything (r1 L3).
+
+**Verification (r1 M2).** A record counts when its embedded signature (`signRecord`/`verifyRecord`)
+verifies against a key declared at the **first parent of its landing commit**, as historical verdicts
+use `keysAt(parent)` (fastlane_lane.go:263-268), with the role its kind allows (§3). Removing a key
+later does not void what that key signed. A record that does not verify counts for nothing, and
+`report outcomes` lists it under "ignored" with why.
+
+**Writing.** `record …` writes the file into the working tree and stages it. With `--commit` it commits
+that file alone, with the message `proofbound: <kind> <env> <D12>` or `proofbound: <record kind>
+<OC12>`. With `--push` it also pushes the current branch. When a push is rejected, it runs
+`git pull --rebase` and retries, up to 5 times. Records are separate files, so a retry never conflicts.
+It never force-pushes.
 
 ## 3. Records (CLI-INV-171)
 
-All records are JSON, signed with the embedded signature, and named `outcomes/<prefix>-<digest12>.json`.
-`digest12` is the first 12 hex characters of the sha256 of the unsigned body, so a name never
-collides and never depends on a clock. The local clock is never trusted: a record's **recorded time**
-is the committer date of the log commit that added it, read when it is used.
+Every record is `.proofbound/outcomes/<prefix>-<digest12>.json`, signed with the embedded signature.
+`digest12` is taken from the unsigned body.
+
+**Every field is a string**, as `verifyRecord` (acts.go:209-226) requires, and `schema` and `key` are
+always present (r1 L2). Lists and objects are JSON-encoded strings, as the FL record encodes them.
+
+Every record carries a `nonce`: 16 random hex characters, which are signed. Repeated events therefore
+never collide, and an attribution made again after a withdrawal is a new record (r1 M9).
 
 ### 3.1 Outcome: `OC-*` (`proofbound.outcome.v1`)
 
 ```
 proofbound record outcome --kind deployed|deploy_failed|rolled_back|incident
-    --env <name> --commit <sha> [--blame <sha>]
-    [--source <system> --source-id <id> [--source-url <url>]] [--reason <text>] [--key <name>] [--push]
+    --env <name> --deployed <sha> [--blame <sha>] [--promise <change>:<O-id>]...
+    [--source <system> --source-id <id> [--source-url <url>]] [--reason <text>] [--key <name>]
+    [--commit] [--push]
 ```
 
-Fields: `kind`, `environment`, `commit`, `blame` (optional), `source` (`system`, `id`, `url`;
-informational), `reason`, `by` (the key name).
-- `commit` is the commit that was running or being deployed: for `deployed` and `deploy_failed`,
-  the commit deployed; for `rolled_back`, the commit rolled back **from**; for `incident`, the commit
-  running when the incident started.
-- `blame` names a commit the reporter believes caused it. It is used only by §4.3.
-- Signed by an `ops-` key or a person's key. Never `ag-` or `fl-`.
-- `record outcome` refuses an `--env` the policy does not list, an unknown commit, and a `--blame`
-  that is not an ancestor of (or equal to) `commit`.
+Fields: `kind`,
+`environment`, `deployed` (the commit `D`), `blame`, `promises`, `source`, `reason`, `key`, `nonce`.
+
+What `D` names depends on the kind:
+
+| Kind | `D` is |
+|---|---|
+| `deployed`, `deploy_failed` | the commit deployed |
+| `rolled_back` | the commit rolled back **from** |
+| `incident` | the commit running when the incident started |
+
+The optional fields:
+- `blame` is a commit the reporter believes caused it. It is used only by §4.3.
+- `promises` narrows that belief to particular promises (`<change>:<O-id>`, r1 L5, VD L8).
+
+Rules:
+- Signed by an `ops-` key or a person's key; never `ag-` or `fl-`.
+- `record outcome` refuses an environment the policy does not list, an unknown `D`, and a `blame` that
+  is not an ancestor of, or equal to, `D`.
 
 ### 3.2 Attribution: `AT-*` (`proofbound.attribution.v1`)
 
 ```
-proofbound record attribution <OC-id> --commit <sha> [--promise <O-id>]... --reason <text> [--push]
+proofbound record attribution <OC-id> --to <sha> [--promise <change>:<O-id>]... --reason <text>
+    [--outside-range] [--commit] [--push]
 ```
 
-Fields: `outcome` (the outcome record's digest), `commit` (the responsible commit), `promises`
-(empty means every promise of every change the commit claims), `reason`, `by`.
-- Signed by a person's key that is **none of the commit's roles** (`commitRoles`: author, co-authors,
-  agents, signer, plus the spec owners of the changes it claims). The author never attributes or
-  clears its own work (Law 9).
-- `commit` must be an ancestor of (or equal to) the outcome's `commit`. When it is outside the
-  suspect range (§4.1), the command says so and asks for `--outside-range`. The person is
-  accountable for that choice, and the record keeps the flag.
-- A reason is required, checked by `checkReason` (CLI-INV-136).
+Fields: `outcome` (the OC record's digest), `to` (the responsible commit), `promises` (empty means every
+promise of every change `to` claims), `outside_range`, `reason`, `key`, `nonce`.
+
+Rules:
+- Signed by a person's key that holds **none of `to`'s roles** (`commitRoles`: author, co-authors,
+  agents, signer, spec owners of the changes it claims).
+- `to` must be an ancestor of, or equal to, `D`.
+- When `to` is outside the outcome's range (§4.1), the command refuses unless `--outside-range` is
+  given. The record keeps that flag.
+- `checkReason` applies (CLI-INV-136).
 
 ### 3.3 Dismissal: `DM-*` (`proofbound.dismissal.v1`)
 
 ```
-proofbound record dismissal <OC-id> --commit <sha> --reason <text> [--push]
+proofbound record dismissal <OC-id> (--suspect <sha> | --all) --reason <text> [--commit] [--push]
 ```
 
-"Not this change." It clears one suspect of one outcome. Same signer rule as an attribution.
+Fields: `outcome`, `suspect` (empty with `--all`), `all`, `reason`, `key`, `nonce`.
+
+- "Not this change" (`--suspect`), or "not a code cause" for the whole outcome (`--all`), for example
+  an infrastructure failure or a false report (r1 M8).
+- It clears only the suspects for which the signer holds **no role**. The roles here also include the
+  reviewers of the verdicts that proved the suspect's promises (r1 M12).
+- `--all` prints the suspects it could not clear, and why. They stay open for someone independent.
 
 ### 3.4 Withdrawal: `WD-*` (`proofbound.withdrawal.v1`)
 
 ```
-proofbound record withdrawal <AT-id or OC-id> --reason <text> [--push]
+proofbound record withdrawal (<AT-id> | <OC-id>) --reason <text> [--commit] [--push]
 ```
 
-- It names an attribution's digest, or an automatic attribution's outcome digest (§4.3), and voids
-  it.
-- Same signer rule, against the attributed commit's roles. The withdrawal need not come from the
+- It voids an attribution, or an automatic attribution by naming its outcome (§4.3).
+- Same signer rule as a dismissal, judged against the attributed commit. It need not come from the
   person who attributed.
-- **Re-attributing** is a withdrawal plus a new attribution.
+- **Re-attributing** is a withdrawal followed by a new attribution.
 
-**Nothing is ever deleted or edited.** Every record stays in the log's history, and `report outcomes`
-lists them all.
+**Nothing is ever deleted or edited.** Every record stays in history, and `report outcomes` lists them
+all.
 
 ## 4. What an outcome means (CLI-INV-172)
 
-Everything here is computed at a point `X`, from `X`'s history plus the log, never stored.
+Everything here is computed at a point `X` from `X`'s history and is never stored. "Counting" means
+that the record verifies (§2), that its environment was listed when it landed (§1), and that `D` is in
+`X`'s history. A record whose `D` is not in that history, for example after a squash, a rebase or a
+release branch, is listed under "ignored: deployed commit not in this history" (r1 M11).
 
 ### 4.1 Bad outcomes and their suspects
 
-A **bad outcome** is a counting `deploy_failed`, `rolled_back` or `incident` outcome whose `commit`,
-`D`, is in `X`'s history.
+A **bad outcome** is a counting `deploy_failed`, `rolled_back` or `incident`.
 
-**Its base `G`** is the `commit` of the latest counting `deployed` outcome in the same environment
-that comes earlier in log order and whose `commit` is a **strict** ancestor of `D`. This is strict so
-that an incident on a commit that deployed fine still looks back past its own deploy.
+**Its base `G` (r1 M11, H4).** `G` is `D'` of the latest counting `deployed` outcome that meets all of
+these:
+- it is in the same environment;
+- it landed before the bad outcome;
+- its `D'` is a **strict** ancestor of `D`;
+- its `D'` is not the `D` of any counting bad outcome that landed before this one, so a deploy that
+  later failed is never a base;
+- if a person signed it, that person holds no role in any commit of `G..D` (`commitRoles`). A person
+  cannot shrink the range around their own work.
 
-**Its range** is `git rev-list G..D`, every commit including merges' sides, with no pathspec. With
-no `G` the range is `D` alone, and the output says "no earlier deploy of <env> recorded; only <D12>
-is suspected".
+The base is strict so that an incident on a commit that deployed fine still looks back past its own
+deploy.
 
-**Its suspects** are the range's commits that claim a change (the ledger at `X`). The range's
-unclaimed code commits (CLI-INV-33's rule) are listed as "unclaimed code in the range": they have no
-promise to break, but they can still be attributed (§4.2).
+**Its range** is `git rev-list G..D`, every commit including merges' sides, with no pathspec. With no
+`G`:
+- the range is `D` alone, or `D^1..D` (the merged side) when `D` is a merge;
+- the output says "no earlier deploy of <env> recorded; only <these> are suspected".
 
-**A suspect is open** while three things hold:
-- the outcome has no live attribution;
-- no live dismissal names that suspect for that outcome;
-- it is in `X`'s history.
+**Its suspects** are the range's commits that are one of two kinds:
+- a commit that claims a change (the ledger at `X`);
+- a code commit (CLI-INV-33's rule) that `closingLanes` (fastlane_lane.go:337) ties to an agent lane:
+  `ag-`-signed, or agent-named under P9's marker-family rule (r1 M7).
 
-An outcome with a live attribution has no open suspects: it is explained. Withdrawing the attribution
-reopens them.
+Other unclaimed code commits are listed as "unclaimed code in the range": they pause no lane and break
+no promise, but they can be attributed. A suspect is always a **commit** (r1 M11).
+
+**A suspect is open** while it is not cleared. It is cleared by:
+- a live dismissal that clears it (§3.3);
+- a live attribution of the same outcome whose signer holds none of the suspect's roles. The roles
+  include its promises' reviewers (r1 H5). An attribution never clears a suspect its signer worked on.
 
 ### 4.2 Live attributions
 
-An attribution is **live** at `X` when all of these hold:
-- it counts (§2);
-- its outcome counts and is bad;
-- its `commit` is in `X`'s history;
-- no counting withdrawal of its digest exists anywhere in the log.
-
-An attribution on a commit that claims no change breaks no promise. It still closes the lane of the
-`ag-` key that signed the commit (§5).
+An attribution is **live** at `X` when it counts, its outcome counts and is bad, `to` is in `X`'s
+history, and no counting withdrawal names its digest.
 
 ### 4.3 Automatic attribution (decision 2A's narrow case)
 
-A bad outcome with `blame` `B` is attributed by itself to `B`, with no attribution record, when all
-of these hold:
-- it is signed by a person's key that is none of `B`'s roles, **or** by an `ops-` key while the
-  policy says `auto_attribute: true`;
-- `B` is in the outcome's range;
-- the range holds **exactly one** suspect, and it is `B`, or `B` is that suspect's only claiming
-  commit.
+A bad outcome with `blame` `B` attributes itself to `B`, with no AT record, when all of these hold:
+- it is signed by a person who holds none of `B`'s roles, **or** by an `ops-` key while the policy at
+  its landing says `auto_attribute: true`;
+- `B` is the range's **only** suspect.
 
-Otherwise `blame` is shown as the reporter's belief, beside the suspects, and attributes nothing.
-Withdrawing an automatic attribution is a withdrawal naming the outcome's digest.
+Otherwise `blame` is shown beside the suspects as the reporter's belief, and attributes nothing. An
+automatic attribution lands with its outcome, and a withdrawal naming the outcome's digest voids it.
 
-### 4.4 Promises
+### 4.4 Promises (r1 M4, M6)
 
-`fillProduction` is a post-pass after `fillCodeSince` (P8), equally pure given its inputs. For each
-live attribution on commit `C`, every promise it names, of every change `C` claims, reads **NOT KEPT**
-with a `production` field: outcome kind, environment, `D`, recorded time, attributor, reason,
-attribution digest. The exception is a fix-forward proof: the promise's latest deciding verdict is
-SATISFIED on a reviewed commit `F` that has `C` as a **strict** ancestor. The promise then keeps its
-state, PROVEN, with the note "fixed after a production failure (<OC12>)". A fix proven after the
-failure restores the promise; nothing else does, except a withdrawal.
+`fillProduction(promises, outcomes at X)` is a post-pass after `fillCodeSince`, equally pure. It runs
+wherever `fillCodeSince` runs, with the records of the point that site computes at:
 
-A PROVEN promise whose change has a claiming commit that is an **open suspect** carries the label
-**PROVEN, suspect in production**. Like P8's label, it sits beside the state, and the state vocabulary
-does not change. The text label for a promise broken in production is **NOT KEPT (production)**.
+| Call site | Records read at |
+|---|---|
+| `report promises` (report_promises.go:62) and the UI (uicache.go:73) | HEAD |
+| precedent liveness, `precEnv.promisesAt` (precedent.go:960) | the precedent's point `X` |
+| the fast-lane review (fastlane_review.go:646) | the unit's point |
+| the time rail (timeproof.go:163) | its moment's head |
 
-**Precedents (P10).** A precedent's promise no longer holds when that promise reads NOT KEPT
-(production) at `X`. This needs no change to P10: liveness reads the promise state. A withdrawal
-revives it, because nothing was ever recorded as NOT_SATISFIED.
+Records live in history, so every site is pinned by its own commit.
 
-### 4.5 `check`
+**NOT KEPT (production).** For a live attribution on `to` = `C`, every promise it names (all of `C`'s
+changes' promises when it names none) reads **NOT KEPT** with a `production` field. The field holds:
+- the outcome kind, environment and `D`;
+- the landing commit;
+- the attributor and the reason;
+- the attribution's digest.
 
-In `check`'s range, a claiming commit with a live attribution is **BLOCKED** with the fixed reason
-prefix `not kept in production:` followed by `<kind> in <env> at <D12> (<OC12>), attributed by <name>:
-<reason>`. It is fixable like a NOT KEPT review: a fix-forward unit whose proof satisfies §4.4. A
-withdrawal unblocks it. `changeCauses` (CLI-INV-87) and `nextStep` (CLI-INV-89) name it, and the step
-is the author's "fix it in a new commit claiming this spec".
+**Fixed after a failure.** The exception: the promise's latest deciding verdict is SATISFIED on a
+reviewed commit `F` such that `C` is a **strict** ancestor of `F` **and** `F` is not an ancestor of, or
+equal to, `D` (r1 M6). The promise then keeps PROVEN, with the note "fixed after a production failure
+(<OC12>)". Nothing else restores it, apart from a withdrawal.
 
-An open suspect never blocks `check`. It is a question for a person, not a verdict.
+**Suspect label.** A PROVEN promise whose change has a claiming commit that is an open suspect carries
+the label **PROVEN, suspect in production**. Labels beside PROVEN are shown together, suspect first:
+"PROVEN, suspect in production; code changed since" (r1 L4). The state vocabulary does not change.
 
-The warranty format does not change. A WARRANTED range can no longer contain a live-attributed
-commit, because `check` blocks it. Warranties issued before an attribution are signed and stay as
-issued; their decay is not in P11 (§8).
+**Precedents (P10).** `precEnv.promisesAt` runs `fillProduction`, so a precedent whose promise reads NOT
+KEPT (production) at `X` is not live there. A withdrawal revives it, because nothing was recorded as
+NOT_SATISFIED.
+
+### 4.5 `check` (r1 M6, M10)
+
+In `check`'s range, a claiming commit `C` with a live attribution is **BLOCKED**. Its reason has the
+fixed prefix `not kept in production:` and continues `<kind> in <env> at <D12> (<OC12>), attributed by
+<name>: <reason>`.
+
+It clears only when §4.4's "fixed after a failure" restores **every** promise the attribution names, or
+when the attribution is withdrawn. This is its own rule; CLI-INV-97's FIXFWD records do not clear it.
+
+Every surface built on `check`'s states follows it, because they share the CLI-INV-98 reasons:
+- the PR check;
+- `warranty export` and the bundle;
+- the Audit room's C1;
+- `changeCauses` (CLI-INV-87) and `nextStep` (CLI-INV-89), where the author's step is "fix it in a new
+  commit claiming this spec".
+
+**Stated plainly:** in a PR check the attributed commit is almost always in the base, outside
+base..HEAD, so this block mostly fires for release-period ranges. What reaches PRs is the lane (§5) and
+the promise state (§4.4).
+
+An open suspect never blocks `check`. The warranty format does not change. A warranty issued before an
+attribution stays as issued; its decay is not in P11 (§8).
 
 ## 5. Lanes (CLI-INV-173)
 
-Two changes to P9 §2:
+Additions to P9 §2, applied through `closingLanes`, so an unsigned agent-named commit pauses or closes
+its marker family's lanes, or every lane, as P9's H-b rule does (r1 M7):
 
-- **Pause.** An agent's lane is **paused** while any open suspect (§4.1) is a commit signed by that
-  `ag-` key. The existing rule of pausing at two unchecked spot checks stays.
-- **Closing event 6.** A live attribution on a commit signed by an `ag-` key closes that key's lane.
-  The reason names the outcome, `D` and the attributor.
+- **Pause.** A lane is **paused** while an open suspect maps to it.
+- **Closing event 6 (r1 H1).** A live attribution on `to` closes the lanes `to` maps to.
+  - The event is dated at the attribution's **landing**, for `Order` and `Landed` alike. For an
+    automatic attribution, that is its outcome's landing.
+  - P9's dating and the "after `S`" flag (fastlane_lane.go:524-527, 539-543) therefore work unchanged.
+- **Reopening after event 6.** P9's rule: `earn_after` fresh earning verdicts that landed after the
+  event. Each must **also** be on a commit that is not an ancestor of, or equal to, `D`: work done after
+  what failed.
+  - Verdicts that had already landed before the attribution never reopen a lane. So attributing can
+    never move a lane from paused to open.
+- **Withdrawal.** A withdrawal removes event 6 entirely, as if it never happened. Lanes are computed,
+  not stored, so this is exact.
+- **Policy.** An invalid or removed policy pauses every lane (§1).
 
-**Reopening after event 6.** P9 dates its closing events by first-parent position. An outcome has no
-position in `X`'s history, so event 6 has its own rule. The lane reopens only after `earn_after`
-fresh earning verdicts, every one of them on an agent commit that is **not** an ancestor of, or
-equal to, the outcome's `D`. It must be work done after what failed. A withdrawal removes the event
-entirely, as if it never happened. Lanes are computed, not stored, so this is exact.
+**Seals.** Records are in `S`'s history, so the lane at `S`'s first parent (CLI-INV-153) and precedent
+liveness at `S` and `B` read exactly the records there (r1 M3). The FL record gains nothing. An
+attribution that lands after the seal never voids it; it flags it, as P9 §5 "After merge" does for
+every closing event.
 
-**The seal pins the log (CLI-INV-174).** `check` re-derives the lane as computed at `S` (P9 §5), but
-the log is not part of `S`'s history. So when the policy is present at `S`:
-- the seal records the log commit it read, `outcomes_at`, in the FL record (a new field of
-  `proofbound.fast-lane-record.v1`; it is absent and not required without the policy);
-- the seal refuses (exit 2: "outcome log not present") when the log is missing;
-- `check` recomputes the lane at `S` with the log at `outcomes_at`. When that commit is not in the
-  object store, the fast-lane verdict does not count, with the reason "outcome log at <c12> not
-  available; fetch <branch>".
+## 6. Where it shows (CLI-INV-174)
 
-An attribution that lands after the seal never voids the seal. It flags it, as P9 §5 "After merge"
-already does for every closing event.
+Kept to what the DoD names (r1 L7).
 
-## 6. Where it shows (CLI-INV-175)
+**`proofbound report outcomes [--json]`** reads at HEAD and prints `outcomes at <head12>`, then for each
+environment, newest landing first:
+- every outcome, with its kind, `D`, landing commit, source, signer and whether it counts;
+- for a bad outcome:
+  - its base and range size;
+  - each suspect with its change or "unclaimed code", its lane and its status: open, cleared by
+    dismissal, cleared by attribution, or not cleared because the signer worked on it;
+  - its `blame`, and any live attribution;
+  - the exact next commands: `record attribution <OC> --to <sha> --reason "…"` and `record dismissal`;
+- every attribution, dismissal and withdrawal, with its reason;
+- under "ignored", each record with why.
 
-- **`proofbound report outcomes [--json]`.** It reads at HEAD and prints `outcomes at <head12> (log
-  <log12>)`, then per environment, newest first:
-  - every outcome: kind, `D`, recorded time, source, by, and whether it counts;
-  - for a bad outcome: its base and range size, each suspect with its change, `ag-` key and status
-    (open, dismissed by …, attributed), the unclaimed code, any `blame`, and its live attribution or
-    "not attributed";
-  - every attribution, dismissal and withdrawal with reasons;
-  - records that do not verify, and outcomes in unlisted environments, under "ignored".
+`--json` prints the same data. The command exits 0 whatever it finds.
 
-  The exact next command is shown per open outcome: `proofbound record attribution <OC> --commit
-  <sha> --reason "…"` and `record dismissal`. With `--json` it prints the same as data. It exits 0
-  whatever it finds, as `report promises` does.
-- **`report promises`** (CLI-INV-143) shows NOT KEPT (production) with its `production` field, and the
-  suspect label. `report agents` shows a lane paused by suspects or closed by event 6, with why.
-- **Now** (CLI-INV-46):
-  - one item per bad outcome with open suspects, titled "<kind> in <env> at <D12>: <n> suspects", with
-    the `report outcomes` command, linked to the Production section of the Review bench;
-  - one item per change with a promise NOT KEPT (production), with its next step.
-- **Review bench:** a **Production** section lists each bad outcome with open suspects, and each live
-  attribution. For each suspect it offers **Attribute** and **Not this change**, and for each
-  attribution **Withdraw**. Each prints the exact `record` command for the person to run with their
-  own key, as P10's "Make this a standing precedent" does. The bench never signs for anyone. Commits
-  for which the viewer's key holds a role show the commands disabled, with the reason "you worked on
-  this change".
-- **Promise map:** the two labels, each with its own `stateClass` class: `production` for NOT KEPT
-  (production), and `suspect`. `agentNext` gives a promise broken in production `fix_code` with the
-  outcome as its reason. A suspect is never the agent's to clear.
-- **Audit room:** the lane row (P9 §6) shows paused-by-suspects and closed-by-event-6.
+**`report promises`** (CLI-INV-143) shows NOT KEPT (production) with its `production` field, and the
+suspect label. **`report agents`** shows a lane paused by suspects or closed by event 6, with why.
 
-## 7. GitHub, the first source
+**Now** (CLI-INV-46) lists:
+- one item per bad outcome with open suspects, titled "<kind> in <env> at <D12>: <n> open suspects",
+  with the `report outcomes` command;
+- one item per change with a promise that reads NOT KEPT (production), with its next step.
 
-`docs/releases/p11/proofbound-outcomes.yml` is a sample workflow. It runs on `deployment_status`,
-with main's copy and a protected `ops-` key secret. It:
-- fetches the log branch;
-- maps the event: `success` becomes `deployed`, and `failure` or `error` becomes `deploy_failed`.
-  Other states (`inactive`, `queued`, `in_progress`, `pending`) record nothing;
-- runs `proofbound record outcome --kind … --env "$ENVIRONMENT" --commit "$SHA" --source github
-  --source-id "$DEPLOYMENT_ID" --source-url "$LOG_URL" --key ops-deploy --push`.
+**Review bench.** A **Production** section lists each bad outcome with open suspects, and each live
+attribution, with the exact `record` commands for the person to run with their own key. The bench never
+signs. The CLI enforces the signer rules.
 
-Environments outside the policy record nothing (the command refuses; the workflow treats that as
-success). Incidents and rollbacks from other tools use the same command, from a person or another
-job. The README shows one PagerDuty-style example as plain shell, with no integration code.
+**Promise map.** It shows the two labels, reusing the existing NOT KEPT class and adding one `suspect`
+class. `agentNext` gives a promise broken in production `fix_code`, with the outcome as its reason; a
+suspect is never the agent's to clear.
 
-The sample PR workflow (`proofbound.yml`) and the fast-lane workflow add a fetch of the log branch
-when the policy exists.
+**Audit room.** P9's lane row already shows paused and closed with why. It gains the two new reasons
+and nothing else.
+
+## 7. GitHub, the first source (r1 H4)
+
+`docs/releases/p11/proofbound-outcomes.yml` is a sample workflow on `deployment_status`.
+
+**Why it is safe.** GitHub runs the workflow file from the commit being deployed. So:
+- the `ops-` key must be an **environment secret** of an environment whose deployment-branch rule
+  allows only the protected default branch. A deploy of any other branch, an agent's preview for
+  example, gets no key;
+- the job then checks out the **default branch**, not the deployed commit, and runs main's `proofbound`;
+- the README and the workflow header say all of this.
+
+**What the job does:**
+1. Maps the event with `docs/releases/p11/map-deployment-status.sh`, a small shell and `jq` script that
+   reads `$GITHUB_EVENT_PATH` and prints the `record outcome` flags. `success` becomes `deployed`;
+   `failure` and `error` become `deploy_failed`. Other states print nothing, and the job ends.
+2. Runs `proofbound record outcome … --deployed "$SHA" --key ops-deploy --commit --push` onto the default branch with the
+   bot's bypass. An environment outside the policy is refused, and the job treats that as success.
+
+Incidents and rollbacks from other tools use the same command, from a person or another job. The README
+shows one plain-shell incident example, with no integration code.
+
+**Accepted cost:** one bot commit per deploy on the default branch. In repositories that require PR
+branches to be up to date, that means more "update branch" clicks.
 
 ## 8. Not in P11
 
 - Live API reads of any deploy system (decision 1B rejected).
-- Attributing automatically from canaries, feature flags or traces. This is the VD's revisit
-  trigger.
-- Decay of warranties already issued, and `warranty verify` hearing about later outcomes (the Trust
-  Engine's verified-claim decay; later).
-- Outcomes on the time rail (P4/P8). The rail shows outcomes as at its head only when this is cheap;
-  otherwise it says "outcomes not shown on the time rail".
+- Attributing automatically from canaries, feature flags or traces. This is the VD's revisit trigger.
+- Decay of warranties already issued, and `warranty verify` hearing about later outcomes. That is the
+  Trust Engine's decay of verified claims.
 - Model-change awareness (the next queue item). Outcomes do not record the model.
-- Any change to `ScentBid`.
+- Any change to ScentBid.
 
 ## 9. Residual risks (documented, not fixed)
 
-- **Branch rewrite.** Anyone who can force-push the log branch can erase outcomes. Branch protection
-  is the defence, and the docs say so. A rewrite after a seal makes that seal's `outcomes_at` missing,
-  so the fast-lane verdict stops counting: the safe direction.
-- **Unreported outcomes.** A deploy system that is not wired in reports nothing. Proofbound shows
-  what was recorded, never "no incidents".
-- **A careless or hostile `ops-` key** can record false bad outcomes. These pause lanes; they never
-  break a promise, unless `auto_attribute` is true and the range holds one suspect. Keep
-  `auto_attribute` off unless the source is trusted.
-- **Coarse ranges** when deploys are rare: many suspects and long pauses. A person dismisses suspects
-  in bulk by attributing the real cause.
-- **Removing a person's key** from `.proofbound/keys` makes that person's records stop counting. It is
-  a visible trust-input change by a person.
+- **A careless or hostile `ops-` key** can:
+  - record false bad outcomes, which pause lanes but never break a promise unless `auto_attribute` is
+    on and the range holds one suspect;
+  - record false `deployed` outcomes, which move the base and **shrink a later range**, so a culprit
+    escapes suspicion (r1 H4).
+
+  §7's environment secret is the defence. Keep `auto_attribute` off unless the source is trusted.
+- **The bypass.** Whoever controls the bot's branch-protection bypass can push anything to the default
+  branch. It is scoped to the bot and the protected job, and custody is a recorded setup step, not a
+  proof.
+- **Unreported outcomes.** A deploy system that is not wired in reports nothing. Proofbound shows what
+  was recorded, never "no incidents".
+- **Coarse ranges when deploys are rare:** many suspects and long pauses. `--all` dismissals and
+  attributions clear them, within the signer rules.
+- **A person with every role** (a solo maintainer) cannot clear suspects in their own work. This is
+  Law 9 working, and the docs say so: a second person, or the owner, decides.
 
 ## 10. Built for 2028 volume
 
 Per compute, nothing runs per promise:
-- one `git log --full-history` of the log;
+- one `git log --full-history` of `.proofbound/outcomes/`;
 - one batch read of the records;
-- one `rev-list` per bad outcome with open suspects or a live attribution (memoized by `(G, D)`);
-- a reachability check per attribution through one `merge-base --is-ancestor` batch.
+- one `rev-list` per bad outcome (memoized by `(G, D)`);
+- one batch of `merge-base --is-ancestor` checks for the ancestry rules.
 
-The UI server caches the log read by the log's tip commit.
+The existing per-point caches key on the commit, which now pins the records.
 
 ## 11. Tests (planned; each must fail with its fix removed)
 
-- `TestOutcomePolicy`: an absent policy changes nothing (P10 golden outputs are byte-identical); an
-  invalid one pauses every lane and says so; unknown fields are refused; the policy is a trust input.
-- `TestOpsKeyRole`: an `ops-` key never counts as a person (check, rowReason, earning, precedents,
-  attribution).
-- `TestOutcomeLogWrite`: the file is written without a worktree, and the orphan root is created;
-  `--push` retries after a rejected push without force; two concurrent writers both land.
-- `TestOutcomeLogRead`: remote ref preferred to local; a record deleted from the tip still counts; a
-  record that does not verify counts for nothing and is listed.
-- `TestSuspectRange`: strict-ancestor base (an incident on a cleanly deployed `D`); no base gives `D`
-  alone; merges' sides included; unclaimed code listed and not suspected; another environment's
-  deploy is not a base.
-- `TestAttributionSigner`: refused for every role of the commit (author, co-author, agent, signer,
-  spec owner), and for `ag-`, `fl-` and `ops-`; outside the range only with `--outside-range`.
-- `TestProductionPromise`: NOT KEPT (production) with the field; the fix-forward proof restores
-  PROVEN with the note; a non-descendant SATISFIED does not; withdrawal restores; a precedent on it is
-  not live, and is live again after withdrawal.
-- `TestSuspectLabel`: PROVEN, suspect in production; cleared by dismissal and by any live
-  attribution; reopened by withdrawal.
-- `TestAutoAttribution`: one suspect plus `blame` attributes; two suspects do not; an `ops-` key
-  attributes only with `auto_attribute`; a person who holds a role of `B` does not.
-- `TestCheckProduction`: a live-attributed commit in range is BLOCKED with the prefix; a fix-forward
-  unit clears it; a withdrawal clears it; an open suspect never blocks.
-- `TestLaneProduction`: paused by an open suspect; closed by event 6; reopened only by `earn_after`
-  verdicts on commits that are not ancestors of `D`; a withdrawal removes the event.
-- `TestSealPinsOutcomeLog`: `outcomes_at` is recorded; the seal refuses with no log; `check` refuses
-  the fast-lane verdict when `outcomes_at` is missing, and recomputes with the pinned log, not the
-  current one.
-- `TestReportOutcomes` (text and `--json`), `TestNowProduction`, `TestBenchProduction` (commands
-  printed, disabled for roles, never signed).
+- `TestOutcomePolicy`:
+  - no policy and no records: P10's golden outputs are byte-identical;
+  - a policy removed while records exist: lanes paused and NOT WARRANTED;
+  - an environment dropped later does not void earlier records;
+  - unknown fields refused;
+  - an `ag-`-signed policy edit ignored.
+- `TestOpsKeyRole`: an `ops-` key never counts as a person, and an `ops-` commit is machine-signed.
+- `TestOutcomeRecords`:
+  - every field is a string, and `key`/`schema` are present;
+  - nonces make repeats distinct;
+  - a re-attribution after a withdrawal is live;
+  - verification uses the landing's first-parent keys, so removing the key later keeps the record;
+  - a record deleted later still counts;
+  - a push retries after a rejection without force.
+- `TestSuspectRange`:
+  - the strict-ancestor base;
+  - a deploy that later failed is not a base;
+  - a person's `deployed` record bracketing their own work is not a base;
+  - no base, including `D` a merge;
+  - merges' sides included;
+  - an unsigned agent-named code commit is a suspect;
+  - a `D` not in history is ignored and listed.
+- `TestSignerRules`: attribution, dismissal and withdrawal are refused for every role, including the
+  promise's reviewer for dismissal and withdrawal, and for `ag-`, `fl-` and `ops-`; `--outside-range`
+  is required outside the range.
+- `TestAttributionClearsOnlyIndependent` (r1 H5): an attribution leaves open a suspect its signer
+  authored; `--all` leaves open the suspects it may not clear.
+- `TestProductionPromise`:
+  - NOT KEPT (production) with its field;
+  - a fix `F` after `C` and outside `G..D` restores PROVEN with the note;
+  - an `F` inside the failed deploy does not (r1 M6);
+  - a withdrawal restores;
+  - a precedent is dead, then live again after the withdrawal;
+  - the label order.
+- `TestAutoAttribution`: one suspect with `blame` attributes; two do not; an `ops-` key only with
+  `auto_attribute` set at landing; a person with a role in `B` does not.
+- `TestCheckProduction`: BLOCKED with the prefix; cleared only by a full restoration or a withdrawal
+  (a FIXFWD record alone does not); the export and C1 follow; an open suspect never blocks.
+- `TestLaneProduction` (r1 H1):
+  - paused by an open suspect, including through `closingLanes` for an unsigned agent commit;
+  - verdicts that landed before the attribution do not reopen, so paused never becomes open;
+  - reopening needs `earn_after` verdicts landed after the attribution, on commits not `≤ D`;
+  - the event's landing drives the "after `S`" flag;
+  - a withdrawal removes the event.
+- `TestReportOutcomes` (text and `--json`), `TestNowProduction`, `TestBenchProduction` (the commands are
+  printed, never signed).
+- `TestMapDeploymentStatus`: the shell mapping on stub payloads for each state.
 - **Calibration** (Law 9 corollary):
   - positive controls, each of which must fail its test:
-    - a base taken as non-strict ancestor fails `TestSuspectRange`;
-    - withdrawal ignored fails `TestProductionPromise`;
-    - the author allowed to dismiss fails `TestAttributionSigner`;
+    - a non-strict base fails `TestSuspectRange`;
+    - an ignored withdrawal fails `TestProductionPromise`;
+    - the author allowed to dismiss fails `TestSignerRules`;
+    - event 6 dated at `D` instead of the attribution's landing fails `TestLaneProduction`;
   - neutral controls, each of which must leave every test passing:
-    - adding an outcome in an unlisted environment;
-    - reordering `environments` in the policy.
+    - an outcome in an unlisted environment;
+    - reordering `environments`.
 
 ## 12. Payoff (Law 11)
 
-`docs/releases/p11/demo-production-truth.sh` runs in a throwaway clone of a real public repository,
-with labelled demo keys (a person, `ag-demo`, `fl-demo`, `ops-demo`) and no network: the deploy
-events are plain `record outcome` calls standing in for the sample workflow. Each step asserts its
-output:
+`docs/releases/p11/demo-production-truth.sh` runs in a throwaway clone of a real public repository. Like
+P10's demo, it uses `PROOFBOUND_DEMO_SOURCE` for a network-free run (r1 L6). It uses labelled demo keys
+for two people (`alice`, `bob`), `ag-demo` and `ops-demo`. Each step asserts its output:
 
 1. A policy with `earn_after: 2`. The agent earns its lane, and its promise is PROVEN.
-2. `record outcome --kind deployed` at that commit.
-3. The agent's next change is reviewed and merged; then `record outcome --kind deploy_failed` at it.
-4. `report promises` shows **PROVEN, suspect in production**; `report agents` shows the lane
-   paused; `report outcomes` prints the attribution command.
-5. A person runs `record attribution`. `report promises` shows **NOT KEPT (production)**, the lane is
-   closed with event 6, a precedent on that promise is not live, and `check` over the range is BLOCKED
-   with "not kept in production:".
-6. The person runs `record withdrawal`, and every one of those returns to step 4's state.
+2. The deploy mapping turns a stub `success` payload into `record outcome --kind deployed`, recorded by
+   `ops-demo`.
+3. The agent's next change is reviewed by alice and merged. Alice makes a decision on it, and bob sets
+   a standing precedent from it (P10).
+4. A stub `failure` payload becomes `record outcome --kind deploy_failed` at the new commit.
+5. `report promises` shows **PROVEN, suspect in production**. `report agents` shows the lane paused.
+   `report outcomes` prints the attribution command.
+6. Bob runs `record attribution`. Then:
+   - `report promises` shows **NOT KEPT (production)**;
+   - the lane is closed with event 6;
+   - bob's precedent is not live;
+   - `check` over the period is BLOCKED with "not kept in production:".
+7. Bob runs `record withdrawal`, and everything returns to step 5's state.
 
 ## 13. Contract rows (proposed)
 
 | Row | Holds | Test |
 |---|---|---|
-| CLI-INV-169 | §1: the `ops-` role and the outcomes policy as a trust input | TestOpsKeyRole, TestOutcomePolicy |
-| CLI-INV-170 | §2: the log branch, read order, full-history reading, verification at `X`, writing without force | TestOutcomeLogWrite, TestOutcomeLogRead |
-| CLI-INV-171 | §3: the four record kinds, their fields and signer rules | TestAttributionSigner |
-| CLI-INV-172 | §4.1–4.4: ranges, suspects, live attributions, automatic attribution, promise states, precedents | TestSuspectRange, TestProductionPromise, TestSuspectLabel, TestAutoAttribution |
-| CLI-INV-173 | §4.5, §5: `check` blocking, the lane pause, event 6 and reopening | TestCheckProduction, TestLaneProduction |
-| CLI-INV-174 | §5: the seal pins `outcomes_at` | TestSealPinsOutcomeLog |
-| CLI-INV-175 | §6: `report outcomes`, Now, the bench, the Promise map, the Audit room | TestReportOutcomes, TestNowProduction, TestBenchProduction |
-| CLI-INV-176 | §12: the payoff script, rerunnable | — |
+| CLI-INV-169 | §1: the `ops-` role; the policy as a trust input read at each record's landing; failing closed | TestOpsKeyRole, TestOutcomePolicy |
+| CLI-INV-170 | §2, §3: records on the default branch read with full history, ordered by landing, verified with landing keys; the four kinds, string fields, nonce; signer rules | TestOutcomeRecords, TestSignerRules |
+| CLI-INV-171 | §4.1–4.3: base, range, suspects, clearing, live and automatic attribution | TestSuspectRange, TestAttributionClearsOnlyIndependent, TestAutoAttribution |
+| CLI-INV-172 | §4.4: `fillProduction` at every `fillCodeSince` site; NOT KEPT (production); fixed after; labels; precedents | TestProductionPromise |
+| CLI-INV-173 | §4.5, §5: `check` blocking and its surfaces; pause, event 6 dated at landing, reopening, withdrawal | TestCheckProduction, TestLaneProduction |
+| CLI-INV-174 | §6, §7: `report outcomes`, Now, the bench, labels; the sample workflow's mapping | TestReportOutcomes, TestNowProduction, TestBenchProduction, TestMapDeploymentStatus |
+| CLI-INV-175 | §12: the payoff script, rerunnable | — |

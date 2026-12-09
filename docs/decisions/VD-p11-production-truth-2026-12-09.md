@@ -99,6 +99,17 @@ and no network:
 
 Then a spec with at most two non-author rounds, one code round, and HIGH/MED findings fixed.
 
+**Amended 2026-12-09 (owner: "go with recommendation", after spec round 1):** records stay on the
+**default branch**, as 1A says, rather than on a separate branch. A separate branch was considered and
+rejected: a PR check that skips fetching it fails open, anyone with push rights can rewrite it to erase
+an attribution, and lanes and precedents would read data pinned to no commit. The deploy job commits its
+record directly, under a branch-protection bypass held only by its bot, with the `ops-` key as an
+environment secret limited to the default branch. People commit attributions, dismissals and
+withdrawals like any change. The details the spec settles: records are `.proofbound/outcomes/*.json`
+with an embedded signature (not a `.sig` file); an outcome may name a `blame` commit and promises; a
+person may also dismiss a whole outcome as "not a code cause". The spec is
+`docs/plans/p11-production-truth-spec.md`.
+
 **Consequences:** Reality enters the warranty through the same
 model as every other trust input: signed, in the repository, recomputable and verifiable offline.
 The fast lane gains its strongest closing signal. Production failures stop being invisible to the
