@@ -6,18 +6,18 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** P11 is built and its one code round is done; confirm `make check` green on the
-code-round commit, push, and hand the owner the demo (`bash docs/releases/p11/demo-production-truth.sh`,
-DEMO PASSED 2026-12-09). Code round (non-author, on d4d96ee): NEEDS_WORK 1 HIGH, 5 MED, 10 LOW. Fixed:
-H1 `warranty export` now refuses with check's production reason, read at X; M1 spec owners counted on
-every surface holding the ledger (context-carried owners; `report promises` reads git alone); M2
-automatic attribution checks the person's roles over G..L^1; M4 a person's deploy record never makes
-their own commit the base; M3 `record outcome --deployer` checked against the person's policy (ops-
-keys must name one), plus L3 (control characters in the mapping script); M5 new
-`production_review_test.go` (hand-written records past every write-time refusal), each fix killed by a
-reverted mutation, neutral control survives. Other LOWs: `DEF-P11-CODE-LOWS-001`. ROADMAP marks P11
-built. Next phase after P11: model-change awareness (re-decide with the owner first).
+**Exact next action:** write the P12 (model-change awareness) spec, at most two non-author rounds
+(Law 11), from `VD-p12-model-change-awareness-2026-12-09`. The owner approved the recommendations
+2026-12-09 ("approved"). A new version means flag plus 2-change probation (a verifier at a higher
+spot-check rate); a new family or an unknown model resets the lane; a person-committed family map
+extends the built-in `modelFamilies` table; each agent key is bound to its family; a signed `Model:`
+trailer is the source now, with an optional provider-attestation slot. Intent chain
+`BD-model-change-awareness-6hfavm` → `BR-model-change-awareness-kwru6j` O-1 →
+`CI-model-change-awareness-y8b9j7`. Ask the owner before starting the spec (planning vs building).
 **Immediate blockers:** none.
+
+**P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green
+at 6c622f1, pushed; demo `docs/releases/p11/demo-production-truth.sh` prints DEMO PASSED.
 
 **P11 decided 2026-12-09:** the owner approved the decision record's recommended options ("approved":
 1A signed outcome records in the repository, 2A machine narrows and a person attributes, 3 two-way

@@ -314,7 +314,7 @@ out-of-area lines and uncaught parts).
 
 **Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
 P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → production
-truth ✅ (P11) → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+truth ✅ (P11) → **model-change awareness** (P12, decided 2026-12-09) → runnable behavior locks (2 / 2b) → regulatory evidence pack →
 decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
 problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
@@ -438,13 +438,34 @@ agents' lanes. A person's signed attribution sets the responsible change's promi
    pauses; a person attributes it, the promise is NOT KEPT (production), the lane closes and a
    precedent dies; withdrawing the attribution restores everything.
 
+## P12 — Model-change awareness (decided 2026-12-09; spec to be written)
+
+**The 2028 problem:** models update roughly monthly, often silently behind the same name, and fleets
+mix families, so a fast lane earned by one model is quietly inherited by another. Decision:
+`VD-p12-model-change-awareness-2026-12-09` (owner approved the recommendations). Intent:
+`CI-model-change-awareness-y8b9j7`.
+
+**What it does:** every agent change and fast-lane verification records its model from a signed
+`Model:` declaration. Model IDs normalize to a family and a version through a person-committed family
+map, and each agent key is bound to its declared family. A new version of the same family keeps the
+lane under probation (its next 2 changes always spot-checked; a verifier at a higher rate). A new
+family, or a missing or unknown model, resets the lane. The model is shown as declared or attested,
+with room for provider attestation later.
+
+**DoD:**
+1. A spec, at most two non-author rounds, decides the declaration format, the family map and key
+   binding, probation and reset in the lane, the verifier rules, and where the model shows.
+2. Lanes, `check`, the warranty and the Review bench honour and show the model.
+3. One non-author code review; HIGH and MED findings fixed.
+4. **Payoff (Law 11):** `docs/releases/p12/` on a real repository: an agent earns its lane, a new
+   version puts it on probation, a new family resets it, and a commit with no model never keeps it.
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
 
 1. **Production truth.** Now P11, decided 2026-12-09 (`VD-p11-production-truth-2026-12-09`).
-2. **Model-change awareness.** Every change and review records its model; a model change resets or
-   flags an agent's or verifier's earned lane.
+2. **Model-change awareness.** Now P12, decided 2026-12-09 (`VD-p12-model-change-awareness-2026-12-09`).
 3. **Behavior locks you can run** (vision 2 / 2b). The P7 lock and the regeneration gate on the CLI,
    for agents that rewrite whole modules.
 4. **Regulatory evidence pack.** Warranties and bundles mapped to the EU Cyber Resilience Act (fully
