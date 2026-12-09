@@ -1,0 +1,51 @@
+# Proofbound production truth (P11, docs/plans/p11-production-truth-spec.md §7): records each
+# GitHub deployment outcome as a signed record on the default branch.
+#
+# SETUP — a recorded step, done once by a person (r2 H3). Read all of it:
+# 1. Create an environment named `proofbound-outcomes` whose deployment-branch rule allows ONLY the
+#    protected default branch. GitHub runs this file from the commit being deployed, so a deploy of
+#    any other branch (an agent's preview, say) must get no secrets.
+# 2. In that environment, add two secrets:
+#    - PROOFBOUND_OPS_KEY: the hex seed of the `ops-deploy` key (`proofbound keys init --name ops-deploy`
+#      on a safe machine; commit only .proofbound/keys/ops-deploy.pub);
+#    - PROOFBOUND_PUSH_KEY: the private half of a deploy key (or a dedicated GitHub App's token) that is
+#      the ONLY bypass actor of "require a pull request" on the default branch. Never GITHUB_TOKEN and
+#      never the "GitHub Actions" app: any workflow on any branch could then push to the default
+#      branch. The bypass never allows force-pushes or deletions.
+# 3. List in .proofbound/outcomes.json (committed by a person) the environments that count and the
+#    `deployers`: the GitHub logins or app slugs allowed to create deployments and their statuses.
+#    Events from anyone else record nothing (r2 H2).
+name: proofbound outcomes
+on:
+  deployment_status:
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    environment: proofbound-outcomes
+    steps:
+      # The default branch, never the deployed commit, with full history so the ancestry rules resolve.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PROOFBOUND_PUSH_KEY }}
+      - name: Install proofbound (main's release)
+        run: |
+          # Replace with your pinned install of a signed release.
+          go install github.com/kamisrini/proofbound/kernel/cmd/proofbound@latest
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: Record the outcome
+        env:
+          OPS_KEY: ${{ secrets.PROOFBOUND_OPS_KEY }}
+        run: |
+          set -euo pipefail
+          mapfile -t flags < <(bash docs/proofbound/map-deployment-status.sh "$GITHUB_EVENT_PATH" .proofbound/outcomes.json)
+          [ "${#flags[@]}" -gt 0 ] || exit 0
+          key=$(mktemp); chmod 600 "$key"; printf '%s\n' "$OPS_KEY" > "$key"
+          git config user.name "proofbound outcomes"; git config user.email "proofbound-outcomes@users.noreply.github.com"
+          trap 'rm -f "$key"' EXIT
+          # map-deployment-status.sh already dropped environments and deployers outside the policy,
+          # so any failure here is real (a rejected push, a bad key) and fails the job.
+          PROOFBOUND_KEY="$key" proofbound record outcome "${flags[@]}" --commit --push

@@ -292,6 +292,33 @@ by itself when it expires, is disputed by a person's reject, or the decision's p
 [docs/releases/p10](releases/p10/README.md); the contract is
 [the precedent ledger spec](plans/p10-precedent-ledger-spec.md).
 
+### Production truth: what happened after the merge (optional)
+
+A promise proven at merge can still break in production. Write `.proofbound/outcomes.json` in a commit
+of your own (a person's commit, not an agent's) to say which environments count and which bots may
+report deploys:
+
+```json
+{"schema": "proofbound.outcomes.v1", "environments": ["production"], "auto_attribute": false, "deployers": ["your-release-bot[bot]"]}
+```
+
+A deploy job, signing with an `ops-` key kept as an environment secret, records what it saw:
+
+```bash
+proofbound record outcome --kind deploy_failed --env production --deployed <sha> \
+  --source github --source-id <deployment-id> --commit --push
+```
+
+The record lands on the default branch under `.proofbound/production/`. Every commit since the last good
+deploy that a promise claims becomes **suspect**: its promises read **PROVEN, suspect in production**,
+`proofbound check` blocks further changes until a person decides, and with the fast lane on the agents'
+lanes pause. A person then names the cause (`proofbound record attribution <OC-id> --to <commit> --reason <text>`, which
+turns those promises to **NOT KEPT (production)**) or clears it (`record dismissal <OC-id> --all --reason <text>`); a wrong record is
+withdrawn with `record withdrawal <id> --reason <text>`. `proofbound report outcomes` lists it all, and the Review bench shows
+it beside each change. The sample workflow, its `map-deployment-status.sh` and the demo are in
+[docs/releases/p11](releases/p11/README.md); the contract is
+[the production truth spec](plans/p11-production-truth-spec.md).
+
 ### Business acceptance: the spec owner signs off (optional)
 
 The technical review checks the code. A spec's owner, often not someone who reads code, can also sign

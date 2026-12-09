@@ -10,6 +10,16 @@ the DoD names. **Owner, 2026-12-09:** outcome records live on the **default bran
 branch ("go with recommendation", r1 M1). That is decision 1A as written; the amendment covers the bot
 bypass and the record details.
 
+**Built 2026-12-09, with these differences from the text below** (the text keeps its draft-3 wording;
+this note and `kernel/internal/cli/SPEC.md` CLI-INV-169..175 are what the code does):
+- Records live under `.proofbound/production/`, not `.proofbound/outcomes/`, which audit exception
+  outcomes already used. Every path below that names `.proofbound/outcomes/` means
+  `.proofbound/production/`. The policy file stays `.proofbound/outcomes.json`.
+- There is no `--key` flag: every `record` command signs with the local actor's key (`PROOFBOUND_KEY`),
+  as every other signing command does. The deploy job sets `PROOFBOUND_KEY` to its `ops-` key.
+- "The code that broke" for a promise is the attributed commit's own paths.
+- Fail closed is carried by blocking each change in the range, not by a separate headline line.
+
 Decision: `VD-p11-production-truth-2026-12-09` (1A, 2A, 3; amended 2026-12-09). DoD:
 [ROADMAP.md](../../ROADMAP.md) "P11 — Production truth". Intent: CI-production-truth-v4zcdx.
 **Contract rows (proposed):** CLI-INV-169..175. Budget (Law 11): spec rounds spent; one code round follows.

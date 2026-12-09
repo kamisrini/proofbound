@@ -6,13 +6,14 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** finish the P11 build (owner said go 2026-12-09). Built and tested so far
-(`kernel/internal/cli/production*.go`): records, policy, landing, suspects, attributions, `record` and
-`report outcomes`, the promise post-pass (via `fillCodeSinceMemo`), check's block + cause + C1 title +
-next step, lane pause / event 6 / lane at base. Left: Now items, Review bench Production section,
-agentNext check, sample workflow + `map-deployment-status.sh`, payoff `docs/releases/p11/`, SPEC rows
-CLI-INV-169..175, regression run of the P8-P10 tests, then one non-author code round.
-Records live in `.proofbound/production/` (`.proofbound/outcomes/` was already taken; note in spec).
+**Exact next action:** P11 is built (owner said go 2026-12-09); run its ONE non-author code round
+(Law 11: one round; fix HIGH/MED, LOWs to a `DEF-P11-CODE-LOWS-001` row), then mark P11 built in
+ROADMAP.md and run `make check`. Built: records, policy, landing, suspects, attributions, `record` and
+`report outcomes`, the promise post-pass, check's block + cause + C1 title + next step, lane pause /
+event 6 / lane at base, Now items, Review bench Production section, sample workflow +
+`map-deployment-status.sh`, SPEC rows CLI-INV-169..175, quickstart section. The full cli package
+passed (3048s) and `bash docs/releases/p11/demo-production-truth.sh` prints DEMO PASSED. The spec has
+a "Built" note: records in `.proofbound/production/`, no `--key` flag (`PROOFBOUND_KEY` signs).
 **Immediate blockers:** none.
 
 **P11 decided 2026-12-09:** the owner approved the decision record's recommended options ("approved":

@@ -603,7 +603,7 @@ func computeProductionAt(ctx context.Context, root, x string, owners ownersOf) *
 			k := rep.sigs[c]
 			agentSigned := k[0] == sigVerified && isAgentKey(k[1])
 			code := codeCommit(c)
-			if len(cl) == 0 && !(code && (agentSigned || commitHasAgent(ctx, root, c))) {
+			if len(cl) == 0 && (!code || !agentSigned && !commitHasAgent(ctx, root, c)) {
 				if code {
 					o.Unclaimed = append(o.Unclaimed, c)
 				}
@@ -936,7 +936,7 @@ func applyProduction(ctx context.Context, root string, lines []checkLine) {
 // productionAtBase is why a fast-lane verdict stops counting because of production truth at check's
 // base (§5, r2 M7): one of its agents' lanes there is paused by suspects, or closed by event 6.
 func productionAtBase(ctx context.Context, root, base string, agents []string) string {
-	if computeProduction(ctx, root, base, nil).Active == false {
+	if !computeProduction(ctx, root, base, nil).Active {
 		return ""
 	}
 	lanes := computeLanes(ctx, root, base, nil)
@@ -955,4 +955,88 @@ func productionAtBase(ctx context.Context, root, base string, agents []string) s
 		}
 	}
 	return ""
+}
+
+// benchProduction is one entry of the Review bench's Production section (§6).
+type benchProduction struct {
+	Title       string                `json:"title"`
+	Attribution string                `json:"attribution,omitempty"`
+	Lines       []benchProductionLine `json:"lines"`
+}
+
+type benchProductionLine struct {
+	Commit   string   `json:"commit"`
+	Subject  string   `json:"subject"`
+	Status   string   `json:"status"`
+	Commands []string `json:"commands,omitempty"`
+}
+
+// productionBench lists, at head, every bad outcome with an open suspect and every live attribution,
+// newest first, with the `record` commands a person runs with their own key (it never signs).
+func productionBench(ctx context.Context, root, head string) []benchProduction {
+	rep := computeProduction(ctx, root, head, nil)
+	if !rep.Active {
+		return nil
+	}
+	var out []benchProduction
+	for i := len(rep.Outcomes) - 1; i >= 0; i-- {
+		o := rep.Outcomes[i]
+		if !o.Bad {
+			continue
+		}
+		e := benchProduction{Title: fmt.Sprintf("%s in %s at %s (%s)", o.Kind, o.Environment, short(o.Deployed, 12), o.Name)}
+		open := false
+		for _, s := range o.Suspects {
+			l := benchProductionLine{Commit: s.Commit, Subject: s.Subject, Status: s.Status}
+			if s.Status == "open" {
+				open = true
+				l.Status = "open suspect"
+				l.Commands = []string{
+					fmt.Sprintf("proofbound record attribution %s --to %s --reason \"…\" --commit", o.Name, short(s.Commit, 12)),
+					fmt.Sprintf("proofbound record dismissal %s --suspect %s --reason \"…\" --commit", o.Name, short(s.Commit, 12)),
+				}
+			}
+			if s.Note != "" {
+				l.Status += " (" + s.Note + ")"
+			}
+			e.Lines = append(e.Lines, l)
+		}
+		if a := o.Attribution; a != nil {
+			e.Attribution = "Attributed: " + a.words() + ". Withdraw: proofbound record withdrawal " + a.Name + " --reason \"…\" --commit"
+		}
+		if open || o.Attribution != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// productionNowItems are Now's production items at head (§6): one per bad outcome with open suspects,
+// and one when the policy fails closed. A promise NOT KEPT (production) is already a NOT KEPT item.
+func productionNowItems(ctx context.Context, root, base, head string) []nowItem {
+	rep := computeProduction(ctx, root, head, nil)
+	if !rep.Active {
+		return nil
+	}
+	var items []nowItem
+	if rep.FailClosed {
+		items = append(items, nowItem{Kind: "production", Title: "The outcome policy is invalid or removed",
+			Why: rep.Problem + ": every agent lane is paused and every passing change is blocked until a person fixes " + prodPolicyPath + ".", Command: "proofbound report outcomes", Link: uiLink(base, "/review", "#", "production")})
+	}
+	for i := len(rep.Outcomes) - 1; i >= 0; i-- {
+		o := rep.Outcomes[i]
+		n := 0
+		for _, s := range o.Suspects {
+			if s.Status == "open" {
+				n++
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		items = append(items, nowItem{Kind: "production", Title: fmt.Sprintf("%s in %s at %s: %d open suspects", o.Kind, o.Environment, short(o.Deployed, 12), n),
+			Why:     "A person who did not work on a suspect attributes the outcome or dismisses it; until then, its agents' lanes are paused.",
+			Command: "proofbound report outcomes", Link: uiLink(base, "/review", "#", "production"), Commit: o.Deployed})
+	}
+	return items
 }

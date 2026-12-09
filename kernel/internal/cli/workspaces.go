@@ -56,7 +56,7 @@ type promiseView struct {
 	Production *prodPromise `json:"production,omitempty"`
 	Suspect    *prodPromise `json:"production_suspect,omitempty"`
 	FixedAfter string       `json:"fixed_after,omitempty"`
-	seq            int64           // the ledger position of the verdict that decided State; 0 when none did
+	seq        int64        // the ledger position of the verdict that decided State; 0 when none did
 	// The deciding verdict's file, its digest, and the obligation's key in it (for fillWhy).
 	verdictPath, verdictSHA, whyKey string
 	// proofIntent is the change intent a PROVEN state came from (its own, or the slice's when Via),

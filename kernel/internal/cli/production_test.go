@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -286,5 +287,111 @@ func TestLaneProduction(t *testing.T) {
 	// A closed lane never reads paused (r2 M7): ag-codex never earned.
 	if l := f.lane("ag-codex"); l.State != laneClosed {
 		t.Fatalf("an unearned lane: %+v", l)
+	}
+}
+
+// TestMapDeploymentStatus: the sample workflow's mapping (§7, r2 H2): success and failure map to
+// deployed and deploy_failed; other states, creators outside `deployers` and unlisted environments
+// record nothing.
+func TestMapDeploymentStatus(t *testing.T) {
+	script, err := filepath.Abs("../../../docs/releases/p11/map-deployment-status.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "outcomes.json")
+	if err := os.WriteFile(policy, []byte(prodPolicyJSON(false)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sha := strings.Repeat("ab", 20)
+	run := func(state, dc, sc, env string) string {
+		t.Helper()
+		ev := filepath.Join(dir, "event.json")
+		body := fmt.Sprintf(`{"deployment_status":{"state":%q,"creator":{"login":%q},"log_url":"https://example.invalid/7"},"deployment":{"id":7,"sha":%q,"environment":%q,"creator":{"login":%q}}}`, state, sc, sha, env, dc)
+		if err := os.WriteFile(ev, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", script, ev, policy)
+		var out, errb bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &out, &errb
+		if err := cmd.Run(); err != nil {
+			t.Fatalf("%s: %v %s", state, err, errb.String())
+		}
+		return strings.Join(strings.Fields(out.String()), " ")
+	}
+	bot := "release-bot[bot]"
+	if got := run("success", bot, bot, "production"); got != "--kind deployed --env production --deployed "+sha+" --source github --source-id 7 --source-url https://example.invalid/7" {
+		t.Errorf("success: %q", got)
+	}
+	if got := run("error", bot, bot, "production"); !strings.HasPrefix(got, "--kind deploy_failed ") {
+		t.Errorf("error: %q", got)
+	}
+	for _, tc := range [][4]string{{"in_progress", bot, bot, "production"}, {"failure", "mallory", bot, "production"}, {"failure", bot, "mallory", "production"}, {"failure", bot, bot, "staging"}} {
+		if got := run(tc[0], tc[1], tc[2], tc[3]); got != "" {
+			t.Errorf("%v records %q, want nothing", tc, got)
+		}
+	}
+}
+
+// TestOutcomePolicy (r2 M2, CLI-INV-169): no person's policy ever means nothing applies, records alone
+// included; an agent's edit of the policy is ignored; a record lands under the policy of its time, so
+// dropping its environment later does not void it; a person removing the policy fails closed.
+func TestOutcomePolicy(t *testing.T) {
+	f := newProdFix(t, "")
+	a := f.change("pay", "pay.go")
+	f.keep(a)
+	// A record written by hand with no policy: ignored, nothing applies.
+	if _, err := f.record("ops-deploy", prodDeployer, "outcome", "--kind", "deploy_failed", "--env", "production", "--deployed", a); err == nil || !strings.Contains(err.Error(), "production truth is off") {
+		t.Fatalf("record outcome without a policy: %v", err)
+	}
+	if rep := f.prod(); rep.Active || f.checked(a).state != checkPass {
+		t.Fatalf("no policy: %+v", rep)
+	}
+	// An agent's version never counts.
+	uiWrite(t, f.root, prodPolicyPath, prodPolicyJSON(true))
+	f.commit(laneClaude, "ag-claude", "turn on production truth")
+	if rep := f.prod(); rep.Active {
+		t.Fatalf("an agent's policy counted: %+v", rep)
+	}
+	// A person's version: on. A failure lands under it.
+	uiWrite(t, f.root, prodPolicyPath, prodPolicyJSON(false))
+	f.commit(lanePersonA, "", "production policy")
+	f.deployed(a)
+	b := f.change("pay", "pay.go")
+	f.keep(b)
+	oc := f.failed(b)
+	// A person narrows the environments later: the landed record still counts.
+	uiWrite(t, f.root, prodPolicyPath, strings.Replace(prodPolicyJSON(false), `["production"]`, `["staging"]`, 1))
+	f.commit(lanePersonA, "", "only staging now")
+	if rep := f.prod(); rep.FailClosed || suspectStatus(rep.outcome(t, oc), b) != "open" {
+		t.Fatalf("a record landed under the old policy: %+v", rep)
+	}
+	// An invalid person's version fails closed.
+	uiWrite(t, f.root, prodPolicyPath, `{"schema":"proofbound.outcomes.v1","environments":[],"unknown":1}`+"\n")
+	f.commit(lanePersonA, "", "broken policy")
+	if rep := f.prod(); !rep.FailClosed {
+		t.Fatalf("an invalid policy did not fail closed: %+v", rep)
+	}
+	// Removed by a person: fails closed too, on check and on every lane.
+	uiGit(t, f.root, "rm", "-q", prodPolicyPath)
+	f.commit(lanePersonA, "", "remove the policy")
+	rep := f.prod()
+	if !rep.FailClosed || !strings.Contains(rep.Problem, "removed") {
+		t.Fatalf("a removed policy: %+v", rep)
+	}
+	if l := f.checked(a); l.state != checkBlocked || !strings.HasPrefix(l.reason, prodReasonPrefix) {
+		t.Fatalf("check with a removed policy: %+v", l)
+	}
+}
+
+// TestOpsKeyRole: an ops- key never counts as a person (CLI-INV-169).
+func TestOpsKeyRole(t *testing.T) {
+	for _, k := range []string{"ops-deploy", "ag-claude", "fl-gpt"} {
+		if !isMachineKey(k) {
+			t.Errorf("%s is not a machine key", k)
+		}
+	}
+	if isMachineKey("alice") || isOpsKey("operator") {
+		t.Error("a person's key read as a machine key")
 	}
 }

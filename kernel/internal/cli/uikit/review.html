@@ -43,6 +43,17 @@
   {{if .Link}}<a class="q-item{{if $.View}}{{if eq .Commit.Commit $.View.Commit.Commit}} q-on{{end}}{{end}}" href="{{.Link}}">{{else}}<p class="q-item">{{end}}<code>{{short .Commit.Commit}}</code> {{.Commit.Subject}} <span class="muted">{{if eq .Status "NEEDS_WORK"}}needs work{{else}}passed review{{end}} · check: {{.State}}{{if .Label}} ({{.Label}}){{end}}</span>{{if .Link}}</a>{{else}}</p>{{end}}
   {{end}}
   {{end}}
+  {{if .Production}}
+  <h2 id="production">Production</h2>
+  <p class="muted">What happened after deployment. A bad outcome suspects the changes since the last good deploy; a person who did not work on a change attributes it (its promises read NOT KEPT (production) and its agent's lane closes) or dismisses it. Run the command with your own key; the bench never signs, and the command refuses anyone who worked on the change.</p>
+  {{range .Production}}
+  <div class="q-item production-item">
+    <strong>{{.Title}}</strong>
+    {{if .Attribution}}<p>{{.Attribution}}</p>{{end}}
+    {{range .Lines}}<p><code>{{short .Commit}}</code> {{.Subject}} <span class="muted">{{.Status}}</span>{{range .Commands}}<br><code>{{.}}</code>{{end}}</p>{{end}}
+  </div>
+  {{end}}
+  {{end}}
   {{if .FastLane}}
   <h2 id="fast-lane">Fast lane</h2>
   <p class="muted">Sealed by a verifier key (<code>fl-</code>), not a person, for an agent whose lane is open. A person's review of any of them governs: if it differs on any promise, the agent's lane closes.</p>

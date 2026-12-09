@@ -233,6 +233,9 @@ type reviewPage struct {
 	// open commit overrides (P9 §5, §6).
 	FastLane []benchFastLane `json:"fast_lane,omitempty"`
 	Override *laneSeal       `json:"override,omitempty"`
+	// Production is the bench's "Production" section (P11 §6): bad outcomes with open suspects and
+	// live attributions, each with the exact command a person runs with their own key.
+	Production []benchProduction `json:"production,omitempty"`
 }
 
 // reviewedItem is one entry of the bench's Reviewed list.
@@ -274,6 +277,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	}
 	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
 	p.FastLane = fastLaneBench(r.Context(), s.root, v.Report.Lanes, v.Link)
+	p.Production = productionBench(r.Context(), s.root, v.Report.Head)
 	for i := range p.FastLane {
 		// P10 §4.3: a precedent it used is no longer live; flagged, never voided.
 		if why := v.Report.precFlags[p.FastLane[i].Seal.Commit]; why != "" {

@@ -488,6 +488,8 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "--name-only", rep.Head, "--", precedentsDir)) != "" {
 		rep.precNow = precedentNowItems(ctx, rep.precEnvFor(root), rep.Base, rep.Head)
 	}
+	// P11 §6: bad outcomes with open suspects, and a failing-closed policy.
+	rep.precNow = append(rep.precNow, productionNowItems(ctx, root, rep.Base, rep.Head)...)
 	if rep.Counts.Total == 0 {
 		// An empty range holds nothing: no control can be held in it (spec review F5).
 		for i := range rep.Controls {
