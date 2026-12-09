@@ -357,7 +357,7 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 	// P11 (r2 M7): the lane at check's base, which holds the default branch's records, must not be
 	// paused or closed by production truth, so a failure attributed on the default branch stops the
 	// agent's queued fast-lane PRs at their next check.
-	if why := productionAtBase(ctx, s.root, s.base, u.Agents); why != "" {
+	if why := productionAtBase(withProdOwners(ctx, s.ledger), s.root, s.base, u.Agents); why != "" {
 		return why
 	}
 	return s.judgePrecedents(ctx, x, fields, lanePoint, e, areaDecisions, hunks)

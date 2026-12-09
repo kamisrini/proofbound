@@ -277,7 +277,10 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	}
 	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
 	p.FastLane = fastLaneBench(r.Context(), s.root, v.Report.Lanes, v.Link)
-	p.Production = productionBench(r.Context(), s.root, v.Report.Head)
+	p.Production = v.Report.prodBench
+	if p.Production == nil {
+		p.Production = productionBench(r.Context(), s.root, v.Report.Head)
+	}
 	for i := range p.FastLane {
 		// P10 §4.3: a precedent it used is no longer live; flagged, never voided.
 		if why := v.Report.precFlags[p.FastLane[i].Seal.Commit]; why != "" {

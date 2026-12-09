@@ -91,11 +91,11 @@ func (f *prodFix) mustRecord(signer, ident string, args ...string) string {
 }
 
 func (f *prodFix) deployed(c string) string {
-	return f.mustRecord("ops-deploy", prodDeployer, "outcome", "--kind", "deployed", "--env", "production", "--deployed", c)
+	return f.mustRecord("ops-deploy", prodDeployer, "outcome", "--kind", "deployed", "--env", "production", "--deployed", c, "--deployer", "release-bot[bot]")
 }
 
 func (f *prodFix) failed(c string, extra ...string) string {
-	return f.mustRecord("ops-deploy", prodDeployer, append([]string{"outcome", "--kind", "deploy_failed", "--env", "production", "--deployed", c}, extra...)...)
+	return f.mustRecord("ops-deploy", prodDeployer, append([]string{"outcome", "--kind", "deploy_failed", "--env", "production", "--deployed", c, "--deployer", "release-bot[bot]"}, extra...)...)
 }
 
 func (f *prodFix) prod() *prodReport {
@@ -320,7 +320,7 @@ func TestMapDeploymentStatus(t *testing.T) {
 		return strings.Join(strings.Fields(out.String()), " ")
 	}
 	bot := "release-bot[bot]"
-	if got := run("success", bot, bot, "production"); got != "--kind deployed --env production --deployed "+sha+" --source github --source-id 7 --source-url https://example.invalid/7" {
+	if got := run("success", bot, bot, "production"); got != "--kind deployed --env production --deployed "+sha+" --source github --source-id 7 --deployer "+bot+" --source-url https://example.invalid/7" {
 		t.Errorf("success: %q", got)
 	}
 	if got := run("error", bot, bot, "production"); !strings.HasPrefix(got, "--kind deploy_failed ") {
@@ -330,6 +330,15 @@ func TestMapDeploymentStatus(t *testing.T) {
 		if got := run(tc[0], tc[1], tc[2], tc[3]); got != "" {
 			t.Errorf("%v records %q, want nothing", tc, got)
 		}
+	}
+	// A newline in the status URL would inject a flag (review L3): it records nothing.
+	ev := filepath.Join(dir, "event.json")
+	body := fmt.Sprintf(`{"deployment_status":{"state":"failure","creator":{"login":%q},"log_url":"https://x\n--blame\n%s"},"deployment":{"id":7,"sha":%q,"environment":"production","creator":{"login":%q}}}`, bot, sha, sha, bot)
+	if err := os.WriteFile(ev, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("bash", script, ev, policy).Output(); err != nil || len(out) != 0 {
+		t.Errorf("a newline in log_url records %q (%v), want nothing", out, err)
 	}
 }
 
@@ -341,7 +350,7 @@ func TestOutcomePolicy(t *testing.T) {
 	a := f.change("pay", "pay.go")
 	f.keep(a)
 	// A record written by hand with no policy: ignored, nothing applies.
-	if _, err := f.record("ops-deploy", prodDeployer, "outcome", "--kind", "deploy_failed", "--env", "production", "--deployed", a); err == nil || !strings.Contains(err.Error(), "production truth is off") {
+	if _, err := f.record("ops-deploy", prodDeployer, "outcome", "--kind", "deploy_failed", "--env", "production", "--deployed", a, "--deployer", "release-bot[bot]"); err == nil || !strings.Contains(err.Error(), "production truth is off") {
 		t.Fatalf("record outcome without a policy: %v", err)
 	}
 	if rep := f.prod(); rep.Active || f.checked(a).state != checkPass {

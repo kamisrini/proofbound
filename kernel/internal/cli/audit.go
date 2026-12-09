@@ -124,7 +124,9 @@ type auditReport struct {
 	// ledger is the record the report was computed from: C10 and C11 judge an fl- accept's precedent
 	// with it (P10 §4.2), and prec memoizes those judgments; precNow are Now's precedent items
 	// (CLI-INV-162). None is in the transcript.
-	ledger    *store.Store
+	ledger *store.Store
+	// prodBench is the Review bench's production section at Head, computed with the spec owners.
+	prodBench []benchProduction
 	prec      *precEnv
 	precNow   []nowItem
 	precFlags map[string]string
@@ -167,6 +169,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	var rep auditReport
 	rep.Schema = auditSchema
 	rep.ledger = ledger
+	ctx = withProdOwners(ctx, ledger) // P11 (review M1): spec owners on every production surface
 	var err error
 	if rep.Base, err = resolveCommit(ctx, root, base); err != nil {
 		return rep, err
@@ -490,6 +493,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	}
 	// P11 §6: bad outcomes with open suspects, and a failing-closed policy.
 	rep.precNow = append(rep.precNow, productionNowItems(ctx, root, rep.Base, rep.Head)...)
+	rep.prodBench = productionBench(ctx, root, rep.Head) // with the spec owners (P11 review M1)
 	if rep.Counts.Total == 0 {
 		// An empty range holds nothing: no control can be held in it (spec review F5).
 		for i := range rep.Controls {

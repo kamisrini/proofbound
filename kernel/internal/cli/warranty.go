@@ -218,6 +218,10 @@ func warrantyExport(ctx context.Context, root string, ledger *store.Store, arg, 
 			// A `required` change's acceptance, with check's reason (CLI-INV-119).
 			why, err = exportAcceptanceReason(ctx, root, ledger, sha, from)
 		}
+		if err == nil && why == "" {
+			// Production truth (P11 §4.5, review H1): never warrant what check blocks in production.
+			why = productionExportReason(withProdOwners(ctx, ledger), root, sha)
+		}
 		if err == nil && why != "" {
 			err = fmt.Errorf("warranty: %s", why)
 		}

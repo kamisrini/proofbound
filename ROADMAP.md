@@ -313,8 +313,8 @@ and P8 adds the code side); **the precedent corpus** exists (P10: clarity carry-
 out-of-area lines and uncaught parts).
 
 **Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
-P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → **production
-truth** (P11, decided 2026-12-09) → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → production
+truth ✅ (P11) → model-change awareness → runnable behavior locks (2 / 2b) → regulatory evidence pack →
 decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
 problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
@@ -409,7 +409,7 @@ precedents` lists them.
    question later shows the precedent, the fast lane admits the repeat, and breaking the promise kills
    the precedent.
 
-## P11 — Production truth (decided 2026-12-09; spec `docs/plans/p11-production-truth-spec.md` accepted for build 2026-12-09)
+## P11 — Production truth (decided 2026-12-09; built 2026-12-09; spec `docs/plans/p11-production-truth-spec.md`, demo `docs/releases/p11/demo-production-truth.sh`)
 
 **The 2028 problem:** agent fleets ship continuously, and a warranty that speaks only about review and
 tests never hears that its code took production down. "Done" is not a terminal state (vision-2028):
@@ -417,7 +417,7 @@ reality is the final verifier. P8 watches the code after the merge; P11 watches 
 Decision: `VD-p11-production-truth-2026-12-09` (owner chose 1A, 2A, 3). Intent: `CI-production-truth-v4zcdx`.
 
 **What it does:** `proofbound record outcome` writes a signed outcome record (`deployed`,
-`deploy_failed`, `rolled_back`, `incident`) to `.proofbound/outcomes/` on the default branch, from a protected CI job with an `ops-`
+`deploy_failed`, `rolled_back`, `incident`) to `.proofbound/production/` on the default branch, from a protected CI job with an `ops-`
 key (a sample workflow on GitHub's `deployment_status`) or from a person. A bad outcome makes the
 claiming changes since that environment's last good deploy **production suspects** and pauses their
 agents' lanes. A person's signed attribution sets the responsible change's promises to **NOT KEPT
@@ -431,7 +431,8 @@ agents' lanes. A person's signed attribution sets the responsible change's promi
 2. `record outcome` and `report outcomes [--json]`; `report promises` shows "PROVEN, suspect in
    production" and NOT KEPT (production).
 3. A sample GitHub Actions workflow records deployment statuses.
-4. One non-author code review; HIGH and MED findings fixed.
+4. One non-author code review; HIGH and MED findings fixed. Done: NEEDS_WORK (1 HIGH, 5 MED), all
+   fixed with calibrated tests; LOWs in `DEF-P11-CODE-LOWS-001`.
 5. **Payoff (Law 11):** `docs/releases/p11/demo-production-truth.sh` on a real repository, no network:
    a good deploy, the agent's next change fails to deploy, its promise becomes a suspect and the lane
    pauses; a person attributes it, the promise is NOT KEPT (production), the lane closes and a

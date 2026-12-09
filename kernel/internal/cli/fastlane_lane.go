@@ -502,7 +502,11 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 	// P11 (§5, CLI-INV-173): open suspects pause, live attributions close (event 6), dated at the
 	// attribution's landing for Order and Landed alike (r1 H1), so verdicts landed before it never
 	// reopen the lane; reached through closingLanes, so unsigned agent-named work counts too (r1 M7).
-	if prod := computeProduction(ctx, root, x, nil); prod.Active {
+	var prodOwners ownersOf
+	if len(owners) > 0 {
+		prodOwners = owners[0]
+	}
+	if prod := computeProduction(ctx, root, x, prodOwners); prod.Active {
 		if prod.FailClosed {
 			for i := range rep.Lanes {
 				rep.Lanes[i].prodPause = "the outcome policy is invalid or removed (" + prod.Problem + ")"

@@ -72,7 +72,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
 	"proofbound precedent set <id> --kind {area|untested} --from <commit> --path <pattern> [--path <pattern>]... [--line-prefix <text>]... --reason <text> --expires <YYYY-MM-DD>",
 	"proofbound precedent revoke <id> --reason <text>",
-	"proofbound record outcome --kind {deployed|deploy_failed|rolled_back|incident} --env <name> --deployed <commit> [--blame <commit>] [--promise <change>:<O-id>]... [--source <system> --source-id <id> [--source-url <url>]] [--reason <text>] [--commit [--push]]",
+	"proofbound record outcome --kind {deployed|deploy_failed|rolled_back|incident} --env <name> --deployed <commit> [--deployer <login>]... [--blame <commit>] [--promise <change>:<O-id>]... [--source <system> --source-id <id> [--source-url <url>]] [--reason <text>] [--commit [--push]]",
 	"proofbound record attribution <OC-id> --to <commit> [--promise <change>:<O-id>]... --reason <text> [--outside-range] [--commit [--push]]",
 	"proofbound record dismissal <OC-id> {--suspect <commit>|--all} --reason <text> [--commit [--push]]",
 	"proofbound record withdrawal <AT-id|OC-id> --reason <text> [--commit [--push]]",

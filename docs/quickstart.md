@@ -306,7 +306,7 @@ A deploy job, signing with an `ops-` key kept as an environment secret, records 
 
 ```bash
 proofbound record outcome --kind deploy_failed --env production --deployed <sha> \
-  --source github --source-id <deployment-id> --commit --push
+  --deployer your-release-bot[bot] --source github --source-id <deployment-id> --commit --push
 ```
 
 The record lands on the default branch under `.proofbound/production/`. Every commit since the last good

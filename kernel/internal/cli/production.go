@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"github.com/kamisrini/proofbound/kernel/internal/store"
 )
 
 // Production truth (P11, docs/plans/p11-production-truth-spec.md, CLI-INV-169..175): signed outcome
@@ -253,6 +255,9 @@ var prodMemo = struct {
 // computeProduction is production truth at point, memoized per (repository, point, owners known):
 // records live in history, so the point pins them (r1 M3). owners gives spec owners when known.
 func computeProduction(ctx context.Context, root, point string, owners ownersOf) *prodReport {
+	if owners == nil {
+		owners = prodOwnersFrom(ctx)
+	}
 	x, err := resolveCommit(ctx, root, point)
 	if err != nil {
 		return &prodReport{Point: point}
@@ -568,7 +573,8 @@ func computeProductionAt(ctx context.Context, root, x string, owners ownersOf) *
 			if !isOpsKey(g.By) {
 				// A person's deploy record never shrinks a range around their own work or review (r2 M5).
 				mine := false
-				for _, c := range strings.Fields(gitOutput(ctx, root, "rev-list", g.Deployed+".."+d)) {
+				// G itself too (review M4): a person cannot name their own commit as the base.
+				for _, c := range append(strings.Fields(gitOutput(ctx, root, "rev-list", g.Deployed+".."+d)), g.Deployed) {
 					if _, ok := roles(c, true, g.rec.Pos-1)[g.By]; ok {
 						mine = true
 						break
@@ -687,8 +693,20 @@ func computeProductionAt(ctx context.Context, root, x string, owners ownersOf) *
 			if _, held := roles(o.Blame, true, r.Pos-1)[o.By]; held {
 				continue
 			}
-			mine := false
+			// G..L^1, not G..D (review M2): the person chose D, so work landed after D counts too.
+			span := map[string]bool{}
 			for c := range o.inRange {
+				span[c] = true
+			}
+			from := o.Deployed
+			if o.Base != "" {
+				from = o.Base
+			}
+			for _, c := range strings.Fields(gitOutput(ctx, root, "rev-list", from+".."+o.Landed+"^1")) {
+				span[c] = true
+			}
+			mine := false
+			for c := range span {
 				if _, ok := roles(c, true, r.Pos-1)[o.By]; ok {
 					mine = true
 					break
@@ -908,29 +926,61 @@ func fillProduction(ctx context.Context, root, head string, changes []promiseCha
 // warranty export, the bundle and the Audit room's C1 follow.
 func applyProduction(ctx context.Context, root string, lines []checkLine) {
 	rep := computeProduction(ctx, root, "HEAD", nil)
-	if !rep.Active {
-		return
-	}
 	for i := range lines {
 		l := &lines[i]
 		if l.state != checkPass && l.state != checkFixedForward {
 			continue
 		}
-		if rep.FailClosed {
-			l.state, l.reason = checkBlocked, prodReasonPrefix+" the outcome policy is invalid or removed ("+rep.Problem+"); every passing commit waits until a person fixes it"
-			continue
-		}
-		for _, a := range rep.liveOn(l.commit) {
-			restored := len(a.Changes) > 0
-			for _, ch := range a.Changes {
-				restored = restored && rep.fixedAfter(a, ch) != ""
-			}
-			if !restored {
-				l.state, l.reason = checkBlocked, prodReasonPrefix+" "+a.words()
-				break
-			}
+		if why := rep.blockReason(l.commit); why != "" {
+			l.state, l.reason = checkBlocked, why
 		}
 	}
+}
+
+// blockReason is check's production BLOCK reason for commit sha (CLI-INV-173), or "" when production
+// truth does not block it: the policy fails closed, or a live attribution breaks it and no fix after
+// it restores every change it names.
+func (rep *prodReport) blockReason(sha string) string {
+	if !rep.Active {
+		return ""
+	}
+	if rep.FailClosed {
+		return prodReasonPrefix + " the outcome policy is invalid or removed (" + rep.Problem + "); every passing commit waits until a person fixes it"
+	}
+	for _, a := range rep.liveOn(sha) {
+		restored := len(a.Changes) > 0
+		for _, ch := range a.Changes {
+			restored = restored && rep.fixedAfter(a, ch) != ""
+		}
+		if !restored {
+			return prodReasonPrefix + " " + a.words()
+		}
+	}
+	return ""
+}
+
+// prodOwnersKey carries spec owners to every production surface that holds the ledger (review M1):
+// check, warranty export, the fast-lane check, the UI's compute and the audit. Owners are known only
+// from the ledger; a surface without one (`report promises`) reads git alone and relies on the
+// write-time refusal (CLI-INV-170).
+type prodOwnersKey struct{}
+
+func withProdOwners(ctx context.Context, ledger *store.Store) context.Context {
+	if ledger == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, prodOwnersKey{}, ownersOf(ledgerOwners(ctx, ledger)))
+}
+
+func prodOwnersFrom(ctx context.Context) ownersOf {
+	o, _ := ctx.Value(prodOwnersKey{}).(ownersOf)
+	return o
+}
+
+// productionExportReason is why `warranty export X` refuses commit sha: check's production BLOCK,
+// with records read at X itself (§4.5, review H1).
+func productionExportReason(ctx context.Context, root, sha string) string {
+	return computeProduction(ctx, root, sha, nil).blockReason(sha)
 }
 
 // productionAtBase is why a fast-lane verdict stops counting because of production truth at check's

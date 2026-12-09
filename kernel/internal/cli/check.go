@@ -194,7 +194,7 @@ func classifiedRange(ctx context.Context, root string, ledger *store.Store, base
 	lines, _, err := classifiedRangeFF(ctx, root, ledger, base)
 	if err == nil {
 		// P11 (CLI-INV-173): after FIXED FORWARD, never inside classifiedRangeFF (r2 M1).
-		applyProduction(ctx, root, lines)
+		applyProduction(withProdOwners(ctx, ledger), root, lines)
 	}
 	return lines, err
 }

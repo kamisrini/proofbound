@@ -29,6 +29,7 @@ type recordArgs struct {
 	target                          string // the OC-/AT- id for attribution, dismissal, withdrawal
 	flags                           map[string]string
 	promises                        []string
+	deployers                       []string // --deployer, outcome only (review M3)
 	commit, push, all, outsideRange bool
 }
 
@@ -68,6 +69,9 @@ func parseRecord(args []string) (recordArgs, bool) {
 			a.all = true
 		case f == "--outside-range" && a.kind == "attribution" && !a.outsideRange:
 			a.outsideRange = true
+		case f == "--deployer" && a.kind == "outcome" && i+1 < len(rest) && rest[i+1] != "":
+			a.deployers = append(a.deployers, rest[i+1])
+			i++
 		case f == "--promise" && (a.kind == "outcome" || a.kind == "attribution") && i+1 < len(rest) && rest[i+1] != "":
 			a.promises = append(a.promises, rest[i+1])
 			i++
@@ -157,6 +161,17 @@ func recordWrite(ctx context.Context, root string, a recordArgs, owners ownersOf
 		}
 		if !rep.Policy.lists(env) {
 			return refuse("environment %q is not listed in %s", printableUnit(env), prodPolicyPath)
+		}
+		// deployers is a trust input like the rest of the policy (§7 r2 H2, review M3): an ops- key
+		// records only what a listed deployer did, judged against the person's policy, never against
+		// a checked-out file an agent could have edited.
+		if isOpsKey(actor.Name) && len(a.deployers) == 0 {
+			return refuse("an ops- key names who deployed: --deployer <login>, each listed in the person's %s", prodPolicyPath)
+		}
+		for _, who := range a.deployers {
+			if !containsString(rep.Policy.Deployers, who) {
+				return refuse("--deployer %q is not in the person's %s deployers", printableUnit(who), prodPolicyPath)
+			}
 		}
 		d, err := resolveCommit(ctx, root, a.flags["--deployed"])
 		if err != nil {

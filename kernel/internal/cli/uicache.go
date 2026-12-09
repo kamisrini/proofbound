@@ -57,6 +57,7 @@ func (s *uiServer) storeCompute(ctx context.Context, base string) (ledgerView, s
 	if err != nil {
 		return ledgerView{}, "", err
 	}
+	ctx = withProdOwners(ctx, ledger) // P11 (review M1): spec owners on every production surface
 	syncNote := ""
 	// The compute goes on after a sync error, as it did; the note reads as `sync all`'s stderr did.
 	if err := syncOnStore(ctx, s.root, ledger, commandSyncAll, io.Discard); err != nil {
