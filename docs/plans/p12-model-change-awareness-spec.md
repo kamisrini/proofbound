@@ -2,8 +2,9 @@
 
 **Status:** draft 2, 2026-12-09, for non-author review round 2 of at most 2 (Law 11). Round 1 returned
 NEEDS_WORK: 4 HIGH, 8 MED and 8 LOW. Every HIGH and MED is folded in (marked "r1"). The definitional
-LOWs (L1–L8) are folded in too. Open for the owner: r1 H1's fix makes the model requirement start at a
-person's explicit opt-in (§1.5), so P12 is per-repository opt-in rather than on by default.
+LOWs (L1–L8) are folded in too. **Owner, 2026-12-09:** the model requirement starts at a person's
+explicit opt-in (§1.5, r1 H1's fix), on by default for new policies ("go with recommendations"; VD
+amended).
 
 Decision: `VD-p12-model-change-awareness-2026-12-09`. DoD: [ROADMAP.md](../../ROADMAP.md) "P12 —
 Model-change awareness". Intent: `CI-model-change-awareness-y8b9j7`.

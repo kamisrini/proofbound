@@ -79,6 +79,15 @@ Three forcing questions:
 Then comes a spec with at most two non-author rounds, then one code round with HIGH and MED findings
 fixed, then a payoff script.
 
+**Amended 2026-12-09 (owner: "go with recommendations", after spec round 1):** the model
+requirement starts at an explicit opt-in. A person sets `"model_required": true` in the fast-lane
+policy, and P12's lane rules apply only to commits landing after the first person's policy version
+that sets it. Earlier commits read "before declarations": they never close a lane, so every seal,
+precedent use and warranty made before P12 keeps counting. Without this, the "missing model resets
+the lane" rule would have voided all existing history. `proofbound init` writes new policies with it
+on; an existing repository opts in with one commit. The spec is
+`docs/plans/p12-model-change-awareness-spec.md`.
+
 **Consequences:** The fast lane's trust becomes trust in a specific author, not in a name. A silent
 upgrade becomes visible: probation for a new version, a new start for a new family. Warranties can
 say which model wrote and which model checked each change.
