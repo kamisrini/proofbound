@@ -107,7 +107,7 @@ record directly, under a branch-protection bypass held only by its bot, with the
 environment secret limited to the default branch. People commit attributions, dismissals and
 withdrawals like any change. The details the spec settles: records are `.proofbound/outcomes/*.json`
 with an embedded signature (not a `.sig` file); an outcome may name a `blame` commit and promises; a
-person may also dismiss a whole outcome as "not a code cause". The spec is
+person may also dismiss a whole outcome as "not a code cause". The commands are `proofbound record outcome`, `record attribution <OC> --to <sha>`, `record dismissal` and `record withdrawal`; 2A's `record outcome --attribute` shape is superseded by them. The policy also lists the `deployers` whose GitHub deployments are recorded. The spec is
 `docs/plans/p11-production-truth-spec.md`.
 
 **Consequences:** Reality enters the warranty through the same

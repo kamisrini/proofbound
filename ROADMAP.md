@@ -409,7 +409,7 @@ precedents` lists them.
    question later shows the precedent, the fast lane admits the repeat, and breaking the promise kills
    the precedent.
 
-## P11 — Production truth (decided 2026-12-09; spec next)
+## P11 — Production truth (decided 2026-12-09; spec `docs/plans/p11-production-truth-spec.md` accepted for build 2026-12-09)
 
 **The 2028 problem:** agent fleets ship continuously, and a warranty that speaks only about review and
 tests never hears that its code took production down. "Done" is not a terminal state (vision-2028):
@@ -417,7 +417,7 @@ reality is the final verifier. P8 watches the code after the merge; P11 watches 
 Decision: `VD-p11-production-truth-2026-12-09` (owner chose 1A, 2A, 3). Intent: `CI-production-truth-v4zcdx`.
 
 **What it does:** `proofbound record outcome` writes a signed outcome record (`deployed`,
-`deploy_failed`, `rolled_back`, `incident`) into the repository, from a protected CI job with an `ops-`
+`deploy_failed`, `rolled_back`, `incident`) to `.proofbound/outcomes/` on the default branch, from a protected CI job with an `ops-`
 key (a sample workflow on GitHub's `deployment_status`) or from a person. A bad outcome makes the
 claiming changes since that environment's last good deploy **production suspects** and pauses their
 agents' lanes. A person's signed attribution sets the responsible change's promises to **NOT KEPT

@@ -6,19 +6,20 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** write the P11 spec, `docs/plans/p11-production-truth-spec.md` (Law 6; at most two
-non-author rounds), from `VD-p11-production-truth-2026-12-09` and ROADMAP "P11 — Production truth" DoD 1.
-It must decide: the outcome record format and its `ops-` key role; the suspect range per environment;
-when attribution may be automatic; lane pause, closing event 6 and voiding; and how `check`, the
-warranty, the Review bench and the Now page show outcomes. Stop after the spec's rounds for the owner
-before building.
-**Immediate blockers:** none.
+**Exact next action:** WAIT for the owner's go-ahead, then build P11 to
+`docs/plans/p11-production-truth-spec.md` draft 3 (accepted for build after two non-author rounds;
+contract rows CLI-INV-169..175), then one non-author code round, then the payoff
+`docs/releases/p11/demo-production-truth.sh`. The owner separates planning from building: do not start
+the code without that go-ahead.
+**Immediate blockers:** the owner's go-ahead to build.
 
 **P11 decided 2026-12-09:** the owner approved the decision record's recommended options ("approved":
 1A signed outcome records in the repository, 2A machine narrows and a person attributes, 3 two-way
 overrides by a person). Intent chain `BD-production-truth-7c78ox` → `BR-production-truth-gn2ssz` O-1 →
-`CI-production-truth-v4zcdx`. Meta-tax was 78% at session start, so the spec stays lean and heads
-straight to the payoff script.
+`CI-production-truth-v4zcdx`. Spec rounds: r1 NEEDS_WORK (5 HIGH, 12 MED); the owner then chose records
+on the default branch, not a separate branch ("go with recommendation"; VD amended); r2 NEEDS_WORK
+(3 HIGH, 8 MED), all folded into draft 3; L8 in `DEF-P11-SPEC-LOWS-001`. Gate green at d6ea36f
+(`make check` 2026-12-09). Meta-tax was 78% at session start: the build is product work.
 
 **P10 (precedent ledger) is done 2026-12-08:** spec `docs/plans/p10-precedent-ledger-spec.md` (draft 3,
 two non-author rounds), built (f8f8e1d), code round fixed (06e03d0; LOWs `DEF-P10-CODE-LOWS-001`), gate
