@@ -81,18 +81,25 @@ func verifierStateCompute(ctx context.Context, root string, ledger *store.Store,
 	if scope == nil {
 		scope = newModelScope(ctx, root, point, historySignatures(ctx, root, point), historyPositions(ctx, root, point))
 	}
-	type check struct {
-		landed laneOrder
-		agrees bool
-	}
 	cleared := map[string]bool{}
-	checks := map[string][]check{}
+	checks := map[string][]verifierCheck{}
 	carry := map[string]int{}
+	// A person's change of the family discards every earlier clearing (code round M1): only seals that
+	// landed in the newest run declaring this family count, so B and back to A starts strict again.
+	runStart := -1
+	if since := scope.verifierFamilySince(verifier, family); since != "" {
+		if o, ok := scope.pos[since]; ok {
+			runStart = o.Pos
+		}
+	}
 	for _, sealedIn := range sortedKeys(seals) {
 		x := seals[sealedIn]
 		fields, _, err := flRecordAt(ctx, root, point, x)
 		if err != nil || fields["by"] != verifier || fields["family"] != family {
-			continue // a person's change of the family discards every earlier clearing
+			continue
+		}
+		if o, ok := scope.pos[sealedIn]; !ok || o.Pos < runStart {
+			continue
 		}
 		sids := verifierModelIDs(fields["model"])
 		switch scope.sealScope(sealedIn) {
@@ -104,28 +111,50 @@ func verifierStateCompute(ctx context.Context, root string, ledger *store.Store,
 			for _, id := range sids {
 				carry[id]++
 				for _, pv := range lanes.indep[x] {
-					checks[id] = append(checks[id], check{landed: pv.Landed, agrees: pv.Status == "ACCEPTABLE"})
+					checks[id] = append(checks[id], verifierCheck{landed: pv.Landed, agrees: pv.Status == "ACCEPTABLE"})
 				}
 			}
 		}
 	}
 	for id, cs := range checks {
-		sort.Slice(cs, func(i, j int) bool { return cs[j].landed.after(cs[i].landed) })
-		if len(cs) < policy.EarnAfter {
-			continue
-		}
-		ok := true
-		for _, c := range cs[len(cs)-policy.EarnAfter:] {
-			ok = ok && c.agrees
-		}
-		if ok {
+		if idCleared(cs, policy.EarnAfter) {
 			cleared[id] = true
 		}
 	}
-	clearedIDs := sortedKeys(cleared)
+	return verifierDecide(cleared, carry, ids, policy.SamplePercent)
+}
+
+// verifierCheck is one independent person check of a verifier's seal: when it landed and whether it
+// agreed.
+type verifierCheck struct {
+	landed laneOrder
+	agrees bool
+}
+
+// idCleared is §4's per-ID clearing: the latest earnAfter checks all agree, so one disagreement keeps
+// the ID until earnAfter fresh agreeing checks land after it.
+func idCleared(cs []verifierCheck, earnAfter int) bool {
+	cs = append([]verifierCheck{}, cs...)
+	sort.SliceStable(cs, func(i, j int) bool { return cs[j].landed.after(cs[i].landed) })
+	if earnAfter < 1 || len(cs) < earnAfter {
+		return false
+	}
+	for _, c := range cs[len(cs)-earnAfter:] {
+		if !c.agrees {
+			return false
+		}
+	}
+	return true
+}
+
+// verifierDecide is §4's state for a seal reporting ids: strict with no cleared ID; normal when every
+// ID is cleared; else probation, forced while an uncleared ID is carried by fewer than 2 earlier
+// in-scope seals or while samplePercent is 0, otherwise at the doubled threshold.
+func verifierDecide(cleared map[string]bool, carry map[string]int, ids []string, samplePercent int) (string, []string) {
 	if len(cleared) == 0 {
 		return verifierStrict, nil
 	}
+	clearedIDs := sortedKeys(cleared)
 	forced, uncleared := false, false
 	for _, id := range ids {
 		if !cleared[id] {
@@ -136,10 +165,10 @@ func verifierStateCompute(ctx context.Context, root string, ledger *store.Store,
 	switch {
 	case !uncleared:
 		return verifierNormal, clearedIDs
-	case forced || policy.SamplePercent == 0:
+	case forced || samplePercent == 0:
 		return verifierForced, clearedIDs
 	}
-	return probationPrefix + strconv.Itoa(precedentThreshold(policy.SamplePercent)), clearedIDs
+	return probationPrefix + strconv.Itoa(precedentThreshold(samplePercent)), clearedIDs
 }
 
 // verifierLine is one verifier's model standing at a point for `report agents` (CLI-INV-180): its
@@ -363,25 +392,47 @@ func declaredModelNotes(ctx context.Context, root, sha string) []string {
 	return out
 }
 
-// historyMemo holds history-mode judgments across points (r2 M8, §6): a seal judged without its use
-// indexes, probation or verifier_state depends on its own S^1, the verifier's key at the judging
-// point and the record's bytes there, so each is judged once however many later seals look back.
+// historyMemo holds history-mode judgments across points (r2 M8, §6). A seal judged without the
+// range rule, its use indexes, probation or verifier_state reads, at the judging point, only: the FL
+// record's bytes and the commit that added it (sealedIn), the bytes of every record it cites, the
+// verifier's declared key, and the unit FIXFWD records make of it. historyKey holds all of them
+// (code round M2), so a point where any differs is judged afresh.
 var historyMemo = struct {
 	sync.Mutex
 	m map[string]string
 }{m: map[string]string{}}
+
+func (s *signedRange) historyKey(ctx context.Context, x, verifier string) string {
+	rel := fastLaneRecordPath(x)
+	data := headBlob(ctx, s.root, s.head, rel)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\x00%s\x00%s\x00%s\x00%p\x00%s", s.root, x, verifier, s.base, s.ledger, sha256Hex(data))
+	if k := s.headKeys[verifier]; k != nil {
+		fmt.Fprintf(&b, "\x00%x", []byte(k))
+	}
+	b.WriteString("\x00" + strings.TrimSpace(firstLine(gitOutput(ctx, s.root, "log", "--diff-filter=A", "--format=%H", s.head, "--", rel))))
+	var rec struct {
+		Records string `json:"records"`
+	}
+	var records map[string]string
+	if json.Unmarshal(data, &rec) == nil && json.Unmarshal([]byte(rec.Records), &records) == nil {
+		for _, r := range sortedKeys(records) {
+			b.WriteString("\x00" + r + "=" + sha256Hex(headBlob(ctx, s.root, s.head, r)))
+		}
+	}
+	if cu, ok := auditUnits(ctx, s.root, s.head)[x]; ok {
+		raw, _ := json.Marshal(cu)
+		b.WriteString("\x00unit=" + string(raw))
+	}
+	return b.String()
+}
 
 // historyJudged is judgeSealOnce without the range rule, memoized across points in the history mode.
 func (s *signedRange) historyJudged(ctx context.Context, x, verifier string) string {
 	if !s.noUseIndex {
 		return s.judgeSealOnce(ctx, x, verifier, false)
 	}
-	blob := strings.TrimSpace(gitOutput(ctx, s.root, "rev-parse", "--verify", "--quiet", s.head+":"+fastLaneRecordPath(x)))
-	fp := ""
-	if k := s.headKeys[verifier]; k != nil {
-		fp = string(k)
-	}
-	key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%x\x00%s\x00%p", s.root, x, verifier, blob, fp, s.base, s.ledger)
+	key := s.historyKey(ctx, x, verifier)
 	historyMemo.Lock()
 	if why, ok := historyMemo.m[key]; ok {
 		historyMemo.Unlock()

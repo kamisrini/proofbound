@@ -162,6 +162,21 @@ func (m *modelScope) landingPolicy(c string) *fastLanePolicy {
 // familySince is the oldest person's policy commit of the newest run, in X's history, in which key
 // has been declared family (§3.1: a re-declaration is dated where it happened).
 func (m *modelScope) familySince(key, family string) string {
+	return m.familyRunSince(family, func(p *fastLanePolicy) string { return p.agentFamily(key) })
+}
+
+// verifierFamilySince is familySince for a verifier key (code round M1): the oldest person's policy
+// commit of the newest run declaring it family; its clearings start there.
+func (m *modelScope) verifierFamilySince(key, family string) string {
+	return m.familyRunSince(family, func(p *fastLanePolicy) string {
+		if v := p.verifier(key); v != nil {
+			return v.ModelFamily
+		}
+		return ""
+	})
+}
+
+func (m *modelScope) familyRunSince(family string, of func(p *fastLanePolicy) string) string {
 	since := ""
 	for _, c := range strings.Fields(gitOutput(m.ctx, m.root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", m.fp[len(m.fp)-1], "--", fastLanePath)) {
 		if notAPersonCommit(m.ctx, m.root, m.sigs, c) {
@@ -172,7 +187,7 @@ func (m *modelScope) familySince(key, family string) string {
 			break
 		}
 		p, err := parseFastLanePolicy(data)
-		if err != nil || p.agentFamily(key) != family {
+		if err != nil || of(&p) != family {
 			break
 		}
 		since = c

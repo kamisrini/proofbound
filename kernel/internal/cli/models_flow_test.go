@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -154,6 +155,25 @@ func TestProbationRecord(t *testing.T) {
 	c.resignFL(c.x, func(m map[string]string) { m["probation"] = "[]" })
 	out, err = c.check()
 	wantNotWarranted(t, out, err, "probation", "a forged probation")
+	// The PR was branched before checks landed on main: main clears claude-opus-5-6 meanwhile, and the
+	// seal's field, computed at its own S^1, still verifies when the PR merges.
+	g := f.clone(t)
+	feature := strings.TrimSpace(uiGit(t, g.root, "rev-parse", "HEAD"))
+	uiGit(t, g.root, "checkout", "-q", "main")
+	for i := 0; i < 2; i++ {
+		// Changes in files of their own, so the PR merges cleanly.
+		uiWrite(t, g.root, fmt.Sprintf("src/m%d.sh", i), fmt.Sprintf("echo m%d\n", i))
+		uiWrite(t, g.root, fmt.Sprintf("tests/cm%d.sh", i), fmt.Sprintf("sh src/m%d.sh | grep -qx m%d\n", i, i))
+		c := g.commit(laneClaude, "ag-claude", fmt.Sprintf("m%d\n\nIntent: sdd:001-export\nModel: claude-opus-5-6", i))
+		g.review(c, "bob", "SATISFIED")
+	}
+	if l := g.lanes(nil).lane("ag-claude"); len(l.Pending) != 0 {
+		t.Fatalf("calibration: main did not clear claude-opus-5-6: %+v", l.Pending)
+	}
+	g.m0 = strings.TrimSpace(uiGit(t, g.root, "rev-parse", "HEAD"))
+	uiGit(t, g.root, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", feature)
+	out, err = g.check()
+	wantWarranted(t, out, err, "a PR branched before the checks landed")
 }
 
 // CLI-INV-178 (r2 H1): out of scope a seal carries neither field, and one that does is refused; an
@@ -280,18 +300,35 @@ func TestHistoryMode(t *testing.T) {
 	}
 	var states []string
 	x := f.x
-	for i := 0; i < 4; i++ {
+	seal := func(model string, i int) {
 		if i > 0 {
 			uiGit(t, f.root, "checkout", "-q", "-B", "feature")
 			x = f.addLine(laneClaude, "ag-claude")
 			f.m0 = strings.TrimSpace(uiGit(t, f.root, "rev-parse", x+"^1"))
 		}
-		f.sealed(x)
+		f.sealedAs(x, model)
 		states = append(states, f.flFields(x)["verifier_state"])
 		merge()
 		f.review(x, "carol", "SATISFIED") // a person's agreeing spot check
 	}
-	if strings.Join(states, ",") != "strict,strict,normal,normal" {
+	for i := 0; i < 4; i++ {
+		seal("gpt-5", i)
+	}
+	seal("gpt-5.1", 4) // an ID switch after strict: probation, never normal
+	// A person moves fl-gpt to google and back to openai: every earlier clearing is discarded (M1).
+	policy := func(from, to string) {
+		uiGit(t, f.root, "checkout", "-q", "main")
+		raw, err := os.ReadFile(filepath.Join(f.root, fastLanePath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		uiWrite(t, f.root, fastLanePath, strings.Replace(string(raw), `"key":"fl-gpt","model_family":"`+from+`"`, `"key":"fl-gpt","model_family":"`+to+`"`, 1))
+		f.commit(lanePersonA, "", "fl-gpt is "+to)
+	}
+	policy("openai", "google")
+	policy("google", "openai")
+	seal("gpt-5", 5)
+	if strings.Join(states, ",") != "strict,strict,normal,normal,probation:forced,strict" {
 		t.Errorf("verifier states: %v", states)
 	}
 	for x, n := range judged {
@@ -301,5 +338,64 @@ func TestHistoryMode(t *testing.T) {
 	}
 	if len(judged) < 3 {
 		t.Errorf("calibration: the history judged %d seals", len(judged))
+	}
+}
+
+// CLI-INV-177, CLI-INV-179: a verifier of a family the repository declares seals.
+func TestRepositoryFamilyVerifier(t *testing.T) {
+	f := newModelFlow(t, 0, "claude-opus-5-5", true)
+	raw, err := os.ReadFile(filepath.Join(f.root, fastLanePath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiGit(t, f.root, "checkout", "-q", "main")
+	p := strings.Replace(string(raw), `"key":"fl-gpt","model_family":"openai"`, `"key":"fl-gpt","model_family":"acme"`, 1)
+	p = strings.Replace(p, `"earn_after"`, `"model_families":{"acme":["acme-coder"]},"earn_after"`, 1)
+	uiWrite(t, f.root, fastLanePath, p)
+	f.commit(lanePersonA, "", "fl-gpt is acme")
+	f.m0 = strings.TrimSpace(uiGit(t, f.root, "rev-parse", "HEAD"))
+	uiGit(t, f.root, "checkout", "-q", "-B", "feature")
+	f.x = f.addLine(laneClaude, "ag-claude")
+	stubVerifier(t, keptReply("acme-coder-2", "", nil))
+	if _, code, out := f.verify(f.x, f.sweep(f.x)); code != 0 {
+		t.Errorf("a repository-family verifier: %d\n%s", code, out)
+	}
+	stubVerifier(t, keptReply("gpt-5", "", nil))
+	if _, code, _ := f.verify(f.x, f.sweep(f.x)); code != 3 {
+		t.Errorf("calibration: a model of another family is declined: %d", code)
+	}
+}
+
+// r2 M8, code round M2: the history mode's memo is shared across points only while everything the
+// judgment reads at the point is the same; a record the seal relied on, changed later, is judged anew.
+func TestHistoryMemoKey(t *testing.T) {
+	f := newModelFlow(t, 0, "claude-opus-5-5", true)
+	f.sealed(f.x)
+	ctx := context.Background()
+	f.sync()
+	judge := func() string {
+		head := strings.TrimSpace(uiGit(t, f.root, "rev-parse", "HEAD"))
+		s := &signedRange{root: f.root, head: head, headKeys: declaredKeys(ctx, f.root, head), ledger: f.ledger, noUseIndex: true}
+		return s.historyJudged(ctx, f.x, "fl-gpt")
+	}
+	if why := judge(); why != "" {
+		t.Fatalf("calibration: the seal does not hold: %s", why)
+	}
+	uiWrite(t, f.root, "docs/verification/p12-unrelated.txt", "x\n")
+	f.commit(lanePersonA, "", "an unrelated commit")
+	if why := judge(); why != "" {
+		t.Errorf("neutral: an unrelated commit changed the judgment: %s", why)
+	}
+	area := filepath.Join(f.root, filepath.FromSlash(areaRecordPath(f.x)))
+	raw, err := os.ReadFile(area)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(area, append(raw, ' '), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.commit(lanePersonA, "", "a person rewrites the AREA record")
+	if why := judge(); !strings.Contains(why, "changed or is gone") {
+		t.Errorf("a changed record was judged from the memo: %q", why)
 	}
 }

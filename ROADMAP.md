@@ -314,7 +314,7 @@ out-of-area lines and uncaught parts).
 
 **Sequence from here** (`VD-p8-living-promises-2026-12-07`, extended by `VD-p10-precedent-ledger-2026-12-08`):
 P8 living promises ✅ → P9 the earned review fast lane ✅ → P10 precedent ledger ✅ → production
-truth ✅ (P11) → **model-change awareness** (P12, decided 2026-12-09) → runnable behavior locks (2 / 2b) → regulatory evidence pack →
+truth ✅ (P11) → model-change awareness ✅ (P12) → runnable behavior locks (2 / 2b) → regulatory evidence pack →
 decision router and measured verifier calibration. Each is re-decided when reached. Each targets a
 problem expected in 2028–2030, not only today's.
 Phase review: [P8-vision-review-2026-12-07.md](docs/plans/P8-vision-review-2026-12-07.md).
@@ -438,7 +438,7 @@ agents' lanes. A person's signed attribution sets the responsible change's promi
    pauses; a person attributes it, the promise is NOT KEPT (production), the lane closes and a
    precedent dies; withdrawing the attribution restores everything.
 
-## P12 — Model-change awareness (decided 2026-12-09; spec `docs/plans/p12-model-change-awareness-spec.md` accepted for build 2026-12-09)
+## P12 — Model-change awareness (decided 2026-12-09; built 2026-12-09; spec `docs/plans/p12-model-change-awareness-spec.md`, demo `docs/releases/p12/demo-model-change.sh`)
 
 **The 2028 problem:** models update roughly monthly, often silently behind the same name, and fleets
 mix families, so a fast lane earned by one model is quietly inherited by another. Decision:
@@ -456,9 +456,11 @@ with room for provider attestation later.
 1. A spec, at most two non-author rounds, decides the declaration format, the family map and key
    binding, probation and reset in the lane, the verifier rules, and where the model shows.
 2. Lanes, `check`, the warranty and the Review bench honour and show the model.
-3. One non-author code review; HIGH and MED findings fixed.
-4. **Payoff (Law 11):** `docs/releases/p12/` on a real repository: an agent earns its lane, a new
-   version puts it on probation, a new family resets it, and a commit with no model never keeps it.
+3. One non-author code review; HIGH and MED findings fixed. Done: NEEDS_WORK (0 HIGH, 3 MED), all
+   fixed with calibrated tests; LOWs in `DEF-P12-CODE-LOWS-001`.
+4. **Payoff (Law 11):** `docs/releases/p12/demo-model-change.sh` on a real repository: an agent earns
+   its lane, a new version puts it on probation, a new family resets it, and a commit with no model
+   never keeps it. Prints DEMO PASSED.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 

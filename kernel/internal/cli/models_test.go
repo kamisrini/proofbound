@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
+
+	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 )
 
 // P12 (docs/plans/p12-model-change-awareness-spec.md §9 tests 1-3): the Model: trailer, its
@@ -339,4 +343,165 @@ func TestModelWords(t *testing.T) {
 	if w := spotCheckWhy(laneSeal{Probation: "[]", VerifierState: verifierNormal}); w != "" {
 		t.Errorf("neutral: %q", w)
 	}
+}
+
+// CLI-INV-179: the verifier's state from its cleared IDs and carries (§4), every branch.
+func TestVerifierDecide(t *testing.T) {
+	cl := map[string]bool{"gpt-5": true}
+	cases := []struct {
+		name    string
+		cleared map[string]bool
+		carry   map[string]int
+		ids     []string
+		pct     int
+		want    string
+	}{
+		{"no cleared ID: strict", map[string]bool{}, nil, []string{"gpt-5"}, 10, verifierStrict},
+		{"strict whatever it reports", map[string]bool{}, map[string]int{"gpt-5": 9}, []string{"gpt-5"}, 10, verifierStrict},
+		{"cleared: normal", cl, nil, []string{"gpt-5"}, 10, verifierNormal},
+		{"an ID switch at strict's end: probation, never normal", cl, nil, []string{"gpt-5.1"}, 10, verifierForced},
+		{"carried once: still forced", cl, map[string]int{"gpt-5.1": 1}, []string{"gpt-5.1"}, 10, verifierForced},
+		{"carried twice: the doubled threshold", cl, map[string]int{"gpt-5.1": 2}, []string{"gpt-5.1"}, 10, "probation:2000"},
+		{"the threshold caps at everything", cl, map[string]int{"gpt-5.1": 2}, []string{"gpt-5.1"}, 60, "probation:10000"},
+		{"sample_percent 0: forced throughout", cl, map[string]int{"gpt-5.1": 7}, []string{"gpt-5.1"}, 0, verifierForced},
+		{"one uncleared ID of two", cl, map[string]int{"gpt-5.1": 3}, []string{"gpt-5", "gpt-5.1"}, 10, "probation:2000"},
+	}
+	for _, c := range cases {
+		if got, _ := verifierDecide(c.cleared, c.carry, c.ids, c.pct); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// CLI-INV-179: per-ID clearing by the latest earn_after checks.
+func TestIDCleared(t *testing.T) {
+	at := func(pos int, agrees bool) verifierCheck { return verifierCheck{landed: laneOrder{Pos: pos}, agrees: agrees} }
+	cases := []struct {
+		name string
+		cs   []verifierCheck
+		want bool
+	}{
+		{"two agreeing", []verifierCheck{at(1, true), at(2, true)}, true},
+		{"one is not enough", []verifierCheck{at(1, true)}, false},
+		{"a disagreement keeps it until two fresh agreeing ones", []verifierCheck{at(1, true), at(2, false), at(3, true)}, false},
+		{"two fresh agreeing ones after it", []verifierCheck{at(1, true), at(2, false), at(3, true), at(4, true)}, true},
+		{"order is by landing, not by list", []verifierCheck{at(4, false), at(1, true), at(2, true)}, false},
+	}
+	for _, c := range cases {
+		if got := idCleared(c.cs, 2); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+// sealUnit commits an FL record by fl-gpt for a unit of commits (tip last) naming agents, with extra
+// signed fields (P12's probation and verifier_state).
+func (f *laneFix) sealUnit(commits, agents []string, extra map[string]string) string {
+	f.t.Helper()
+	key := f.keys["fl-gpt"]
+	ids := []string{"REQ-lane#FR-001"}
+	sig := ed25519.Sign(key, sampleMessage(agents, "CI-lane", ids))
+	str := func(v any) string {
+		raw, err := canonicalJSON(v)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		return string(raw)
+	}
+	x := commits[len(commits)-1]
+	p := strings.TrimSpace(uiGit(f.t, f.root, "rev-parse", commits[0]+"^1"))
+	fields := map[string]any{"schema": fastLaneRecordSchema, "commit": x, "commits": str(commits), "from": p, "base": p, "runs": str(map[string]string{}),
+		"workflow": ".github/workflows/proofbound-fast-lane.yml", "workflow_blob": "", "by": "fl-gpt", "at": "2026-12-07T00:00:00Z", "family": "openai", "model": "gpt-5",
+		"command": str([]string{"stub"}), "session": "", "records": str(map[string]string{}), "verdicts": str([]string{}), "answers": str(agentReply{Summary: "ok", Overall: "ready", Answers: []agentItem{}}),
+		"agents": str(agents), "samples": str([]flSample{{Intent: "CI-lane", Obligations: ids, Signature: hex.EncodeToString(sig)}}), "facts": str([]string{"fact"}),
+		"key": pbwarranty.Fingerprint(key.Public().(ed25519.PublicKey))}
+	for k, v := range extra {
+		fields[k] = v
+	}
+	rec, err := signRecord(fields, key)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	uiWrite(f.t, f.root, fastLaneRecordPath(x), string(rec))
+	return f.commit(lanePersonA, "", "fast lane "+x[:12])
+}
+
+// CLI-INV-178: what counts as a person check that clears an agent's ID, and the forced spot checks.
+func TestProbationChecks(t *testing.T) {
+	t.Run("a co-author's check does not count", func(t *testing.T) {
+		f := newLaneFix(t, modelPolicy(2, 0))
+		f.openedModel("claude-opus-5-5")
+		x := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-6\nCo-authored-by: bob <bob@example.com>")
+		f.keep(x) // bob co-authored it
+		if l := f.lane("ag-claude"); len(l.Pending) != 1 || l.Pending[0].Checks != 0 {
+			t.Errorf("a co-author's check counted: %+v", l.Pending)
+		}
+		f.verdict(x, "ACCEPTABLE", "carol", "carol")
+		if l := f.lane("ag-claude"); len(l.Pending) != 1 || l.Pending[0].Checks != 1 {
+			t.Errorf("calibration: an independent check did not count: %+v", l.Pending)
+		}
+	})
+	t.Run("one verdict on a multi-commit unit counts once", func(t *testing.T) {
+		f := newLaneFix(t, modelPolicy(2, 0))
+		f.openedModel("claude-opus-5-5")
+		a := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-6")
+		b := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-6")
+		f.sealUnit([]string{a, b}, []string{"ag-claude"}, nil)
+		f.verdict(b, "ACCEPTABLE", "carol", "carol")
+		if l := f.lane("ag-claude"); len(l.Pending) != 1 || l.Pending[0].Checks != 1 {
+			t.Errorf("a unit's two commits counted twice: %+v", l.Pending)
+		}
+	})
+	t.Run("two branches merged in either order end the same", func(t *testing.T) {
+		pending := func(first, second string) []pendingID {
+			f := newLaneFix(t, modelPolicy(2, 0))
+			f.openedModel("claude-opus-5-5")
+			start := strings.TrimSpace(uiGit(t, f.root, "rev-parse", "HEAD"))
+			tips := map[string]string{}
+			for _, br := range []string{"b6", "b7"} {
+				uiGit(t, f.root, "checkout", "-q", "-b", br, start)
+				x := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-"+br[1:])
+				tips[br] = f.keep(x)
+			}
+			uiGit(t, f.root, "checkout", "-q", "main")
+			for _, br := range []string{first, second} {
+				uiGit(t, f.root, "-c", "user.name=alice", "-c", "user.email=alice@example.com", "-c", "commit.gpgsign=false", "merge", "-q", "--no-ff", "--no-edit", tips[br])
+			}
+			return f.lane("ag-claude").Pending
+		}
+		one, two := pending("b6", "b7"), pending("b7", "b6")
+		if fmt.Sprint(one) != fmt.Sprint(two) || len(one) != 2 || one[0].Checks != 1 {
+			t.Errorf("merge order changed the result: %+v vs %+v", one, two)
+		}
+	})
+	t.Run("two unchecked forced spot checks pause the lane", func(t *testing.T) {
+		f := newLaneFix(t, modelPolicy(2, 0))
+		f.openedModel("claude-opus-5-5")
+		forced := map[string]string{"probation": `[{"agent":"ag-claude","ids":["claude-opus-5-6"]}]`, "verifier_state": verifierNormal}
+		x1 := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-6")
+		f.sealUnit([]string{x1}, []string{"ag-claude"}, forced)
+		wantLane(t, f.lane("ag-claude"), laneOpen, "")
+		x2 := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-6")
+		f.sealUnit([]string{x2}, []string{"ag-claude"}, forced)
+		wantLane(t, f.lane("ag-claude"), lanePaused, "2 spot checks")
+		g := newLaneFix(t, modelPolicy(2, 0))
+		g.openedModel("claude-opus-5-5")
+		plain := map[string]string{"probation": "[]", "verifier_state": verifierNormal}
+		for i := 0; i < 2; i++ {
+			y := g.agentModel(laneClaude, "ag-claude", "claude-opus-5-5")
+			g.sealUnit([]string{y}, []string{"ag-claude"}, plain)
+		}
+		wantLane(t, g.lane("ag-claude"), laneOpen, "") // neutral: unforced seals at 0% are no spot checks
+	})
+	t.Run("a later policy edit does not change a past seal's selection", func(t *testing.T) {
+		f := newLaneFix(t, modelPolicy(2, 0))
+		f.openedModel("claude-opus-5-5")
+		x := f.agentModel(laneClaude, "ag-claude", "claude-opus-5-5")
+		f.sealUnit([]string{x}, []string{"ag-claude"}, map[string]string{"probation": "[]", "verifier_state": verifierForced})
+		before := f.lane("ag-claude").Seals[0].Selected
+		f.policy(lanePolicy(2, 0)) // model checks off afterwards
+		if after := f.lane("ag-claude").Seals[0].Selected; !before || !after {
+			t.Errorf("selection: before %v, after %v", before, after)
+		}
+	})
 }

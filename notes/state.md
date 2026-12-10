@@ -6,14 +6,12 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** P12 is BUILT (owner "yes" 2026-12-09) to spec draft 3, with a Built note in
-the spec. Code: `kernel/internal/cli/models*.go` (+ wiring in fastlane*, warranty.go, track.go, UI),
-`kernel/internal/warranty` `models` (W-INV-18). Contract rows CLI-INV-176..180, W-INV-18. Tests
-`models_test.go`, `models_flow_test.go`, `warranty/models_test.go` pass, calibrated by mutations. Next:
-run `docs/releases/p12/demo-model-change.sh` to DEMO PASSED, then one non-author code round (HIGH/MED
-fixed, LOWs to `DEF-P12-CODE-LOWS-001`), ROADMAP P12 built, `make check`, push (the five planning
-commits b3f1da7..16e9cc6 are unpushed; the earlier background gate on them was stopped because it
-tested the half-built working tree).
+**Exact next action:** P12 is DONE pending the gate: built (eae6db4), code round NEEDS_WORK (0 HIGH,
+3 MED: verifier family round-trip kept old clearings, history memo key missed point-dependent inputs,
+untested probation rules) all fixed with mutation-calibrated tests; LOWs in `DEF-P12-CODE-LOWS-001`;
+demo `docs/releases/p12/demo-model-change.sh` prints DEMO PASSED. Next: `make check` green, then push
+(includes the five planning commits b3f1da7..16e9cc6). After that, the roadmap's next item (runnable
+behavior locks) needs the owner's go-ahead.
 **Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green

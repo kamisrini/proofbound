@@ -307,7 +307,13 @@ func (f *flowFix) sealStep(x, answers, key string) (int, string) {
 // sealed runs the three steps on x with a Kept stub and commits the seal (S); it returns S.
 func (f *flowFix) sealed(x string) string {
 	f.t.Helper()
-	stubVerifier(f.t, keptReply("gpt-5", "", nil))
+	return f.sealedAs(x, "gpt-5")
+}
+
+// sealedAs is sealed with the verifier reporting model.
+func (f *flowFix) sealedAs(x, model string) string {
+	f.t.Helper()
+	stubVerifier(f.t, keptReply(model, "", nil))
 	answers, code, out := f.verify(x, f.sweep(x))
 	if code != 0 {
 		f.t.Fatalf("verify: %d\n%s", code, out)

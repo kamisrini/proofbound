@@ -13,9 +13,11 @@ this note and `kernel/internal/cli/SPEC.md` CLI-INV-176..180 and W-INV-18 are wh
 - `proofbound init` writes no fast-lane policy, so "on by default for new policies via init" is
   carried by the documented policy (`docs/releases/p12/README.md`, the P12 demo), which sets
   `model_required: true`.
-- The history mode's single judgment (§4, §6) is memoized across points: a seal judged without its
-  use index, probation or verifier_state depends only on its own `S^1`, the record's bytes and the
-  verifier's key at the judging point, which key the memo.
+- The history mode's single judgment (§4, §6) is memoized across points, keyed on everything it
+  reads at the judging point: the FL record's bytes and the commit that added it, the bytes of every
+  record it cites, the verifier's declared key and the unit FIXFWD records make of it (code round M2).
+- A verifier's clearings count only from the newest run of person policy commits declaring its
+  current family (code round M1), so a change of family and back starts `strict` again.
 - A warranty `models` entry lists the declaration's well-formed IDs even when they map to no family
   (`family` ""); a malformed declaration has no entry.
 - Clone verification is `warranty verify --repo <clone>` (the existing flag); the text's `--clone`
