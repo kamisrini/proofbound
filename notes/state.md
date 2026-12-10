@@ -6,13 +6,11 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** P12 is DONE pending the gate: built (eae6db4), code round NEEDS_WORK (0 HIGH,
-3 MED: verifier family round-trip kept old clearings, history memo key missed point-dependent inputs,
-untested probation rules) all fixed with mutation-calibrated tests; LOWs in `DEF-P12-CODE-LOWS-001`;
-demo `docs/releases/p12/demo-model-change.sh` prints DEMO PASSED. The first `make check` on 73c3a60
-passed every Go test but failed one staticcheck lint (fixed in f574692). Next: `make check` green, then push
-(includes the five planning commits b3f1da7..16e9cc6). After that, the roadmap's next item (runnable
-behavior locks) needs the owner's go-ahead.
+**Exact next action:** P12 is DONE 2026-12-09: built (eae6db4), code round fixed (3 MED; LOWs in
+`DEF-P12-CODE-LOWS-001`), demo `docs/releases/p12/demo-model-change.sh` prints DEMO PASSED, gate green at
+4d5dc1e and pushed. One gate run hit a flake in `TestEmitter_PublicationFailuresAreLoud`
+(connector/checks: leftover version temp file under load; 20/20 passes alone, next run green); watch for a
+repeat. Next: the roadmap's next item (runnable behavior locks) needs the owner's go-ahead.
 **Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green
