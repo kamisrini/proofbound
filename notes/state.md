@@ -6,13 +6,13 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-10
 
-**Exact next action:** P13 (runnable behavior locks) decided 2026-12-10: the owner chose option A
-("go with recommendation"): Proofbound runs the lock and judges rewrites, the client's own agents do the
-rewriting and pay their tokens, and no model call in tests or runtime (`VD-p13-runnable-behavior-locks-2026-12-10`).
-Intent chain `BD-runnable-behavior-locks-fxip8i` → `BR-runnable-behavior-locks-xtnixl` O-1 →
-`CI-runnable-behavior-locks-915n5x`. Next: write the P13 spec `docs/plans/p13-runnable-behavior-locks-spec.md`
-(what a lock contains, lock detector power over the hunk-undo floor in `kernel/internal/cli/tests.go`, where
-it shows), then at most two non-author rounds. The decision commit is local; push with the next green gate.
+**Exact next action:** P13 (runnable behavior locks) spec `docs/plans/p13-runnable-behavior-locks-spec.md`
+is draft 3, ACCEPTED FOR BUILD after two non-author rounds (r1 NEEDS_WORK 9 HIGH 7 MED; r2 NEEDS_WORK
+4 HIGH 9 MED 4 LOW; all HIGH/MED and the definitional LOWs folded; r1 L4, L5 in `DEF-P13-SPEC-LOWS-001`).
+Decided 2026-12-10 as option A (`VD-p13-runnable-behavior-locks-2026-12-10`; intent
+`CI-runnable-behavior-locks-915n5x`). Next: the owner's go-ahead to build (CLI-INV-181..187, W-INV-19),
+then one code round, the demo `docs/releases/p13/demo-behavior-lock.sh`, `make check`, push. The P13
+decision and spec commits are local; push with the next green gate.
 
 **P12 is done 2026-12-09:** built (eae6db4), code round fixed (LOWs `DEF-P12-CODE-LOWS-001`), demo prints
 DEMO PASSED, gate green at 4d5dc1e and pushed. One gate run hit a flake in
