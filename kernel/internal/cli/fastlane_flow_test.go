@@ -41,7 +41,16 @@ type flowFix struct {
 	ledger  *store.Store
 	m0, x   string
 	lines   int
+	// model, when set, is the Model: trailer of addLine's commits (P12).
+	model string
 }
+
+// flowFixModel and flowFixRequired set newFlowFixWith's agent model and model checks (P12 tests;
+// never parallel).
+var (
+	flowFixModel    string
+	flowFixRequired bool
+)
 
 var flowKeyNames = []string{"alice", "bob", "carol", "ag-claude", "ag-codex", "fl-gpt", "fl-claude", "fl-rogue", "stranger"}
 
@@ -59,7 +68,7 @@ func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("FL_MARKER", "")
-	f := &flowFix{laneFix: &laneFix{t: t, root: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, ssh: map[string]string{}}, keyFile: map[string]string{}}
+	f := &flowFix{laneFix: &laneFix{t: t, root: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, ssh: map[string]string{}}, keyFile: map[string]string{}, model: flowFixModel}
 	root := f.root
 	uiGit(t, root, "init", "-q", "-b", "main")
 	if err := initKit(ctx, root, "speckit", "alice", io.Discard); err != nil {
@@ -93,7 +102,11 @@ func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
 		}
 	}
 	uiWrite(t, root, ".github/workflows/proofbound-fast-lane.yml", "name: proofbound fast lane\n")
-	uiWrite(t, root, fastLanePath, flowPolicy(pct))
+	policy := flowPolicy(pct)
+	if flowFixRequired {
+		policy = strings.Replace(policy, `"earn_after"`, `"model_required":true,"earn_after"`, 1)
+	}
+	uiWrite(t, root, fastLanePath, policy)
 	uiWrite(t, root, testsConfigPath, flowTestsJSON+"\n")
 	uiWrite(t, root, "specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: The script MUST print each number it was asked to print.\n")
 	uiWrite(t, root, "specs/001-export/tasks.md", "- [ ] T001 print numbers\n")
@@ -126,7 +139,11 @@ func (f *flowFix) addLine(ident, signer string) string {
 	body, _ := os.ReadFile(filepath.Join(f.root, "src", "a.sh"))
 	uiWrite(f.t, f.root, "src/a.sh", string(body)+fmt.Sprintf("echo %d\n", n))
 	uiWrite(f.t, f.root, fmt.Sprintf("tests/c%d.sh", n), fmt.Sprintf("sh src/a.sh | grep -qx %d\n", n))
-	return f.commit(ident, signer, fmt.Sprintf("print %d\n\nIntent: sdd:001-export", n))
+	msg := fmt.Sprintf("print %d\n\nIntent: sdd:001-export", n)
+	if f.model != "" {
+		msg += "\nModel: " + f.model
+	}
+	return f.commit(ident, signer, msg)
 }
 
 func (f *flowFix) sync() {

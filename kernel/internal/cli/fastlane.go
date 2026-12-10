@@ -64,16 +64,6 @@ var modelFamilies = []modelFamily{
 	{Name: "google", Markers: []string{"gemini"}, Models: []string{"gemini"}},
 }
 
-// knownFamily reports whether name is a family of the table.
-func knownFamily(name string) bool {
-	for _, f := range modelFamilies {
-		if f.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
 // markerFamily is the family a git identity's agent marker names: "" when it names a coding agent
 // with no family (Copilot, Cursor, Devin, Aider, Windsurf, [bot], Amazon Q) or markers of two
 // families, and ok false when it names no coding agent at all.
@@ -142,6 +132,9 @@ type fastLanePolicy struct {
 	EarnAfterRaw     *int         `json:"earn_after,omitempty"`
 	MaxLinesRaw      *int         `json:"max_changed_lines,omitempty"`
 	SamplePercentRaw *int         `json:"sample_percent,omitempty"`
+	// P12 (CLI-INV-176, CLI-INV-177): the opt-in point and the repository's family map.
+	ModelRequired bool                `json:"model_required,omitempty"`
+	ModelFamilies map[string][]string `json:"model_families,omitempty"`
 	// Filled from the raw values (or their defaults) by parseFastLanePolicy.
 	EarnAfter     int `json:"-"`
 	MaxLines      int `json:"-"`
@@ -149,6 +142,16 @@ type fastLanePolicy struct {
 	// Blob is the policy file's blob id, Commit the commit that last set it (a person's).
 	Blob   string `json:"-"`
 	Commit string `json:"-"`
+	// models is the effective family table (built-in plus model_families).
+	models modelTable
+}
+
+// modelTable is the policy's effective family table (the built-in one for a zero policy).
+func (p *fastLanePolicy) modelTable() modelTable {
+	if p == nil || p.models.fams == nil {
+		return builtinModelTable()
+	}
+	return p.models
 }
 
 // verifier is the policy's verifier entry for key, nil when it lists none.
@@ -207,6 +210,13 @@ func parseFastLanePolicy(raw []byte) (fastLanePolicy, error) {
 	if len(p.Verifiers) == 0 {
 		return bad("it lists no verifier")
 	}
+	table, err := buildModelTable(p.ModelFamilies)
+	if err != nil {
+		return bad("%v", err)
+	}
+	p.models = table
+	knownFamily := func(name string) bool { return name != aliasFamily && table.known(name) }
+	familyNames := table.names
 	seen := map[string]bool{}
 	for _, v := range p.Verifiers {
 		switch {
@@ -255,14 +265,6 @@ func parseFastLanePolicy(raw []byte) (fastLanePolicy, error) {
 		return bad("sample_percent must be 0..100")
 	}
 	return p, nil
-}
-
-func familyNames() string {
-	var names []string
-	for _, f := range modelFamilies {
-		names = append(names, f.Name)
-	}
-	return strings.Join(names, ", ")
 }
 
 // fastLaneSigs memoizes signaturesAt over a point's whole history, by repository and point: a lane,

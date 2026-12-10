@@ -541,6 +541,12 @@ func issuerWords(ctx context.Context, repo string, f pbwarranty.File) string {
 // verdict gets its kind, a fast-lane one its verifier key, family and FL record (by digest, at HEAD).
 // A body citing none keeps its v1 or v2 form, byte for byte.
 func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) error {
+	// P12 (W-INV-18): a covered agent-signed commit's declared model also makes the body v3.
+	head, err := resolveCommit(ctx, root, "HEAD")
+	if err != nil {
+		return err
+	}
+	b.Models = warrantyModels(ctx, root, head, *b)
 	fast := false
 	for _, v := range b.Verdicts {
 		fast = fast || isVerifierKey(pbwarranty.KeyName(v.DeclaredReviewer))
@@ -548,27 +554,26 @@ func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) erro
 	for _, r := range b.Reviews {
 		fast = fast || isVerifierKey(pbwarranty.KeyName(r.DeclaredReviewer))
 	}
-	if !fast {
+	if !fast && b.Models == nil {
 		return nil
 	}
-	head, err := resolveCommit(ctx, root, "HEAD")
-	if err != nil {
-		return err
-	}
 	rel := fastLaneRecordPath(b.Commit)
-	data := headBlob(ctx, root, head, rel)
-	if data == nil {
-		return fmt.Errorf("warranty: a fast-lane verdict of %s has no %s at HEAD", b.Commit[:12], rel)
-	}
-	fields, err := verifyRecord(data, fastLaneRecordSchema, declaredKeys(ctx, root, head))
-	if err != nil {
-		return fmt.Errorf("warranty: %s does not verify: %v", rel, err)
+	var data []byte
+	var fields map[string]string
+	if fast {
+		data = headBlob(ctx, root, head, rel)
+		if data == nil {
+			return fmt.Errorf("warranty: a fast-lane verdict of %s has no %s at HEAD", b.Commit[:12], rel)
+		}
+		if fields, err = verifyRecord(data, fastLaneRecordSchema, declaredKeys(ctx, root, head)); err != nil {
+			return fmt.Errorf("warranty: %s does not verify: %v", rel, err)
+		}
 	}
 	b.Kinds = nil
 	add := func(path, reviewer string) {
 		k := pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindPerson}
 		if name := pbwarranty.KeyName(reviewer); isVerifierKey(name) {
-			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}, Precedents: flPrecedentIDs(fields)}
+			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}, Precedents: flPrecedentIDs(fields), Model: fields["model"]}
 		}
 		b.Kinds = append(b.Kinds, k)
 	}
@@ -614,8 +619,71 @@ func warrantyKindsProblem(ctx context.Context, repo string, b pbwarranty.Body) s
 		if strings.Join(flPrecedentIDs(fields), ",") != strings.Join(k.Precedents, ",") {
 			return "the fast-lane record " + k.FLRecord.Path + " does not name the precedents the warranty lists"
 		}
+		if fields["model"] != k.Model {
+			return "the fast-lane record " + k.FLRecord.Path + " names another model than the warranty"
+		}
+	}
+	if b.Schema == pbwarranty.SchemaV3 {
+		// W-INV-18: exactly the covered agent-signed commits' declarations, as the clone holds them.
+		want, _ := json.Marshal(warrantyModels(ctx, repo, head, b))
+		got, _ := json.Marshal(b.Models)
+		if string(want) != string(got) {
+			return "the warranty's models are not the declarations of its covered agent-signed commits in this clone"
+		}
 	}
 	return ""
+}
+
+// warrantyModels is W-INV-18's list: one entry per covered commit (the warranted one and any it
+// covers) that an ag- key signed, verified at head, with a well-formed Model: trailer; family is
+// modelOf over the effective table at the exported commit. Nil when there is none.
+func warrantyModels(ctx context.Context, root, head string, b pbwarranty.Body) []pbwarranty.ModelEntry {
+	sigs := historySignatures(ctx, root, head)
+	table := builtinModelTable()
+	if p, found, err := fastLanePolicyAt(ctx, root, b.Commit); found && err == nil {
+		table = p.modelTable()
+	}
+	covered := append([]string{b.Commit}, b.Covers...)
+	sort.Strings(covered)
+	var out []pbwarranty.ModelEntry
+	for i, c := range covered {
+		if i > 0 && covered[i-1] == c {
+			continue
+		}
+		if s := sigs[c]; s[0] != sigVerified || !strings.HasPrefix(s[1], "ag-") {
+			continue // an unsigned commit's trailer is never in it
+		}
+		value, n, _, _ := modelTrailer(gitOutput(ctx, root, "log", "-1", "--format=%B", c))
+		ids := declaredIDs(value)
+		if n != 1 || ids == nil {
+			continue
+		}
+		out = append(out, pbwarranty.ModelEntry{Commit: c, IDs: ids, Family: modelOf(value, table, true).Family, Source: pbwarranty.ModelSourceDeclared})
+	}
+	return out
+}
+
+// declaredIDs is a Model: value's IDs, lowercased, sorted and unique; nil unless 1 to 8 IDs, each
+// in the grammar.
+func declaredIDs(value string) []string {
+	parts := strings.Split(value, ",")
+	if strings.TrimSpace(value) == "" || len(parts) > 8 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var ids []string
+	for _, p := range parts {
+		id := strings.ToLower(strings.TrimSpace(p))
+		if !modelIDRE.MatchString(id) {
+			return nil
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // kindWords is the verify line's kinds: each cited review's id and kind (a v1 or v2 body's by its
@@ -630,6 +698,9 @@ func kindWords(b pbwarranty.Body) string {
 		if w == v.VerdictID+":"+pbwarranty.KindFastLane {
 			w += "(" + printableUnit(pbwarranty.KeyName(v.DeclaredReviewer))
 			for _, k := range b.Kinds {
+				if k.Artifact == v.ArtifactPath && k.Model != "" {
+					w += "; model " + printableUnit(k.Model)
+				}
 				if k.Artifact == v.ArtifactPath && len(k.Precedents) > 0 {
 					w += "; precedents " + printableUnit(strings.Join(k.Precedents, " "))
 				}
@@ -638,5 +709,18 @@ func kindWords(b pbwarranty.Body) string {
 		}
 		out = append(out, w)
 	}
-	return strings.Join(out, ",")
+	words := strings.Join(out, ",")
+	// W-INV-18: each covered agent commit's model, as its signed commit declares it.
+	var ms []string
+	for _, m := range b.Models {
+		w := m.Commit[:12] + ":" + strings.Join(m.IDs, "+")
+		if m.Family != "" {
+			w += "(" + m.Family + ")"
+		}
+		ms = append(ms, w+"/"+m.Source)
+	}
+	if len(ms) > 0 {
+		words += " models=" + strings.Join(ms, ",")
+	}
+	return words
 }

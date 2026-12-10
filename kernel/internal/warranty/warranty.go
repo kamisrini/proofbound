@@ -51,7 +51,26 @@ type ReviewKind struct {
 	// Precedents are the ids of the standing precedents the fast-lane unit used (W-INV-17), sorted
 	// and unique; absent when it used none, and never on a person's review.
 	Precedents []string `json:"precedents,omitempty"`
+	// Model is the fast-lane verifier's reported model (W-INV-18); never on a person's review.
+	Model string `json:"model,omitempty"`
 }
+
+// ModelEntry is one covered agent-signed commit's declared model (W-INV-18): its normalized IDs, the
+// family they map to at the exported commit ("" when none or several), and where it came from.
+type ModelEntry struct {
+	Commit string   `json:"commit"`
+	IDs    []string `json:"ids"`
+	Family string   `json:"family"`
+	Source string   `json:"source"`
+}
+
+// ModelSourceDeclared is the only source P12 records: a signed commit's Model: trailer.
+const ModelSourceDeclared = "declared"
+
+var (
+	modelIDRE     = regexp.MustCompile(`^[a-z0-9._:/@\[\]-]{1,128}$`)
+	modelFamilyRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+)
 
 // precedentIDRE is a standing precedent's id (the CLI's `precedent set`).
 var precedentIDRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -92,6 +111,9 @@ type Body struct {
 	Records      []RecordRef `json:"records,omitempty"`
 	// v3 only (W-INV-16): one kind per cited review and verdict, sorted by artifact path.
 	Kinds []ReviewKind `json:"kinds,omitempty"`
+	// v3 only (W-INV-18): the declared model of every covered agent-signed commit that declares one,
+	// sorted by commit and never empty.
+	Models []ModelEntry `json:"models,omitempty"`
 }
 
 // Signature is the ed25519 public key and signature, both hex.
@@ -173,18 +195,21 @@ func checkV2Fields(b Body) error {
 		}
 	}
 	if b.Schema == Schema {
-		if b.Covers != nil || b.Dropped != nil || b.FixFwdRecord != nil || b.Records != nil || b.Kinds != nil {
+		if b.Covers != nil || b.Dropped != nil || b.FixFwdRecord != nil || b.Records != nil || b.Kinds != nil || b.Models != nil {
 			return errors.New("a v1 body carries a v2 field")
 		}
 		return nil
 	}
 	switch b.Schema {
 	case SchemaV2:
-		if b.Kinds != nil {
-			return errors.New("a v2 body carries kinds, a v3 field")
+		if b.Kinds != nil || b.Models != nil {
+			return errors.New("a v2 body carries kinds or models, v3 fields")
 		}
 	case SchemaV3:
 		if err := checkKinds(b); err != nil {
+			return err
+		}
+		if err := checkModels(b.Models); err != nil {
 			return err
 		}
 	default:
@@ -470,12 +495,15 @@ func checkKinds(b Body) error {
 		name := KeyName(who)
 		switch k.Kind {
 		case KindPerson:
-			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
+			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || k.Model != "" || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
 				return fmt.Errorf("%s is not a person's review", k.Artifact)
 			}
 		case KindFastLane:
 			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family == "" || k.FLRecord == nil || k.FLRecord.Path == "" || !hex64RE.MatchString(k.FLRecord.SHA256) {
 				return fmt.Errorf("%s is not a fast-lane review by its verifier key", k.Artifact)
+			}
+			if k.Model != "" && !printableModel(k.Model) {
+				return fmt.Errorf("%s names a model that is not printable text of at most 256 bytes", k.Artifact)
 			}
 			if k.Precedents != nil && len(k.Precedents) == 0 {
 				return fmt.Errorf("%s names an empty precedent list", k.Artifact)
@@ -504,4 +532,48 @@ func KindOf(b Body, artifact, reviewer string) string {
 		return KindFastLane
 	}
 	return KindPerson
+}
+
+// checkModels is W-INV-18's shape: absent, or a non-empty list sorted by unique 40-hex commit, each
+// with 1 to 8 valid model IDs, a family name or "", and the source "declared".
+func checkModels(ms []ModelEntry) error {
+	if ms == nil {
+		return nil
+	}
+	if len(ms) == 0 {
+		return errors.New("models is an empty list")
+	}
+	for i, m := range ms {
+		if !commitRE.MatchString(m.Commit) || (i > 0 && ms[i-1].Commit >= m.Commit) {
+			return errors.New("models is not sorted by unique 40-hex commits")
+		}
+		if len(m.IDs) == 0 || len(m.IDs) > 8 {
+			return fmt.Errorf("the model of %s names %d IDs, not 1 to 8", m.Commit, len(m.IDs))
+		}
+		for _, id := range m.IDs {
+			if !modelIDRE.MatchString(id) {
+				return fmt.Errorf("the model of %s names an invalid ID", m.Commit)
+			}
+		}
+		if m.Family != "" && !modelFamilyRE.MatchString(m.Family) {
+			return fmt.Errorf("the model of %s names an invalid family", m.Commit)
+		}
+		if m.Source != ModelSourceDeclared {
+			return fmt.Errorf("the model of %s has source %q, not %q", m.Commit, m.Source, ModelSourceDeclared)
+		}
+	}
+	return nil
+}
+
+// printableModel is a reported model a body may carry: non-empty printable ASCII, at most 256 bytes.
+func printableModel(s string) bool {
+	if len(s) > 256 {
+		return false
+	}
+	for _, r := range s {
+		if r < 0x20 || r > 0x7e {
+			return false
+		}
+	}
+	return true
 }

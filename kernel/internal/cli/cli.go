@@ -1139,6 +1139,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		// The same exceptions as the Audit room: a verified signed outcome closes one (review M1).
 		attachOutcomes(ctx, root, &rep)
 		tr := computeTrack(ctx, root, rep)
+		tr.Verifiers = verifierLines(ctx, root, ledger, rep.Head, rep.Lanes)
 		if len(args) == 4 {
 			return writeTrackJSON(output, tr)
 		}

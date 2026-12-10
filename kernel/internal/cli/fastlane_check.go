@@ -195,7 +195,13 @@ func cleanBaseMerge(ctx context.Context, root, c, base string) bool {
 	if len(f) != 3 || !isAncestor(ctx, root, f[1], base) && !isAncestor(ctx, root, f[2], base) {
 		return false
 	}
-	bases := strings.Fields(gitOutput(ctx, root, "merge-base", "--all", f[1], f[2]))
+	return mergeTreeClean(ctx, root, c, f[1], f[2])
+}
+
+// mergeTreeClean reports whether c's tree is exactly the tree git writes for merging p1 and p2 when
+// every path resolves without a content merge, with one merge base.
+func mergeTreeClean(ctx context.Context, root, c, p1, p2 string) bool {
+	bases := strings.Fields(gitOutput(ctx, root, "merge-base", "--all", p1, p2))
 	if len(bases) != 1 {
 		return false
 	}
@@ -211,7 +217,7 @@ func cleanBaseMerge(ctx context.Context, root, c, base string) bool {
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err
 	}
-	if _, err := withIndex("read-tree", "-m", "-i", "--aggressive", bases[0], f[1], f[2]); err != nil {
+	if _, err := withIndex("read-tree", "-m", "-i", "--aggressive", bases[0], p1, p2); err != nil {
 		return false
 	}
 	if unmerged, err := withIndex("ls-files", "-u"); err != nil || unmerged != "" {
@@ -238,7 +244,7 @@ func (s *signedRange) judgeSeal(ctx context.Context, x, verifier string, withRan
 			return why
 		}
 		s.sealInner[key] = "being judged"
-		why := s.judgeSealOnce(ctx, x, verifier, false)
+		why := s.historyJudged(ctx, x, verifier)
 		s.sealInner[key] = why
 		return why
 	}
@@ -338,7 +344,7 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 	if why := fastLaneIndependence(ctx, root, e.Lanes, e.Policy, u, draftOwners(e.Draft), *v); why != "" {
 		return "not independent: " + why
 	}
-	if fields["family"] != v.ModelFamily || modelFamilyOf(fields["model"]) != v.ModelFamily {
+	if fields["family"] != v.ModelFamily || verifierModelProblem(e.Policy, fields["model"], v.ModelFamily) != "" {
 		return "its model " + printableUnit(fields["model"]) + " is not of the verifier's family " + v.ModelFamily
 	}
 	var agents []string
@@ -358,6 +364,9 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 	// paused or closed by production truth, so a failure attributed on the default branch stops the
 	// agent's queued fast-lane PRs at their next check.
 	if why := productionAtBase(withProdOwners(ctx, s.ledger), s.root, s.base, u.Agents); why != "" {
+		return why
+	}
+	if why := s.p12SealProblem(ctx, x, fields, lanePoint, e, u); why != "" {
 		return why
 	}
 	return s.judgePrecedents(ctx, x, fields, lanePoint, e, areaDecisions, hunks)

@@ -241,7 +241,7 @@ func replySession(out []byte) string {
 
 // keptReason is §4.2's reply rule (round 1 M4, M5): "" when every question is answered (none missing,
 // none extra) with its Kept answer, overall ready, Seen all, and a model of the declared family.
-func keptReason(a flAnswers, qs []agentQuestion, verifier flVerifier) string {
+func keptReason(a flAnswers, qs []agentQuestion, verifier flVerifier, p *fastLanePolicy) string {
 	answered := map[string]agentItem{}
 	for _, it := range a.Answer.Answers {
 		answered[it.Question] = it
@@ -263,10 +263,8 @@ func keptReason(a flAnswers, qs []agentQuestion, verifier flVerifier) string {
 		return "its overall view is " + strings.ReplaceAll(a.Answer.Overall, "_", " ")
 	case a.Seen != "all":
 		return "it read only " + a.Seen + " of the change"
-	case modelFamilyOf(a.Model) != verifier.ModelFamily:
-		return fmt.Sprintf("it reported model %q, which is not of the declared family %s", printableUnit(a.Model), verifier.ModelFamily)
 	}
-	return ""
+	return verifierModelProblem(p, a.Model, verifier.ModelFamily)
 }
 
 // verifierAsk runs the verifier's command on the draft's questions, the diff as untrusted data.
@@ -346,7 +344,7 @@ func fastLaneVerify(ctx context.Context, env flEnv, u flUnit, a fastLaneArgs, ou
 	case ans.Session != "" && unitSessions(ctx, root, u)[ans.Session]:
 		return exitWith(exitNotIndependent, "fast lane: not independent: the verifier's session %s wrote the change", short(ans.Session, 12))
 	default:
-		if why := keptReason(ans, qs, verifier); why != "" {
+		if why := keptReason(ans, qs, verifier, e.Policy); why != "" {
 			ans.Outcome, ans.Why = "declined", why
 		}
 	}
@@ -470,7 +468,7 @@ func fastLaneSeal(ctx context.Context, env flEnv, u flUnit, a fastLaneArgs, outp
 	if _, err := checkAgentAnswer(&checked, qs, changeAddedLines(lines)); err != nil {
 		return declined(output, err.Error())
 	}
-	if why := keptReason(ans, qs, *verifier); why != "" {
+	if why := keptReason(ans, qs, *verifier, e.Policy); why != "" {
 		return declined(output, why)
 	}
 	key, err := loadSigningKey(ctx)
@@ -594,6 +592,11 @@ func fastLaneFiles(ctx context.Context, root string, u flUnit, e flEligibility, 
 	if len(e.Precedents) > 0 {
 		// Only a unit a precedent stood in for names any, so a P9 record keeps its form byte for byte.
 		fields["precedents"] = str(e.Precedents)
+	}
+	if e.Policy.ModelRequired {
+		// P12 (§3.3, §4): only a seal under model checks carries these, so an older record keeps its form.
+		fields["probation"] = probationField(e.Lanes, u)
+		fields["verifier_state"] = verifierStateAt(ctx, root, e.ledger, e.Point, verifier.Key, verifierModelIDs(ans.Model), e.Policy)
 	}
 	if err != nil {
 		return nil, nil, err

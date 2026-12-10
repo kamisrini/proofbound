@@ -35,6 +35,8 @@ const (
 	closeRevert    = "revert"
 	// closeProduction is P11's closing event 6: a live attribution on one of the agent's commits.
 	closeProduction = "production"
+	// closeModel is P12's closing event 7: an in-scope commit declares an unknown or foreign model.
+	closeModel = "model"
 )
 
 // laneOrder orders reviews and events (round 1 M6): by the position, in first-parent history, of the
@@ -52,6 +54,9 @@ type laneEvent struct {
 	Order   laneOrder `json:"-"`
 	// Landed is the order of the commit that brought it in: what "after the seal" compares (§5).
 	Landed laneOrder `json:"-"`
+	// noFlag marks a person's re-declaration of the key's family (P12 §3.1): it resets the lane but
+	// never flags earlier seals.
+	noFlag bool
 }
 
 // laneVerdict is one counting person verdict on one of the agent's commits (the earning rule).
@@ -76,8 +81,12 @@ type laneSeal struct {
 	Flagged  bool     `json:"sealed_by_a_lane_since_closed"`
 	Path     string   `json:"record"`
 	Agents   []string `json:"agents"`
-	order    laneOrder
-	fields   map[string]string
+	// VerifierState is the seal's P12 verifier_state field, "" out of scope (CLI-INV-179).
+	VerifierState string `json:"verifier_state,omitempty"`
+	// Probation is the seal's P12 probation field (the agents' pending IDs), "" out of scope.
+	Probation string `json:"probation,omitempty"`
+	order     laneOrder
+	fields        map[string]string
 }
 
 // agentLane is one agent key's lane at a point.
@@ -99,6 +108,28 @@ type agentLane struct {
 	earning     []laneVerdict
 	// prodPause is why open suspects in production pause the lane (P11 §5), "" when none do.
 	prodPause string
+	// P12 (CLI-INV-178, CLI-INV-180): the latest declared model of its commits, its state (known,
+	// unknown, or the scope before or off), its source, and the IDs pending person checks.
+	Model       string      `json:"model,omitempty"`
+	ModelState  string      `json:"model_state,omitempty"`
+	ModelSource string      `json:"model_source,omitempty"`
+	ModelOffAt  string      `json:"model_checks_off_since,omitempty"`
+	Pending     []pendingID `json:"pending,omitempty"`
+	cleared     map[string]bool
+}
+
+// pendingID is an agent's model ID not yet cleared, with the distinct changes checked so far.
+type pendingID struct {
+	ID     string `json:"id"`
+	Checks int    `json:"checks"`
+}
+
+// modelEntry is one commit of an agent key's model history (P12 §1.2).
+type modelEntry struct {
+	Commit, Key, Scope  string
+	Info                modelInfo
+	Clean               bool // a clean merge: no model of its own
+	Config, Attestation string
 }
 
 // laneReport is every lane at one point.
@@ -112,6 +143,11 @@ type laneReport struct {
 	pos     map[string]laneOrder
 	// person maps a commit to the verified person verdicts on it (for checked spot checks).
 	person map[string][]laneVerdict
+	// P12: each agent commit's declared model, the scope at the point, and the independent person
+	// verdicts (P9's earning rule, any status) on each reviewed commit.
+	models map[string]*modelEntry
+	scope  *modelScope
+	indep  map[string][]laneVerdict
 }
 
 // lane is the lane of key at the report's point, nil when the policy lists no such agent.
@@ -302,7 +338,7 @@ func recordRejects(ctx context.Context, root string, h histRecord, keysAt func(s
 
 // computeLanesAt is computeLanes without the memo.
 func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, owners ...ownersOf) *laneReport {
-	rep := &laneReport{Point: x, Lanes: []agentLane{}, person: map[string][]laneVerdict{}}
+	rep := &laneReport{Point: x, Lanes: []agentLane{}, person: map[string][]laneVerdict{}, models: map[string]*modelEntry{}, indep: map[string][]laneVerdict{}}
 	policy, found, err := fastLanePolicyAt(ctx, root, x)
 	switch {
 	case !found:
@@ -380,6 +416,35 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 			l.Events = append(l.Events, e)
 		}
 	}
+	// P12 (§1.2): every agent key's model history, with each commit's scope at X.
+	table := policy.modelTable()
+	if len(lanes) > 0 {
+		rep.scope = newModelScope(ctx, root, x, rep.sigs, rep.pos)
+		for _, rec := range strings.Split(gitOutput(ctx, root, "log", "--format=%H%x00%P%x00%B%x1e", x), "\x1e") {
+			f := strings.SplitN(strings.TrimLeft(rec, "\n"), "\x00", 3)
+			if len(f) != 3 || len(f[0]) != 40 {
+				continue
+			}
+			k := rep.sigs[f[0]]
+			if k[0] != sigVerified || lanes[k[1]] == nil {
+				continue
+			}
+			e := &modelEntry{Commit: f[0], Key: k[1], Scope: rep.scope.commitScope(f[0]), Info: declaredModel(f[2], table)}
+			_, _, e.Config, e.Attestation = modelTrailer(f[2])
+			if len(strings.Fields(f[1])) > 1 && cleanMerge(ctx, root, f[0]) {
+				e.Clean = true
+			}
+			rep.models[f[0]] = e
+		}
+	}
+	modelRelevant := func(r string) bool { return rep.models[r] != nil }
+	modelEarns := func(r string, l *agentLane) bool {
+		e := rep.models[r]
+		if e == nil || e.Scope != scopeIn {
+			return true
+		}
+		return !e.Clean && e.Info.State == modelKnown && e.Info.Family == l.Family
+	}
 	// The fast-lane seals at the point, so a person's verdict on one is an override or a spot check.
 	seals := pointSeals(ctx, root, x, policy, keysAt(x))
 	sealed := map[string]*laneSeal{}
@@ -426,14 +491,19 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 				closeLanes(closingLanes(r), laneEvent{Kind: kind, Commit: h.commit, Subject: r, Words: words, Order: o, Landed: order})
 			}
 			// Earning (round 1 M2): a verified person's key declared at the record's parent, independent
-			// of the commit, on one of the agent's commits; an unverifiable ACCEPTABLE never earns.
-			if l := earningLane(r); verified && l != nil {
+			// of the commit, on one of the agent's commits; an unverifiable ACCEPTABLE never earns. P12
+			// (§3.2): an in-scope commit earns only with a known model of the key's declared family.
+			l := earningLane(r)
+			if verified && (l != nil || sealed[r] != nil || modelRelevant(r)) {
 				var specOwners []string
 				for _, of := range owners {
 					specOwners = append(specOwners, of(r)...)
 				}
 				if _, wrote := laneRoles(ctx, root, rep.sigs, r, specOwners)[name]; !wrote {
-					l.earning = append(l.earning, lv)
+					rep.indep[r] = append(rep.indep[r], lv)
+					if l != nil && modelEarns(r, l) {
+						l.earning = append(l.earning, lv)
+					}
 				}
 			}
 		case (strings.HasPrefix(base, "AREA-") || strings.HasPrefix(base, "TESTS-")) && strings.HasSuffix(base, ".json"):
@@ -529,6 +599,8 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 			closeLanes(closingLanes(a.To), laneEvent{Kind: closeProduction, Commit: a.Landed, Subject: a.To, Words: fmt.Sprintf("%s broke %s in production (%s)", a.out.Kind, short(a.To, 12), a.Name), Order: at, Landed: at})
 		}
 	}
+	// P12 event 7 (§3.1) and the agent's cleared and pending IDs (§3.3).
+	rep.modelLanes(ctx, root, lanes, sealed)
 	// The seals: counted, checked, flagged.
 	for i := range seals {
 		s := &seals[i]
@@ -565,8 +637,9 @@ func computeLanesAt(ctx context.Context, root, x string, promises promisesAt, ow
 				continue
 			}
 			for _, e := range l.Events {
-				// After merge (round 1 M2): a closing event that lands after S flags, never voids.
-				if e.Landed.after(s.order) {
+				// After merge (round 1 M2): a closing event that lands after S flags, never voids; a
+				// person's re-declaration of the family never flags (P12 §3.1).
+				if !e.noFlag && e.Landed.after(s.order) {
 					s.Flagged = true
 				}
 			}
@@ -647,7 +720,7 @@ func pointSeals(ctx context.Context, root, x string, policy fastLanePolicy, keys
 		if err != nil || !isVerifierKey(fields["by"]) || fastLaneRecordPath(fields["commit"]) != p {
 			continue
 		}
-		s := laneSeal{Commit: fields["commit"], Verifier: fields["by"], Family: fields["family"], Model: fields["model"], Path: p, fields: fields}
+		s := laneSeal{Commit: fields["commit"], Verifier: fields["by"], Family: fields["family"], Model: fields["model"], Path: p, fields: fields, VerifierState: fields["verifier_state"], Probation: fields["probation"]}
 		_ = json.Unmarshal([]byte(fields["commits"]), &s.Commits)
 		_ = json.Unmarshal([]byte(fields["agents"]), &s.Agents)
 		s.S = strings.TrimSpace(firstLine(gitOutput(ctx, root, "log", "--diff-filter=A", "--format=%H", x, "--", p)))

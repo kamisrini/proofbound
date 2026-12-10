@@ -68,6 +68,10 @@ type flEligibility struct {
 	// Precedents are the standing precedents that stood in for a question (P10 §4.1), sorted by kind,
 	// path and lines; their use index is set by the seal.
 	Precedents []flPrecedentUse
+	// Point and ledger are where the lanes were computed (S^1) and the store they read, for P12's
+	// verifier_state.
+	Point  string
+	ledger *store.Store
 }
 
 // flPoints are the pinned points of §3.1: P (the unit's oldest commit's parent), B (the base the CI
@@ -269,6 +273,7 @@ func fastLaneEligible(ctx context.Context, env flEnv, u flUnit, pts flPoints, la
 	}
 	e.Policy = &policy
 	e.Lanes = computeLanes(ctx, root, lanePoint, env.promises, env.owners(ctx)...)
+	e.Point, e.ledger = lanePoint, env.ledger
 	agents := map[string]bool{}
 	for _, c := range u.Commits {
 		k, why := laneOfCommit(ctx, root, e.Lanes, c)

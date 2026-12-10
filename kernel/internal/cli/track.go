@@ -62,6 +62,8 @@ type trackReport struct {
 	// Lanes are each agent key's fast lane at HEAD with its fast-lane counts (P9 §6), absent where
 	// the repository does not use the fast lane.
 	Lanes []agentLane `json:"lanes,omitempty"`
+	// Verifiers are the fast-lane verifiers' model standing under model checks (P12 §5); absent when off.
+	Verifiers []verifierLine `json:"verifiers,omitempty"`
 }
 
 // reviewStatus is a claimed commit's review at HEAD: ACCEPTABLE, NEEDS_WORK (any verdict), or "" when
@@ -242,6 +244,16 @@ func writeTrack(w io.Writer, tr trackReport) error {
 		for _, l := range tr.Lanes {
 			if err := p("  %s (%s): %s — %s\n    fast-lane %d, overridden %d, spot-checked %d, unchecked spot checks %d; kept person reviews in the current run %d of %d\n",
 				printableUnit(l.Key), l.Family, l.State, printableUnit(l.Why), l.FastLane, l.Overridden, l.SpotChecked, l.Unchecked, l.Kept, l.Need); err != nil {
+				return err
+			}
+			if w := laneModelWords(l); w != "" {
+				if err := p("    %s\n", w); err != nil {
+					return err
+				}
+			}
+		}
+		for _, v := range tr.Verifiers {
+			if err := p("  verifier %s (%s): %s\n", printableUnit(v.Key), v.Family, verifierWords(v)); err != nil {
 				return err
 			}
 		}

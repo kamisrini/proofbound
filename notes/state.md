@@ -6,15 +6,15 @@ As of: 2026-12-09
 
 ## Resume — 2026-12-09
 
-**Exact next action:** build P12 to `docs/plans/p12-model-change-awareness-spec.md` draft 3 (accepted
-for build 2026-12-09 after two non-author rounds: r1 4 HIGH 8 MED, r2 2 HIGH 10 MED, all folded in; r2
-L4 in `DEF-P12-SPEC-LOWS-001`). Ask the owner before starting the build (planning vs building). Key
-shape: `Model:` trailer; opt-in `model_required` (owner, VD amended 97b0a3e); one normalizer `modelOf`
-over the built-in table plus `model_families`; closing event 7; pending IDs cleared by independent
-checks on 2 distinct changes; verifier `strict`/`probation`/`normal` at `S^1`; v3 warranty `models`.
-Contract rows CLI-INV-176..180 and W-INV-18. Then one code round and the demo
-`docs/releases/p12/demo-model-change.sh`.
-**Immediate blockers:** none.
+**Exact next action:** P12 is BUILT (owner "yes" 2026-12-09) to spec draft 3, with a Built note in
+the spec. Code: `kernel/internal/cli/models*.go` (+ wiring in fastlane*, warranty.go, track.go, UI),
+`kernel/internal/warranty` `models` (W-INV-18). Contract rows CLI-INV-176..180, W-INV-18. Tests
+`models_test.go`, `models_flow_test.go`, `warranty/models_test.go` pass, calibrated by mutations. Next:
+run `docs/releases/p12/demo-model-change.sh` to DEMO PASSED, then one non-author code round (HIGH/MED
+fixed, LOWs to `DEF-P12-CODE-LOWS-001`), ROADMAP P12 built, `make check`, push (the five planning
+commits b3f1da7..16e9cc6 are unpushed; the earlier background gate on them was stopped because it
+tested the half-built working tree).
+**Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green
 at 6c622f1, pushed; demo `docs/releases/p11/demo-production-truth.sh` prints DEMO PASSED.

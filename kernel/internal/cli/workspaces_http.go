@@ -188,6 +188,9 @@ type reviewPage struct {
 	Area string `json:"area,omitempty"`
 	// Covers says when the review is one of the whole change, and what it covers (CLI-INV-95).
 	Covers string `json:"covers,omitempty"`
+	// Declared is the commit's declared model, Model-Config and attestation, as its trailers say
+	// (P12 §5); shown, never an answer.
+	Declared []string `json:"declared_model,omitempty"`
 	// Triage is the review triage: what to read first, how the change was sorted, its size
 	// (CLI-INV-112..115).
 	Triage *benchTriage `json:"triage,omitempty"`
@@ -431,6 +434,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Area = areaNote(area)
 		p.Covers = coverNote(unit, area)
+		p.Declared = declaredModelNotes(r.Context(), s.root, sha)
 		if saved, has := localDraft(s.root, sha); has {
 			if merged, err := mergeDecisions(d, saved); err == nil {
 				d, p.Saved = merged, true

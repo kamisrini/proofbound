@@ -48,6 +48,9 @@ type benchFastLane struct {
 	Person string `json:"person,omitempty"`
 	// Override opens the commit on the bench to review it yourself; set while no person has.
 	Override string `json:"override,omitempty"`
+	// Models are the unit's agent commits' declared models and the verifier's state (P12 §5).
+	Models   []string `json:"models,omitempty"`
+	Verifier string   `json:"verifier_state,omitempty"`
 }
 
 // laneSeals are every seal in rep once (a unit with two agents is in both lanes), newest first.
@@ -76,6 +79,7 @@ func fastLaneBench(ctx context.Context, root string, rep *laneReport, link func(
 	var out []benchFastLane
 	for _, s := range laneSeals(rep) {
 		b := benchFastLane{Seal: s, Subject: printableUnit(firstLine(gitOutput(ctx, root, "log", "-1", "--format=%s", "--end-of-options", s.Commit)))}
+		b.Models, b.Verifier = benchModels(rep, s)
 		_ = json.Unmarshal([]byte(s.fields["facts"]), &b.Facts)
 		var reply agentReply
 		if json.Unmarshal([]byte(s.fields["answers"]), &reply) == nil {
@@ -144,7 +148,7 @@ func fastLaneNowItems(rep auditReport) []nowItem {
 	for _, s := range laneSeals(rep.Lanes) {
 		switch {
 		case s.Selected && !s.Checked:
-			items = append(items, nowItem{Kind: "spot-check", Commit: s.Commit, Title: "Spot-check this fast-lane review",
+			items = append(items, nowItem{Kind: "spot-check", Commit: s.Commit, Title: "Spot-check this fast-lane review" + spotCheckWhy(s),
 				Why:     "The fast lane's verifier " + s.Verifier + " (" + s.Family + ") sealed it and no person has read it; its sample selected it. Two unchecked spot checks pause the agent's lane.",
 				Command: "proofbound ui (Review bench: Override: review it yourself)", Link: uiLink(rep.Base, "/review", "commit", s.Commit, "override", "1")})
 		case !s.Checked:
@@ -236,7 +240,7 @@ func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, t
 		}
 		for _, l := range rep.Lanes.Lanes {
 			lanes++
-			c.Evidence = append(c.Evidence, auditEvidence{Text: fmt.Sprintf("lane %s (%s): %s — %s%s; %d fast-lane, %d overridden, %d spot-checked, %d unchecked", printableUnit(l.Key), l.Family, l.State, printableUnit(l.Why), laneSinceWords(l.Since), l.FastLane, l.Overridden, l.SpotChecked, l.Unchecked)})
+			c.Evidence = append(c.Evidence, auditEvidence{Text: fmt.Sprintf("lane %s (%s): %s — %s%s; %d fast-lane, %d overridden, %d spot-checked, %d unchecked%s", printableUnit(l.Key), l.Family, l.State, printableUnit(l.Why), laneSinceWords(l.Since), l.FastLane, l.Overridden, l.SpotChecked, l.Unchecked, prefixed("; ", laneModelWords(l)))})
 		}
 	}
 	c.Count = fmt.Sprintf("%d by a person, %d by the fast lane, %d overridden, %d spot-checked; %d lane(s)", person, fast, overridden, spot, lanes)

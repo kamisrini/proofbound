@@ -62,6 +62,7 @@
     <code>{{short .Seal.Commit}}</code> {{.Subject}}
     <span class="muted">verifier <strong>{{.Seal.Verifier}}</strong> ({{.Seal.Family}}{{if .Seal.Model}}, {{.Seal.Model}}{{end}}) · agents {{join .Seal.Agents}}{{if .Seal.Selected}} · selected for a spot check{{end}}{{if eq .Person "agreed"}} · a person agreed{{end}}{{if eq .Person "overridden"}} · overridden by a person{{end}}</span>
     {{if .Flag}}<span class="tag tag-exception">{{.Flag}}</span>{{end}}
+    {{if or .Models .Verifier}}<span class="muted fl-models">{{range .Models}}{{.}} · {{end}}{{if .Verifier}}verifier {{.Verifier}}{{end}}</span>{{end}}
     <details><summary>Evidence and answers</summary>
       {{if .Facts}}<ul class="fl-facts">{{range .Facts}}<li>{{.}}</li>{{end}}</ul>{{end}}
       {{if .Summary}}<p>{{.Summary}}</p>{{end}}
@@ -181,6 +182,7 @@
       {{end}}
     {{end}}
     {{if .Covers}}<p class="muted area-note">{{.Covers}}</p>{{end}}
+    {{range .Declared}}<p class="muted area-note model-note">{{.}}</p>{{end}}
     {{range .Clarity}}<p class="muted area-note">{{.}}</p>{{end}}
     {{range $di, $d := .Draft.Dropped}}
     <fieldset class="promise dropped" data-part="dropped" data-group="0" data-index="{{$di}}" data-obligation="" data-path="{{$d.Requirement}}" data-lines="{{$d.Obligation}}">

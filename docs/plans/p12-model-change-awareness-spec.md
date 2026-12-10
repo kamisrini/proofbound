@@ -8,6 +8,21 @@ and 8 LOW, all folded into draft 2 (marked "r1"). **Owner, 2026-12-09:** the mod
 at a person's explicit opt-in (§1.5, r1 H1's fix), on by default for new policies ("go with
 recommendations"; VD amended).
 
+**Built 2026-12-09, with these differences from the text below** (the text keeps its draft-3 wording;
+this note and `kernel/internal/cli/SPEC.md` CLI-INV-176..180 and W-INV-18 are what the code does):
+- `proofbound init` writes no fast-lane policy, so "on by default for new policies via init" is
+  carried by the documented policy (`docs/releases/p12/README.md`, the P12 demo), which sets
+  `model_required: true`.
+- The history mode's single judgment (§4, §6) is memoized across points: a seal judged without its
+  use index, probation or verifier_state depends only on its own `S^1`, the record's bytes and the
+  verifier's key at the judging point, which key the memo.
+- A warranty `models` entry lists the declaration's well-formed IDs even when they map to no family
+  (`family` ""); a malformed declaration has no entry.
+- Clone verification is `warranty verify --repo <clone>` (the existing flag); the text's `--clone`
+  means it.
+- A seal under model checks writes the two FL fields as new allowed fields of
+  `proofbound.fast-lane-record.v1`; an older binary refuses such a record (the README says so).
+
 Decision: `VD-p12-model-change-awareness-2026-12-09` (amended 2026-12-09). DoD:
 [ROADMAP.md](../../ROADMAP.md) "P12 — Model-change awareness". Intent: `CI-model-change-awareness-y8b9j7`.
 **Contract rows (proposed):** CLI-INV-176..180 and W-INV-18. Builds on the earned fast lane

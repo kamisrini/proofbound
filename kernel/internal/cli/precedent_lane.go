@@ -208,6 +208,11 @@ func precedentThreshold(percent int) int {
 // a precedent at use index 1 or 2 is always one; any other precedent-admitted unit is one below twice
 // the usual share; a unit naming none follows P9.
 func sealSelected(fields map[string]string, pub ed25519.PublicKey, percent int) error {
+	// P12 (§3.3, §4): a non-empty probation or a verifier_state other than normal can only add to it.
+	return p12Selected(fields, pub, precedentSelected(fields, pub, percent))
+}
+
+func precedentSelected(fields map[string]string, pub ed25519.PublicKey, percent int) error {
 	err := sampleSelectedFields(fields, pub, percent)
 	uses := flRecordPrecedents(fields)
 	if len(uses) == 0 || err != nil && !errors.Is(err, errNotSelected) {
