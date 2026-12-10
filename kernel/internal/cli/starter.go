@@ -731,8 +731,9 @@ func reviewSealCarry(ctx context.Context, root, dir string, ran *sealTestsRun, f
 	var order []string
 	// P9 §5: a person's review of a fast-lane commit (an override or a spot check) adds its own
 	// verdicts after the fast lane's and reuses the unit's TESTS, AREA and PROV records and readiness
-	// gate, which the fast-lane seal already wrote; it never rewrites them.
-	overriding := headBlob(ctx, root, "HEAD", fastLaneRecordPath(draft.Commit)) != nil
+	// gate, which the fast-lane seal already wrote; it never rewrites them. So does a person's review
+	// of a commit a behavior lock accepted (P13 §4.2): the lock seal wrote its readiness gate.
+	overriding := headBlob(ctx, root, "HEAD", fastLaneRecordPath(draft.Commit)) != nil || headBlob(ctx, root, "HEAD", lockRecordPath(draft.Commit)) != nil
 	ovFrom, rrFrom := 0, 0
 	if overriding {
 		ovFrom, rrFrom = nextRecordIndex(root, "OV-"+short+"-"), nextRecordIndex(root, "RR-"+short+"-")

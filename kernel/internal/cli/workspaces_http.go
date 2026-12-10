@@ -57,6 +57,7 @@ func (s *uiServer) serveNow(w http.ResponseWriter, r *http.Request) {
 	s.withSteps(r.Context(), &v)
 	p := nowPage{V: v, Head: v.Report.Head, Items: nowItems(v.Report, v.Promises, v.States, v.Steps), Worktrees: worktreeTasks(r.Context(), s.root), Commits: v.Report.Commits}
 	p.Items = append(p.Items, fastLaneDeclines(s.root, v.Report.Base, waitingCommits(v.Report))...)
+	p.Items = append(p.Items, lockNowItems(r.Context(), s.root, v.Report.Base, v.Report.Head)...)
 	if p.Worktrees == nil {
 		p.Worktrees = []worktreeTask{}
 	}
@@ -236,6 +237,10 @@ type reviewPage struct {
 	// open commit overrides (P9 §5, §6).
 	FastLane []benchFastLane `json:"fast_lane,omitempty"`
 	Override *laneSeal       `json:"override,omitempty"`
+	// Locks is the bench's "Accepted by a behavior lock" section, and LockOverride set when the
+	// open commit is one of them, opened for a person's review (P13 §6).
+	Locks        []benchLock `json:"locks,omitempty"`
+	LockOverride bool        `json:"lock_override,omitempty"`
 	// Production is the bench's "Production" section (P11 §6): bad outcomes with open suspects and
 	// live attributions, each with the exact command a person runs with their own key.
 	Production []benchProduction `json:"production,omitempty"`
@@ -268,8 +273,11 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	}
 	// P9 §5: a fast-lane commit no person has reviewed opens for an override, like a waiting one.
 	var override *laneSeal
+	lockOverride := false
 	if sha := r.URL.Query().Get("commit"); sha != "" && r.URL.Query().Get("override") == "1" && !waiting[sha] {
 		if override = overrideSeal(v.Report.Lanes, sha); override != nil {
+			shas = append(shas, sha)
+		} else if lockOverride = lockOverridable(r.Context(), s.root, v.Report.Head, sha); lockOverride {
 			shas = append(shas, sha)
 		}
 	}
@@ -280,6 +288,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 	}
 	p := reviewPage{V: v, Head: v.Report.Head, Queue: []benchItem{}, Hidden: []string{}, NeedsWork: []benchNote{}, Reviewed: []reviewedItem{}}
 	p.FastLane = fastLaneBench(r.Context(), s.root, v.Report.Lanes, v.Link)
+	p.Locks, p.LockOverride = lockBench(r.Context(), s.root, v.Report.Head, v.Link), lockOverride
 	p.Production = v.Report.prodBench
 	if p.Production == nil {
 		p.Production = productionBench(r.Context(), s.root, v.Report.Head)
@@ -387,7 +396,7 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 		}
 		d, ok := drafts[sha]
 		// A reviewed commit opens read-only, from the records at HEAD; never its local draft (CLI-INV-91).
-		if st, reviewed := v.States[sha]; found != nil && !waiting[sha] && override == nil && reviewed && st.Status != "" {
+		if st, reviewed := v.States[sha]; found != nil && !waiting[sha] && override == nil && !lockOverride && reviewed && st.Status != "" {
 			statements := map[string]string{}
 			for _, pc := range v.Promises {
 				if pc.Change == st.Change {
@@ -781,7 +790,8 @@ func (s *uiServer) serveReviewAct(w http.ResponseWriter, r *http.Request, act st
 	// Only a commit waiting for review: a reviewed one's code is never run, nor its draft overwritten,
 	// from the bench (code review F2). A fast-lane commit no person has reviewed may be overridden
 	// (P9 §5); asking the agent reviewer is not part of an override.
-	overriding := !waitingForReview(v.Report, req.Commit) && overrideSeal(v.Report.Lanes, req.Commit) != nil && act != "agent"
+	overriding := !waitingForReview(v.Report, req.Commit) && act != "agent" &&
+		(overrideSeal(v.Report.Lanes, req.Commit) != nil || lockOverridable(r.Context(), s.root, v.Report.Head, req.Commit))
 	if !waitingForReview(v.Report, req.Commit) && !overriding {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "that commit is not waiting for review"})
 		return

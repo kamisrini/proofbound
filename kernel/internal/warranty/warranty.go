@@ -37,7 +37,20 @@ const SchemaV3 = "proofbound.warranty.v3"
 const (
 	KindPerson   = "person"
 	KindFastLane = "fast-lane"
+	// KindLock (W-INV-19, docs/plans/p13-runnable-behavior-locks-spec.md §5): a verdict an fl- key signed
+	// because every behavior lock that applies held; no person read the code and no model ran.
+	KindLock = "lock"
 )
+
+// LockEntry is one behavior lock a `lock` kind names (W-INV-19).
+type LockEntry struct {
+	Name         string `json:"name"`
+	FrozenSHA256 string `json:"frozen_sha256"`
+	PowerPercent int    `json:"power_percent"`
+	FloorPercent int    `json:"floor_percent"`
+}
+
+var lockNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // ReviewKind is the kind of one cited review or verdict artifact. The kind follows from the reviewer's
 // key name (an fl- key is a verifier's) and, for the fast lane, a verifying FL record: never from a
@@ -53,6 +66,9 @@ type ReviewKind struct {
 	Precedents []string `json:"precedents,omitempty"`
 	// Model is the fast-lane verifier's reported model (W-INV-18); never on a person's review.
 	Model string `json:"model,omitempty"`
+	// LockRecord and Locks are a `lock` kind's LOCK record and its locks (W-INV-19); never on another kind.
+	LockRecord *RecordRef  `json:"lock_record,omitempty"`
+	Locks      []LockEntry `json:"locks,omitempty"`
 }
 
 // ModelEntry is one covered agent-signed commit's declared model (W-INV-18): its normalized IDs, the
@@ -495,11 +511,11 @@ func checkKinds(b Body) error {
 		name := KeyName(who)
 		switch k.Kind {
 		case KindPerson:
-			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || k.Model != "" || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
+			if k.VerifierKey != "" || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || k.Model != "" || k.LockRecord != nil || k.Locks != nil || strings.HasPrefix(name, "fl-") || strings.HasPrefix(name, "ag-") {
 				return fmt.Errorf("%s is not a person's review", k.Artifact)
 			}
 		case KindFastLane:
-			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family == "" || k.FLRecord == nil || k.FLRecord.Path == "" || !hex64RE.MatchString(k.FLRecord.SHA256) {
+			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family == "" || k.FLRecord == nil || k.FLRecord.Path == "" || !hex64RE.MatchString(k.FLRecord.SHA256) || k.LockRecord != nil || k.Locks != nil {
 				return fmt.Errorf("%s is not a fast-lane review by its verifier key", k.Artifact)
 			}
 			if k.Model != "" && !printableModel(k.Model) {
@@ -511,6 +527,17 @@ func checkKinds(b Body) error {
 			for i, id := range k.Precedents {
 				if len(id) > 64 || !precedentIDRE.MatchString(id) || (i > 0 && k.Precedents[i-1] >= id) {
 					return fmt.Errorf("%s names precedents that are not valid ids, sorted and unique", k.Artifact)
+				}
+			}
+		case KindLock:
+			if k.VerifierKey != name || !strings.HasPrefix(name, "fl-") || k.Family != "" || k.FLRecord != nil || k.Precedents != nil || k.Model != "" ||
+				k.LockRecord == nil || !strings.HasPrefix(k.LockRecord.Path, "docs/verification/verdicts/LOCK-") || !hex64RE.MatchString(k.LockRecord.SHA256) || len(k.Locks) == 0 {
+				return fmt.Errorf("%s is not a behavior lock's verdict by its verifier key with its LOCK record", k.Artifact)
+			}
+			for i, l := range k.Locks {
+				if !lockNameRE.MatchString(l.Name) || (i > 0 && k.Locks[i-1].Name >= l.Name) || !hex64RE.MatchString(l.FrozenSHA256) ||
+					l.FloorPercent < 50 || l.FloorPercent > 100 || l.PowerPercent < l.FloorPercent || l.PowerPercent > 100 {
+					return fmt.Errorf("%s names locks that are not valid, sorted, unique and held at their floor", k.Artifact)
 				}
 			}
 		default:

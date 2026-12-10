@@ -1,10 +1,39 @@
 # Spec: runnable behavior locks (P13)
 
-**Status:** draft 3, 2026-12-10, **accepted for build** after two non-author rounds (Law 11).
+**Status:** draft 3, 2026-12-10, **accepted for build** after two non-author rounds (Law 11); **built**
+2026-12-10 (see the Built note below).
 - **Round 2** returned NEEDS_WORK: 4 HIGH, 9 MED and 4 LOW. All are folded in here (marked "r2"),
   including the LOWs, which are definitional.
 - **Round 1** returned NEEDS_WORK: 9 HIGH, 7 MED and 6 LOW. Every HIGH and MED was folded into draft 2
   (marked "r1"), as were LOWs L1, L2, L3 and L6. L4 and L5 are recorded in `DEF-P13-SPEC-LOWS-001`.
+
+**Built 2026-12-10, with these differences from the text below** (the text keeps its draft-3 wording;
+this note and `kernel/internal/cli/SPEC.md` CLI-INV-181..187 and W-INV-19 are what the code does):
+- **Per-file mutant cap.** "At most 5 per file" made a lock over one file always WEAK (at most 5 valid
+  mutants, under the 10 minimum). The cap is max(5, ⌈mutants/files⌉) **valid** mutants per file; an
+  invalid mutant does not count against its file, so it is always redrawn.
+- **Controls.** YAML (`.yaml`, `.yml`) never receives a control, even when `control_extensions` names it.
+- **The record** carries `runs` (the CI run ids) and `workflow_blob` where the text says `ci_run`;
+  `lock seal` requires its key declared at `X^1` and at HEAD.
+- **`check`'s words** are in the reason column of a PASS line: "reviewed by behavior lock <name> (held,
+  power c/v = p% ≥ f%), signed <key>)".
+- **Rule 4** reads P8's state from the record with every lock verdict left out (by its `-lock-<n>` id
+  and fl- reviewer) and only verdicts on ancestors of `X^1`; P11 production outcomes are not part of it.
+  Clone verification of a warranty (`warranty verify --repo`) checks rules 1–3, the seed and the record,
+  not rule 4, which needs the record.
+- **The mark** is cleared by a person's commit to the lock file or a frozen path that descends from the
+  commit that added the person's verdict; both marks and pauses are computed at `X^1` for acceptance
+  and at HEAD for reporting.
+- **An invalid lock** keeps its parsed fields, so it blocks by its area when its patterns parse.
+- **A person's review** of a lock-accepted commit reuses the readiness gate the lock seal wrote, as a
+  fast-lane override does.
+- **Test names:** `TestLockSeedMessage` and `TestLockSeal` cover §9's `TestLockSeed` and
+  `TestLockSample`. `TestLockOverride` covers §9's `TestLockSpotChecks` and `TestLockSurfaces`, with
+  `TestLockVerdictLimits` (spot checks at 0%, P8's phrase). `TestLockSeal` covers a seal commit
+  holding more; `TestLockSealCommit` a pull request with a fast-lane unit and then a lock-accepted
+  commit. The other order is refused by P9 itself (a fast-lane unit's base may hold no readiness gate
+  its pull request added, as for a second fast-lane unit). "Overlay disabled" is calibrated by a person's same edit, which reaches
+  the run.
 
 **The shape, after both rounds.** A lock does not enter `check` as a new kind of record. It enters as
 P9's fast lane does: as **obligation verdicts signed by an `fl-` key**, found and routed by naming

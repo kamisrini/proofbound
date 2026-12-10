@@ -64,6 +64,8 @@ type promiseView struct {
 	// is SATISFIED (CLI-INV-141); fillCodeSince picks the proof commit R from them.
 	proofIntent  string
 	proofCommits []string
+	// requirement is the target's requirement id, so a lock's rule 4 (P13 §4) matches exactly.
+	requirement string
 }
 
 // ShownState is the state as the page and the text show it: a PROVEN promise whose code changed
@@ -176,6 +178,11 @@ func computePromises(events []promiseEvent) []promiseChange {
 			if json.Unmarshal(ev.payload, &v) != nil || v.Schema != "proofbound.obligation-verdict.v2" {
 				continue
 			}
+			// A lock verdict carries a promise forward and never proves it (P13 §4, r2 H2): it is left
+			// out of every selection here, so it never changes a state, a proof commit or a reviewer.
+			if isLockVerdict(v.VerdictID, v.DeclaredReviewer) {
+				continue
+			}
 			// A verdict belongs to one change intent: it never proves another change's promise.
 			ci := v.ChangeIntent.RecordID
 			if v.ReviewedCommit != "" {
@@ -265,7 +272,7 @@ func computePromises(events []promiseEvent) []promiseChange {
 			}
 			for _, oid := range t.ObligationIDs {
 				k := t.Source + "\x00" + t.RecordID + "\x00" + t.ArtifactSHA256 + "\x00" + oid
-				p := promiseView{ID: oid, Statement: printableUnit(statements[oid]), Commits: append([]string{}, claims[id]...)}
+				p := promiseView{ID: oid, Statement: printableUnit(statements[oid]), Commits: append([]string{}, claims[id]...), requirement: t.RecordID}
 				switch v, ok := verdicts[id+"\x00"+k]; {
 				case ok && v.outcome == "SATISFIED":
 					p.State, p.Reviewer, p.seq = promiseProven, printableUnit(v.reviewer), v.seq

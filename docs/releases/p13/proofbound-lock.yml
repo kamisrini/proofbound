@@ -1,0 +1,162 @@
+# Proofbound behavior locks (P13): a sample workflow in two files. Contract:
+# docs/plans/p13-runnable-behavior-locks-spec.md §4.1 in the Proofbound repository (CLI-INV-185).
+#
+# A lock is a person's .proofbound/locks/<name>.json: frozen tests and recorded case outputs over an
+# area of code. When an agent rewrites code in that area, three jobs on fresh runners decide whether
+# the rewrite kept the behavior. No job calls a model; the only cost is CPU time on your runner.
+#
+#   1. seed  (the fl- KEY only, environment lock-seal) Runs none of the change's code. Checks from git
+#            that the commit may be judged by a lock at all, and signs the seed: the signature over the
+#            code under judgement and each lock's frozen inputs. The seed orders the mutants, so nobody
+#            can try a sample without the key.
+#   2. run   (NO secrets) Runs the change's code: `proofbound lock run` exports the commit, lays the
+#            person's frozen tests over it, runs build, run and cases twice, then the controls and
+#            mutants, and uploads the outcome.
+#   3. seal  (the fl- KEY only, environment lock-seal) Runs none of the change's code. Re-derives
+#            everything but the outcome, checks the outcome was run with this key's seed on this code,
+#            writes and signs the LOCK record (and, when every lock held, one verdict per intent and
+#            the readiness gate), and pushes them to the pull request's branch.
+#
+# Put this file at the path every lock's "workflow" field names (.github/workflows/proofbound-lock.yml
+# in the examples) and proofbound-lock-trigger.yml beside it. Every file under .github/workflows/ is a
+# trust input: a change that touches either is never accepted by a lock, and the LOCK record names this
+# file's blob, which must equal a person's version at the commit's parent.
+#
+# Setup:
+#   - One environment, lock-seal, with required reviewers or a branch rule that admits only
+#     workflow_run from the default branch, holding secret PROOFBOUND_FL_KEY (the private half of
+#     .proofbound/keys/fl-<name>.pub; the lock's "verifiers" lists fl-<name>).
+#   - Pin PROOFBOUND_VERSION to a release that contains P13.
+#   - The seal job pushes to the pull request's branch with this workflow's token, so it works for
+#     branches in this repository; pull requests from forks go to a person.
+#   - The seal job needs the record of the repository (`proofbound sync`); with no DATABASE_URL it
+#     starts the embedded database on the runner.
+name: proofbound-lock
+on:
+  workflow_run:
+    workflows: [proofbound-lock-trigger]   # the name: of proofbound-lock-trigger.yml
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  PROOFBOUND_VERSION: latest   # pin a release tag that contains P13
+
+jobs:
+  seed:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: lock-seal
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      head_sha: ${{ steps.seed.outputs.head_sha }}
+      seed: ${{ steps.seed.outputs.seed }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-trigger
+          path: ${{ runner.temp }}/lock
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - name: Install proofbound
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
+      - id: seed
+        name: Seed (git objects only; nothing of the change runs)
+        env:
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+          TOKEN: ${{ github.token }}
+          PROOFBOUND_FL_KEY: ${{ secrets.PROOFBOUND_FL_KEY }}
+        run: |
+          [ "$(cat "$RUNNER_TEMP/lock/head-sha")" = "$HEAD_SHA" ] || { echo "artifact is for another commit"; exit 1; }
+          git init -q repo && cd repo
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$REPO"
+          git fetch -q --no-tags origin '+refs/heads/*:refs/remotes/origin/*' "$HEAD_SHA"
+          git update-ref --no-deref HEAD "$HEAD_SHA"
+          key="$RUNNER_TEMP/fl-key"; umask 077; printf '%s\n' "$PROOFBOUND_FL_KEY" >"$key"
+          set +e
+          seed=$(PROOFBOUND_KEY="$key" proofbound lock seed --commit "$HEAD_SHA")
+          code=$?
+          rm -f "$key"
+          # 2 = not eligible: no lock may judge this commit; it goes to a person.
+          case $code in 0) ;; 2) echo "::notice::no behavior lock may judge this commit; it goes to a person"; seed="" ;; *) exit "$code" ;; esac
+          echo "head_sha=$HEAD_SHA" >>"$GITHUB_OUTPUT"
+          echo "seed=$seed" >>"$GITHUB_OUTPUT"
+
+  run:
+    needs: seed
+    if: needs.seed.outputs.seed != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.seed.outputs.head_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install proofbound (outside the checkout)
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
+      - name: Run the locks (no key, no token)
+        env:
+          HEAD_SHA: ${{ needs.seed.outputs.head_sha }}
+          SEED: ${{ needs.seed.outputs.seed }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/outcome"
+          proofbound lock run --commit "$HEAD_SHA" --seed "$SEED" --out "$RUNNER_TEMP/outcome/outcome.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-outcome
+          path: ${{ runner.temp }}/outcome/
+
+  seal:
+    needs: [seed, run]
+    runs-on: ubuntu-latest
+    environment: lock-seal
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lock-outcome
+          path: ${{ runner.temp }}/outcome
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+      - name: Install proofbound (main's pinned release; nothing from the change is built or run)
+        env:
+          PROOFBOUND_INSTALL_DIR: ${{ runner.temp }}/proofbound-bin
+        run: |
+          [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
+          curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
+      - name: Seal and push the records
+        env:
+          PROOFBOUND_FL_KEY: ${{ secrets.PROOFBOUND_FL_KEY }}
+          HEAD_SHA: ${{ needs.seed.outputs.head_sha }}
+        run: |
+          [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "the branch moved since the seed; nothing sealed"; exit 0; }
+          key="$RUNNER_TEMP/fl-key"; umask 077; printf '%s\n' "$PROOFBOUND_FL_KEY" >"$key"
+          PROOFBOUND_KEY="$key" proofbound lock seal --commit "$HEAD_SHA" --from "$RUNNER_TEMP/outcome/outcome.json" --run-id "$GITHUB_RUN_ID"
+          rm -f "$key"
+          git config user.name "proofbound-lock"
+          git config user.email "proofbound-lock@users.noreply.github.com"
+          git add -f docs/verification/verdicts gates
+          git commit -q -m "proofbound: behavior lock ${HEAD_SHA:0:12}"
+          git push origin "HEAD:${{ github.event.workflow_run.head_branch }}"

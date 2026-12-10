@@ -1,0 +1,27 @@
+# Proofbound behavior locks (P13): the trigger half of a sample workflow in two files. Contract:
+# docs/plans/p13-runnable-behavior-locks-spec.md §4.1 in the Proofbound repository (CLI-INV-185).
+#
+# This file runs on pull_request with NO secrets and runs nothing of the change: it only records which
+# commit the pull request's head is. proofbound-lock.yml runs on its completion (workflow_run), so the
+# jobs that hold the fl- key always run the default branch's copy of that file.
+name: proofbound-lock-trigger
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record the head commit
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/lock"
+          echo "$HEAD_SHA" >"$RUNNER_TEMP/lock/head-sha"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lock-trigger
+          path: ${{ runner.temp }}/lock/

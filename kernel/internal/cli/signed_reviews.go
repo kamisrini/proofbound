@@ -102,6 +102,13 @@ type signedRange struct {
 	sealUnits map[string]bool
 	sealSeals map[string]string
 	sealInner map[string]string
+	// lockJudged memoizes each lock verdict's judgment per commit and signer (P13 §4); lockLine is the
+	// check's words for a commit a lock accepted; lockUnits and lockSeals the lock-accepted commits and
+	// their seal commits at HEAD, which P9's range rule lets through (r2 M2).
+	lockJudged map[string]string
+	lockLine   map[string]string
+	lockUnits  map[string]bool
+	lockSeals  map[string]bool
 	// noUseIndex judges seals without recomputing their precedents' use indexes (P10 §4.2): set only
 	// where the use index itself counts the seals that hold, so the count never recurs.
 	noUseIndex bool
@@ -360,9 +367,14 @@ func (s *signedRange) signedReviewsReason(ctx context.Context, x string, targets
 			row := reviewRow{kind: "OV", path: c.path, digest: v.ArtifactSHA256, reviewer: v.DeclaredReviewer}
 			if isVerifierKey(pbwarranty.KeyName(v.DeclaredReviewer)) {
 				// An fl- verdict is judged by the fast-lane rules, never rowReason's (round 2 M-d); one a
-				// person's verdict voids neither counts nor blocks.
+				// person's verdict voids neither counts nor blocks. A lock verdict (P13 §4, r2 H1) is told
+				// apart by its LOCK record at HEAD and judged by the lock's rules.
 				if !s.fastLaneVoided(ctx, x) {
-					if why := s.fastLaneRowReason(ctx, x, row); why != "" {
+					judge := s.fastLaneRowReason
+					if s.lockRouted(ctx, x) {
+						judge = s.lockRowReason
+					}
+					if why := judge(ctx, x, row); why != "" {
 						return why
 					}
 				}
@@ -379,7 +391,12 @@ func (s *signedRange) signedReviewsReason(ctx context.Context, x string, targets
 			counted := false
 			for _, r := range rows {
 				var why string
-				if r.kind == "OV" && isVerifierKey(pbwarranty.KeyName(r.reviewer)) {
+				if r.kind == "OV" && isVerifierKey(pbwarranty.KeyName(r.reviewer)) && s.lockRouted(ctx, x) {
+					why = s.lockRowReason(ctx, x, r)
+					if why == "" && s.fastLaneVoided(ctx, x) {
+						why = "lock verdict voided: a person reviewed " + x[:12] + ", and a person's verdict always outranks a behavior lock"
+					}
+				} else if r.kind == "OV" && isVerifierKey(pbwarranty.KeyName(r.reviewer)) {
 					why = s.fastLaneRowReason(ctx, x, r)
 					if why == "" && s.fastLaneVoided(ctx, x) {
 						why = "fast-lane verdict voided: a person reviewed " + x[:12] + ", and a person's verdict always outranks the fast lane"
@@ -507,6 +524,8 @@ func applySignedReviews(ctx context.Context, root string, ledger *store.Store, b
 		}
 		if why := s.signedReviewsReason(ctx, l.commit, targets); why != "" {
 			l.state, l.reason = checkBlocked, why
+		} else if line := s.lockLine[l.commit]; line != "" && !s.fastLaneVoided(ctx, l.commit) {
+			l.reason = line
 		}
 	}
 	return nil

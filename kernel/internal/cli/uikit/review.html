@@ -73,6 +73,18 @@
   </div>
   {{end}}
   {{end}}
+  {{if .Locks}}
+  <h2 id="locks">Accepted by a behavior lock</h2>
+  <p class="muted">Every lock over these changes held: its frozen checks passed on the rewrite, and its mutants showed the checks can catch a change. A verifier key (<code>fl-</code>) sealed it, not a person. A person's review of any of them governs; a defect found pauses the lock until a person changes it.</p>
+  {{range .Locks}}
+  <div class="q-item lock-item">
+    <code>{{short .Commit}}</code> {{.Subject}}
+    <span class="muted">locks {{join .Locks}} · verifier <strong>{{.By}}</strong>{{if .Selected}} · selected for a spot check{{end}}{{if eq .Person "agreed"}} · a person agreed{{end}}{{if eq .Person "overridden"}} · a person found a defect{{end}}</span>
+    {{if .Flag}}<span class="tag tag-exception">{{.Flag}}</span>{{end}}
+    {{if .Override}}<a class="button secondary lock-override" href="{{.Override}}">Override: review it yourself</a>{{end}}
+  </div>
+  {{end}}
+  {{end}}
 </nav>
 
 <section class="card work">
@@ -119,6 +131,7 @@
   <div class="card-head"><h2>Review <code>{{short .Commit.Commit}}</code>: {{.Commit.Subject}}</h2>{{if .Saved}}<span class="tag tag-none">Draft loaded</span>{{end}}</div>
   {{with .Folded}}<p class="ex-outcome folded-note">This judges every promise of {{.Change}} against this commit alone. To review the whole change, open <a href="{{.Link}}"><code>{{.Covering}}</code></a>.</p>{{end}}
   {{if .Refusal}}<p class="ex-outcome bad">{{.Refusal}}</p>{{end}}
+  {{if .LockOverride}}<p class="ex-outcome override-note">Review of a change a behavior lock accepted. Your review governs: if you find it needs work, the lock is marked as having missed a defect and accepts nothing until a person changes it.</p>{{end}}
   {{with .Override}}<p class="ex-outcome override-note">Override of a fast-lane review by <strong>{{.Verifier}}</strong> ({{.Family}}). Your review governs: if you answer any promise differently, the agent's lane closes; if you agree, it counts as a spot check.</p>{{end}}
   <div class="work-cols">
   <div class="decide">

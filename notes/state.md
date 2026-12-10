@@ -2,17 +2,19 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-09
+As of: 2026-12-10
 
 ## Resume — 2026-12-10
 
-**Exact next action:** P13 (runnable behavior locks) spec `docs/plans/p13-runnable-behavior-locks-spec.md`
-is draft 3, ACCEPTED FOR BUILD after two non-author rounds (r1 NEEDS_WORK 9 HIGH 7 MED; r2 NEEDS_WORK
-4 HIGH 9 MED 4 LOW; all HIGH/MED and the definitional LOWs folded; r1 L4, L5 in `DEF-P13-SPEC-LOWS-001`).
-Decided 2026-12-10 as option A (`VD-p13-runnable-behavior-locks-2026-12-10`; intent
-`CI-runnable-behavior-locks-915n5x`). Next: the owner's go-ahead to build (CLI-INV-181..187, W-INV-19),
-then one code round, the demo `docs/releases/p13/demo-behavior-lock.sh`, `make check`, push. The P13
-decision and spec commits are local; push with the next green gate.
+**Exact next action:** P13 (runnable behavior locks) is BUILT to spec draft 3 (CLI-INV-181..187,
+W-INV-19; Built note in `docs/plans/p13-runnable-behavior-locks-spec.md`). New code:
+`kernel/internal/cli/lock*.go` and `lock_ui.go`; tests in `lock_unit_test.go` (git only, fast) and
+`lock_flow_test.go` (embedded PG, ~30 s per fixture), plus `warranty/lock_test.go`. Calibration: 12 unit
+mutations and 6 flow mutations of the fixes all killed. The docs are `docs/releases/p13/`
+(README, two-file sample workflow, `demo-behavior-lock.sh`), the quickstart section and two FAQ entries.
+Remaining, in order: the demo must print DEMO PASSED; the one non-author code round (Law 11), with
+HIGH/MED fixed and LOWs to `DEF-P13-CODE-LOWS-001`; ROADMAP P13 marked built; `make check`; push (the
+P13 decision and spec commits are still local).
 
 **P12 is done 2026-12-09:** built (eae6db4), code round fixed (LOWs `DEF-P12-CODE-LOWS-001`), demo prints
 DEMO PASSED, gate green at 4d5dc1e and pushed. One gate run hit a flake in

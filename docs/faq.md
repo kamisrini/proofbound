@@ -128,7 +128,8 @@ the full contract is [agent-reviewer-spec.md](plans/agent-reviewer-spec.md).
 
 ## Can an agent's change be warranted without a person reading it?
 
-Only through the earned review fast lane, which is off until a person commits
+Two ways, both off until a person turns them on. The first is a **behavior lock** (next question), for
+an agent's rewrite of code a person already proved. The second is the earned review fast lane, which is off until a person commits
 `.proofbound/fast-lane.json`. An agent key (`ag-…`) earns a lane with a run of kept person reviews; then
 a small change of its, fully caught by its tests and inside its area, can be sealed in CI by a verifier
 key (`fl-…`) from another model family whose answer is every promise Kept. That review is the
@@ -136,6 +137,26 @@ verifier's, never a person's: the Review bench lists it with **Override: review 
 review of the same commit always governs (and closes the lane if it disagrees), some are picked for
 spot checks, and the warranty names the review's kind. See [the quickstart section](quickstart.md#the-earned-review-fast-lane-optional-off-by-default)
 and [the fast-lane spec](plans/p9-fast-lane-spec.md).
+
+## What is a behavior lock, and does it cost model tokens?
+
+A behavior lock is a person's promise, in a file, that an area of code keeps doing what it does now.
+It lives at `.proofbound/locks/<name>.json` and names the area, the tests that stay frozen, recorded
+outputs, and the already proven promises it carries forward.
+
+When an agent rewrites that code, your CI runs the lock against the rewrite:
+- **HELD**: the frozen tests pass, recorded outputs match, and enough deliberate one-line breakages
+  are caught (its power). The rewrite is accepted with no person reading it.
+- **FAIL**: the behavior changed, and the result names the first output line that differs.
+- **WEAK**: the tests cannot tell enough, and a person reviews the rewrite.
+
+No model is called: Proofbound only runs your build and tests, so the cost is CPU time on your own
+runner. Your agents do the rewriting and pay their own tokens.
+
+A lock never proves anything new. It only carries forward a promise a person proved. An agent's edit
+to the lock or its tests is ignored, and a person's review always governs. See
+[the quickstart section](quickstart.md#behavior-locks-accept-an-agents-rewrite-without-re-reading-it-optional)
+and [docs/releases/p13](releases/p13/README.md).
 
 ## What does a team set up, and what does each person do?
 

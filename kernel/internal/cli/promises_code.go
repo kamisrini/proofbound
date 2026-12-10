@@ -42,6 +42,9 @@ type codeSinceProof struct {
 	// proven code is the same, so a change marks both (decision 2).
 	SameAs string   `json:"same_as,omitempty"`
 	Notes  []string `json:"notes,omitempty"`
+	// LockHeld names the behavior locks that accepted every commit in Since (P13 §5): the code changed
+	// only in rewrites a lock judged, shown as "(behavior lock held)". Display only; never counted.
+	LockHeld []string `json:"lock_held,omitempty"`
 }
 
 // sinceCommit is one commit of R..HEAD that changed a differing proven path, with every relation
@@ -155,6 +158,7 @@ func fillCodeSinceMemo(ctx context.Context, root, head string, changes []promise
 		}
 	}
 	r.exists = commitsPresent(ctx, root, all)
+	defer fillLockHeld(ctx, root, head, changes)
 	for i := range changes {
 		pc := &changes[i]
 		if pc.facts == nil {
@@ -543,4 +547,41 @@ func gitBytesInput(ctx context.Context, root, input string, args ...string) ([]b
 	cmd.Env = repositoryGitEnv()
 	cmd.Stdin = strings.NewReader(input)
 	return cmd.Output()
+}
+
+// fillLockHeld marks each code-changed promise whose every Since commit has a LOCK record at head with
+// every lock HELD and its lock verdicts there (P13 §5): "PROVEN, code changed since (behavior lock
+// held)". Display only, so it reads the records without judging them again.
+func fillLockHeld(ctx context.Context, root, head string, changes []promiseChange) {
+	held := map[string][]string{}
+	for _, r := range lockRecordsAt(ctx, root, head) {
+		if !r.allHeld() || headBlob(ctx, root, head, verdictsDir+"OV-"+r.commit[:12]+"-lock-1.md") == nil {
+			continue
+		}
+		for _, l := range r.locks {
+			held[r.commit] = append(held[r.commit], l.Name)
+		}
+	}
+	if len(held) == 0 {
+		return
+	}
+	for i := range changes {
+		for j := range changes[i].Promises {
+			cs := changes[i].Promises[j].CodeSinceProof
+			if cs == nil || !cs.Changed || len(cs.Since) == 0 || cs.MoreSince > 0 {
+				continue
+			}
+			names := map[string]bool{}
+			all := true
+			for _, c := range cs.Since {
+				all = all && len(held[c.Commit]) > 0
+				for _, n := range held[c.Commit] {
+					names[n] = true
+				}
+			}
+			if all {
+				cs.LockHeld = sortedKeys(names)
+			}
+		}
+	}
 }

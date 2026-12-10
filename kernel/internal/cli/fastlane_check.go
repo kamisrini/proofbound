@@ -303,7 +303,7 @@ func (s *signedRange) judgeSealOnce(ctx context.Context, x, verifier string, wit
 			own[c] = true
 		}
 		for _, c := range strings.Fields(gitOutput(ctx, root, "rev-list", s.base+".."+s.head)) {
-			if own[c] || units[c] || seals[c] != "" || cleanBaseMerge(ctx, root, c, s.base) {
+			if own[c] || units[c] || seals[c] != "" || s.lockAcceptedOrSeal(ctx, c) || cleanBaseMerge(ctx, root, c, s.base) {
 				continue
 			}
 			if isMerge(ctx, root, c) {

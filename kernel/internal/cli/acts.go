@@ -65,6 +65,8 @@ var recordFields = map[string][]string{
 	prodAttributionSchema: {"schema", "outcome", "to", "promises", "outside_range", "reason", "by", "key", "nonce"},
 	prodDismissalSchema:   {"schema", "outcome", "suspect", "all", "reason", "by", "key", "nonce"},
 	prodWithdrawalSchema:  {"schema", "target", "reason", "by", "key", "nonce"},
+	// Runnable behavior locks (CLI-INV-185): one LOCK record per judged commit, written once.
+	lockReviewSchema: {"schema", "commit", "tree", "seed", "sample", "locks", "runs", "workflow", "workflow_blob", "by", "key", "at"},
 }
 
 type outcomeView struct {

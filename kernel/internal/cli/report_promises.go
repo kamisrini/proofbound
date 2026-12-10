@@ -110,6 +110,9 @@ func writePromisesReport(w io.Writer, head string, changes []promiseChange) erro
 			id := printableUnit(p.ID)
 			cs := p.CodeSinceProof
 			line := fmt.Sprintf("  %-*s  %s", width, id, p.ShownState())
+			if cs != nil && len(cs.LockHeld) > 0 && p.ShownState() == promiseCodeChanged {
+				line += " (behavior lock held: " + printableUnit(strings.Join(cs.LockHeld, ", ")) + ")"
+			}
 			switch {
 			case cs != nil && cs.SameAs != "":
 				line += "   (same code as " + printableUnit(cs.SameAs) + ")"

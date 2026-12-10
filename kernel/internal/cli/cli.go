@@ -58,6 +58,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound report promises --recheck <change>   # re-run the proof's tests at HEAD (runs HEAD's code)",
 	"proofbound report precedents [--json]   # standing precedents, remembered decisions, waivers",
 	"proofbound report outcomes [--json]   # production outcomes, suspects and attributions",
+	"proofbound report locks [--json]   # behavior locks: validity, last result, spot checks, marks",
 	"proofbound intent check --commit <sha>",
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
@@ -67,6 +68,11 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound review fast-lane <commit> --sweep-out <file>   # the sweep job: runs the change's tests (sandbox it)",
 	"proofbound review fast-lane <commit> --sweep <file> --answers-out <file> [--base <rev>] [--run-id <id>]   # the verify job",
 	"proofbound review fast-lane <commit> --seal <file> [--run-id <id>]   # the seal job: signs only every promise Kept",
+	"proofbound lock record <name> [--commit <rev>]   # record each case's output (runs the commit's code)",
+	"proofbound lock adopt <name>   # adopt agent-written checks into the lock file",
+	"proofbound lock seed --commit <rev>   # the seed job: signs with the fl- key, runs nothing",
+	"proofbound lock run [<name>] --commit <rev> {--seed <hex>|--seed-from <record>|--try} [--json] [--out <file>]   # the run job: runs the commit's code (sandbox it)",
+	"proofbound lock seal --commit <rev> --from <outcome> [--run-id <id>]   # the seal job: runs no code of the change",
 	"proofbound keys init [--name <name>]",
 	"proofbound keys git-sign",
 	"proofbound waiver sign <id> --path <pattern> [--path <pattern>]... --reason <text> --expires <YYYY-MM-DD>",
@@ -145,6 +151,8 @@ const (
 	commandReportPrecedents
 	commandRecord
 	commandReportOutcomes
+	commandLock
+	commandReportLocks
 )
 
 func parseCommand(args []string) command {
@@ -216,6 +224,16 @@ func parseCommand(args []string) command {
 	case len(args) >= 2 && args[0] == "report" && args[1] == "outcomes":
 		if _, ok := parseReportOutcomes(args); ok {
 			return commandReportOutcomes
+		}
+		return commandInvalid
+	case len(args) >= 2 && args[0] == "lock":
+		if _, ok := parseLockArgs(args); ok {
+			return commandLock
+		}
+		return commandInvalid
+	case len(args) >= 2 && args[0] == "report" && args[1] == "locks":
+		if len(args) == 2 || len(args) == 3 && args[2] == "--json" {
+			return commandReportLocks
 		}
 		return commandInvalid
 	case len(args) >= 2 && args[0] == "record":
@@ -1082,6 +1100,18 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 	case commandRecord:
 		a, _ := parseRecord(args)
 		return runRecord(ctx, root, databaseURL, a, output)
+	case commandLock:
+		a, _ := parseLockArgs(args)
+		sync := func() error {
+			var syncErr bytes.Buffer
+			if code := run(ctx, []string{"sync", "all"}, io.Discard, &syncErr); code != 0 {
+				return errors.New(strings.TrimSpace(syncErr.String()))
+			}
+			return nil
+		}
+		return runLockCommand(ctx, root, databaseURL, a, sync, output)
+	case commandReportLocks:
+		return runReportLocks(ctx, root, len(args) == 3, output)
 	case commandReportOutcomes:
 		asJSON, _ := parseReportOutcomes(args)
 		return runReportOutcomes(ctx, root, databaseURL, asJSON, output)

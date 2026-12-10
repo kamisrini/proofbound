@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -560,6 +561,23 @@ func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) erro
 	rel := fastLaneRecordPath(b.Commit)
 	var data []byte
 	var fields map[string]string
+	// P13 (W-INV-19, r2 H1): an fl- verdict beside the commit's LOCK record is a lock verdict.
+	lockRel := lockRecordPath(b.Commit)
+	lockData := headBlob(ctx, root, head, lockRel)
+	var lockEntries []pbwarranty.LockEntry
+	if fast && lockData != nil {
+		if headBlob(ctx, root, head, rel) != nil {
+			return fmt.Errorf("warranty: both %s and %s name %s; a commit has one or the other", lockRel, rel, b.Commit[:12])
+		}
+		lf, err := verifyRecord(lockData, lockReviewSchema, declaredKeys(ctx, root, head))
+		if err != nil {
+			return fmt.Errorf("warranty: %s does not verify: %v", lockRel, err)
+		}
+		if lockEntries, err = lockEntriesOf(lf); err != nil {
+			return fmt.Errorf("warranty: %s: %v", lockRel, err)
+		}
+		fast = false
+	}
 	if fast {
 		data = headBlob(ctx, root, head, rel)
 		if data == nil {
@@ -572,7 +590,9 @@ func warrantyV3Fields(ctx context.Context, root string, b *pbwarranty.Body) erro
 	b.Kinds = nil
 	add := func(path, reviewer string) {
 		k := pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindPerson}
-		if name := pbwarranty.KeyName(reviewer); isVerifierKey(name) {
+		if name := pbwarranty.KeyName(reviewer); isVerifierKey(name) && lockEntries != nil {
+			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindLock, VerifierKey: name, LockRecord: &pbwarranty.RecordRef{Path: lockRel, SHA256: sha256Hex(lockData)}, Locks: lockEntries}
+		} else if isVerifierKey(name) {
 			k = pbwarranty.ReviewKind{Artifact: path, Kind: pbwarranty.KindFastLane, VerifierKey: name, Family: fields["family"], FLRecord: &pbwarranty.RecordRef{Path: rel, SHA256: sha256Hex(data)}, Precedents: flPrecedentIDs(fields), Model: fields["model"]}
 		}
 		b.Kinds = append(b.Kinds, k)
@@ -597,6 +617,12 @@ func warrantyKindsProblem(ctx context.Context, repo string, b pbwarranty.Body) s
 		return "clone has no HEAD commit"
 	}
 	for _, k := range b.Kinds {
+		if k.Kind == pbwarranty.KindLock {
+			if why := lockKindProblem(ctx, repo, head, b.Commit, k); why != "" {
+				return why
+			}
+			continue
+		}
 		if k.Kind != pbwarranty.KindFastLane {
 			continue
 		}
@@ -695,6 +721,17 @@ func kindWords(b pbwarranty.Body) string {
 	}
 	for _, v := range b.Verdicts {
 		w := v.VerdictID + ":" + pbwarranty.KindOf(b, v.ArtifactPath, v.DeclaredReviewer)
+		if w == v.VerdictID+":"+pbwarranty.KindLock {
+			for _, k := range b.Kinds {
+				if k.Artifact == v.ArtifactPath {
+					var ls []string
+					for _, l := range k.Locks {
+						ls = append(ls, fmt.Sprintf("%s %d%%", l.Name, l.PowerPercent))
+					}
+					w += "(" + printableUnit(k.VerifierKey) + "; behavior lock " + printableUnit(strings.Join(ls, ", ")) + "; no person read the code)"
+				}
+			}
+		}
 		if w == v.VerdictID+":"+pbwarranty.KindFastLane {
 			w += "(" + printableUnit(pbwarranty.KeyName(v.DeclaredReviewer))
 			for _, k := range b.Kinds {
@@ -723,4 +760,69 @@ func kindWords(b pbwarranty.Body) string {
 		words += " models=" + strings.Join(ms, ",")
 	}
 	return words
+}
+
+// lockEntriesOf is a LOCK record's locks as a warranty names them (W-INV-19): every one HELD.
+func lockEntriesOf(fields map[string]string) ([]pbwarranty.LockEntry, error) {
+	var locks []lockResult
+	if json.Unmarshal([]byte(fields["locks"]), &locks) != nil || len(locks) == 0 {
+		return nil, fmt.Errorf("its locks are unreadable")
+	}
+	var out []pbwarranty.LockEntry
+	for _, l := range locks {
+		if l.Result != lockHeld {
+			return nil, fmt.Errorf("behavior lock %s is %s, not HELD", printableUnit(l.Name), printableUnit(l.Result))
+		}
+		out = append(out, pbwarranty.LockEntry{Name: l.Name, FrozenSHA256: l.FrozenSHA256, PowerPercent: l.PowerPercent, FloorPercent: l.FloorPercent})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// lockKindProblem is W-INV-19's clone check for a `lock` kind: the LOCK record at HEAD with its
+// digest, verifying, by the kind's key and naming exactly its locks; and rules 1–3 and the seed worked
+// out again in the clone, so a changed frozen input or other code is refused. Rule 4 reads the record,
+// which a clone verification has not: the export judged it.
+func lockKindProblem(ctx context.Context, repo, head, x string, k pbwarranty.ReviewKind) string {
+	rel := k.LockRecord.Path
+	data := headBlob(ctx, repo, head, rel)
+	switch {
+	case rel != lockRecordPath(x):
+		return "the LOCK record " + printableUnit(rel) + " is not this commit's"
+	case data == nil:
+		return "the LOCK record " + printableUnit(rel) + " is not at HEAD"
+	case sha256Hex(data) != k.LockRecord.SHA256:
+		return "the LOCK record " + rel + " differs at HEAD"
+	}
+	keys := declaredKeys(ctx, repo, head)
+	fields, err := verifyRecord(data, lockReviewSchema, keys)
+	if err != nil {
+		return "the LOCK record " + rel + " does not verify: " + err.Error()
+	}
+	entries, err := lockEntriesOf(fields)
+	if err != nil || fields["commit"] != x || fields["by"] != k.VerifierKey {
+		return "the LOCK record " + rel + " does not name this commit and verifier with every lock held"
+	}
+	want, _ := json.Marshal(entries)
+	got, _ := json.Marshal(k.Locks)
+	if string(want) != string(got) {
+		return "the LOCK record " + rel + " names other locks than the warranty"
+	}
+	j := lockRulesGit(ctx, repo, x)
+	if j.Why != "" {
+		return "the behavior lock does not apply in this clone: " + j.Why
+	}
+	if len(j.Locks) != len(entries) {
+		return "the behavior locks that apply in this clone are not the warranty's"
+	}
+	for i, l := range j.Locks {
+		if l.Name != entries[i].Name || l.FrozenSHA != entries[i].FrozenSHA256 {
+			return "behavior lock " + l.Name + "'s frozen inputs in this clone are not the ones the warranty names"
+		}
+	}
+	seed, err := hex.DecodeString(fields["seed"])
+	if err != nil || fields["tree"] != j.Tree || keys[k.VerifierKey] == nil || !ed25519.Verify(keys[k.VerifierKey], lockSeedMessage(j.Tree, j.Locks), seed) {
+		return "the LOCK record " + rel + " did not judge the code this clone holds"
+	}
+	return ""
 }

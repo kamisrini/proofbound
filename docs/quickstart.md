@@ -265,6 +265,36 @@ fast lane's. The demo, the policy file and the CI workflow (three jobs, the veri
 last) are in [docs/releases/p9](releases/p9/README.md); the contract is
 [the fast-lane spec](plans/p9-fast-lane-spec.md).
 
+### Behavior locks: accept an agent's rewrite without re-reading it (optional)
+
+When an agent rewrites code a person already proved (a refactor, a port, a cleanup), a **behavior
+lock** can accept it with no person in the loop. A person commits `.proofbound/locks/<name>.json` over
+an area of code. It names:
+- the tests that stay frozen (`checks`);
+- the cases whose output is recorded with `proofbound lock record <name>`;
+- the already PROVEN promises it carries forward.
+
+In CI, three jobs run the lock on the agent's rewrite:
+1. a **seed** job with the `fl-` key, which runs no code;
+2. a **run** job with no key;
+3. a **seal** job with the key.
+
+The run lays the person's frozen tests over the rewrite and runs them. It appends newlines that
+cannot change behavior; if the tests notice, the result is FAIL. It deletes lines one at a time to
+measure how much the tests can catch.
+
+The result is **HELD**, **FAIL** (naming the first output line that changed) or **WEAK** (the tests
+cannot tell enough). `check` then says "reviewed by behavior lock billing (held, power 14/14 = 100% ≥
+80%)". No model is called, so the cost is CPU time on your runner. An agent's edit to a lock or its
+tests is ignored.
+
+The Review bench lists every lock-accepted change with **Override: review it yourself**. A person's
+finding that one needs work stops the lock until a person changes it.
+- `proofbound report locks` shows each lock.
+- The demo, the sample workflow and the full description are in
+  [docs/releases/p13](releases/p13/README.md).
+- The contract is [the behavior locks spec](plans/p13-runnable-behavior-locks-spec.md).
+
 ### Precedents: a question decided once (optional)
 
 Once a person has accepted a line outside a change's area, or a part no test catches, the Review bench
