@@ -4,13 +4,21 @@
 
 As of: 2026-12-09
 
-## Resume — 2026-12-09
+## Resume — 2026-12-10
 
-**Exact next action:** P12 is DONE 2026-12-09: built (eae6db4), code round fixed (3 MED; LOWs in
-`DEF-P12-CODE-LOWS-001`), demo `docs/releases/p12/demo-model-change.sh` prints DEMO PASSED, gate green at
-4d5dc1e and pushed. One gate run hit a flake in `TestEmitter_PublicationFailuresAreLoud`
-(connector/checks: leftover version temp file under load; 20/20 passes alone, next run green); watch for a
-repeat. Next: the roadmap's next item (runnable behavior locks) needs the owner's go-ahead.
+**Exact next action:** P13 (runnable behavior locks) decided 2026-12-10: the owner chose option A
+("go with recommendation"): Proofbound runs the lock and judges rewrites, the client's own agents do the
+rewriting and pay their tokens, and no model call in tests or runtime (`VD-p13-runnable-behavior-locks-2026-12-10`).
+Intent chain `BD-runnable-behavior-locks-fxip8i` → `BR-runnable-behavior-locks-xtnixl` O-1 →
+`CI-runnable-behavior-locks-915n5x`. Next: write the P13 spec `docs/plans/p13-runnable-behavior-locks-spec.md`
+(what a lock contains, lock detector power over the hunk-undo floor in `kernel/internal/cli/tests.go`, where
+it shows), then at most two non-author rounds. The decision commit is local; push with the next green gate.
+
+**P12 is done 2026-12-09:** built (eae6db4), code round fixed (LOWs `DEF-P12-CODE-LOWS-001`), demo prints
+DEMO PASSED, gate green at 4d5dc1e and pushed. One gate run hit a flake in
+`TestEmitter_PublicationFailuresAreLoud` (connector/checks: leftover version temp file under load; 20/20
+alone); watch for a repeat.
+
 **Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green

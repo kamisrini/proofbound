@@ -462,14 +462,38 @@ with room for provider attestation later.
    its lane, a new version puts it on probation, a new family resets it, and a commit with no model
    never keeps it. Prints DEMO PASSED.
 
+## P13 — Runnable behavior locks (decided 2026-12-10)
+
+**The 2028 problem:** agents rewrite whole modules overnight (dependency upgrades, language
+migrations, performance work), and a per-line review cannot keep up with a rewrite of thousands of
+lines. Decision: `VD-p13-runnable-behavior-locks-2026-12-10` (owner chose option A, "go with
+recommendation"). Intent: `CI-runnable-behavior-locks-915n5x`.
+
+**What it does:** a person commits a behavior lock for an area of the repository, and the CLI runs it.
+When any agent rewrites code under the lock, Proofbound says whether the rewrite passes and whether
+the lock is strong enough for that answer to be trusted (detector power, built on the existing
+hunk-undo floor). A rewrite under a lock too weak to trust is never a pass, and an intended behavior
+change is a person's change to the lock. Proofbound never writes code: the client's own agents do the
+rewriting and pay their own tokens, and Proofbound calls no model in its tests or at run time.
+
+**DoD:**
+1. A spec, at most two non-author rounds, decides what a lock contains, how lock detector power is
+   measured, and where the lock shows (`check`, the warranty, the Review bench).
+2. Tests use committed fixtures only: correct rewrites that must pass, broken ones that must fail,
+   and mechanical mutants. No test calls a model.
+3. One non-author code review; HIGH and MED findings fixed.
+4. **Payoff (Law 11):** `docs/releases/p13/` script on a real repository: a person locks an area, a
+   faithful rewrite passes, a behavior-changing rewrite fails until a person changes the lock, and a
+   weak lock is refused as a judge. Prints DEMO PASSED.
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
 
 1. **Production truth.** Now P11, decided 2026-12-09 (`VD-p11-production-truth-2026-12-09`).
 2. **Model-change awareness.** Now P12, decided 2026-12-09 (`VD-p12-model-change-awareness-2026-12-09`).
-3. **Behavior locks you can run** (vision 2 / 2b). The P7 lock and the regeneration gate on the CLI,
-   for agents that rewrite whole modules.
+3. **Behavior locks you can run** (vision 2 / 2b). Now P13, decided 2026-12-10
+   (`VD-p13-runnable-behavior-locks-2026-12-10`).
 4. **Regulatory evidence pack.** Warranties and bundles mapped to the EU Cyber Resilience Act (fully
    applicable 2027) and the AI Act's high-risk obligations.
 5. **Then:** the decision router (who gets which question across a fleet; agents in conflict on one
