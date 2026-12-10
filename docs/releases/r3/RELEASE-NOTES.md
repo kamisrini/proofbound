@@ -11,6 +11,38 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
 
 ## v0.3.2 (2026-11-23): a UI for compliance, reviewers, spec owners and agents; unclaimed code fails the check; agents get the claim added for them; line-level scope, signed waivers, and release evidence in a browser
 
+### Added before launch (2026-12-07 to 2026-12-10): agent work that people do not have to re-read
+
+Six additions for teams whose agents write more changes than people can read. Each one is off or only
+informative until a person turns it on in a committed file. A person's verdict always governs, and
+each has its own page and a demo you can run.
+
+- **Living promises** ([P8](../p8/README.md)). A proven promise now says when the code its proof
+  covered has changed since, and which commits changed it: `proofbound report promises`. It is a
+  report and gates nothing.
+- **The earned review fast lane** ([P9](../p9/README.md)). After an agent's last few changes were
+  reviewed by a person and kept, a small change of that agent's may be reviewed by a verifier. The
+  change must stay inside its area and be fully caught by its own tests. The verifier is a model of
+  another family, holding its own `fl-` key in a CI job. The Review bench lists every such review, a
+  person can override it, and the warranty names the review's kind. Turned on by
+  `.proofbound/fast-lane.json`.
+- **The precedent ledger** ([P10](../p10/README.md)). Every answer a person gave to a scope or
+  untested-code question is shown again the next time the same question comes up. A person can turn
+  one answer into a signed, expiring precedent for one file: `proofbound precedent set`.
+- **Production truth** ([P11](../p11/README.md)). A deploy job records each deploy, failed deploy,
+  rollback or incident as a signed record. A bad outcome makes the changes since the last good deploy
+  suspects. A person who did not work on a change can attribute the outcome to it; its promises then
+  read NOT KEPT (production), and `check` blocks it.
+- **Model-change awareness** ([P12](../p12/README.md)). Agent commits declare their model in a signed
+  `Model:` trailer. A new model of the same family is spot-checked until people have checked it. A
+  model of another family, or a commit with no model, closes the agent's fast lane.
+- **Runnable behavior locks** ([P13](../p13/README.md)). A person locks an area of code with frozen
+  tests and recorded outputs. An agent's later rewrite of that area is accepted with no person in the
+  loop when it keeps the behavior and the lock is strong enough to tell: `proofbound lock`. The lock
+  runs your own tests on your own CI runner, and no model is called.
+
+### Added 2026-11-23 to 2026-12-06
+
 - **`proofbound ui`** opens the Audit room in your browser, served by the binary on `127.0.0.1` only.
   Run it in a repository, open the link it prints, and pick the range to audit (by default, everything
   since the last tag). It answers twelve controls, each with the commits behind its answer and the
