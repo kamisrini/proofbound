@@ -6,26 +6,21 @@ As of: 2026-12-10
 
 ## Resume — 2026-12-10
 
-**Exact next action:** P13 (runnable behavior locks) is BUILT and its code round is fixed, pending a
-green `make check` and the push. Built to spec draft 3 (CLI-INV-181..187, W-INV-19; Built note in
-`docs/plans/p13-runnable-behavior-locks-spec.md`). Code round: NEEDS_WORK, 4 HIGH, 2 MED, 8 LOW. Every
-HIGH and MED is fixed, and each new test kills its fix's mutant:
-- H1: forged unsigned verdicts → rule 4 counts only person-key-signed verdicts;
-- H2: deleting LOCK records hid marks → marks unioned with the base's, and a deleting range is refused;
-- H3: an unsigned "person" commit edited the lock → inside base..X^1 only signed commits count;
-- H4: the run job is sandboxed like P9's sweep, and the seal checks HELD rows against their counts;
-- M1: the sample is per acceptance;
-- M2: a symlink test.
-LOWs are in `DEF-P13-CODE-LOWS-001`. Seed, run and seal take `--base` (default origin/HEAD, main or
-master). The demo passes `--base main` and prints DEMO PASSED. Then: `make check` (unpiped), push
-(the P13 commits are still local).
+**Exact next action:** none in flight. Pick the next phase with `/proofbound-next` (ROADMAP).
+
+**P13 is done 2026-12-10:** runnable behavior locks built to spec draft 3 (CLI-INV-181..187, W-INV-19;
+Built note in `docs/plans/p13-runnable-behavior-locks-spec.md`). The code round's 4 HIGH and 2 MED are
+fixed in df80894, and the LOWs are in `DEF-P13-CODE-LOWS-001`. Lock inputs, marks and proofs are
+judged against the default branch (`--base`). The sample workflow's run job is sandboxed. The gate was
+green at d9fd0e0, which is pushed. `docs/releases/p13/demo-behavior-lock.sh` prints DEMO PASSED here
+and on the owner's run.
+
+**Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P12 is done 2026-12-09:** built (eae6db4), code round fixed (LOWs `DEF-P12-CODE-LOWS-001`), demo prints
 DEMO PASSED, gate green at 4d5dc1e and pushed. One gate run hit a flake in
 `TestEmitter_PublicationFailuresAreLoud` (connector/checks: leftover version temp file under load; 20/20
 alone); watch for a repeat.
-
-**Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
 
 **P11 is done 2026-12-09:** built, code round fixed (066eb7d; LOWs `DEF-P11-CODE-LOWS-001`), gate green
 at 6c622f1, pushed; demo `docs/releases/p11/demo-production-truth.sh` prints DEMO PASSED.
