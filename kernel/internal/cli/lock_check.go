@@ -92,7 +92,7 @@ func (s *signedRange) judgeLock(ctx context.Context, x, verifier string) (string
 			return rel + " was rewritten in this range; a LOCK record is written once", ""
 		}
 	}
-	j := lockRules(ctx, root, s.ledger, x)
+	j := lockRules(ctx, root, s.ledger, x, s.base)
 	if j.Why != "" {
 		return j.Why, ""
 	}
@@ -111,6 +111,9 @@ func (s *signedRange) judgeLock(ctx context.Context, x, verifier string) (string
 		case !containsString(l.File.Verifiers, verifier):
 			return "behavior lock " + l.Name + " does not list " + verifier + " as a verifier", ""
 		}
+		if why := lockResultProblem(r, l.File); why != "" {
+			return rel + "'s lock " + l.Name + " " + why, ""
+		}
 		valid := r.Mutants.Caught + r.Mutants.NotCaught
 		words = append(words, fmt.Sprintf("%s (held, power %d/%d = %d%% ≥ %d%%", l.Name, r.Mutants.Caught, valid, r.PowerPercent, r.FloorPercent))
 	}
@@ -127,7 +130,7 @@ func (s *signedRange) judgeLock(ctx context.Context, x, verifier string) (string
 		targets = append(targets, t.key())
 	}
 	sample, err := hex.DecodeString(fields["sample"])
-	if err != nil || !ed25519.Verify(pub, lockSampleMessage(lockAgents(ctx, root, s.head, x), targets, lockNames(j.Locks)), sample) {
+	if err != nil || !ed25519.Verify(pub, lockSampleMessage(lockAgents(ctx, root, s.head, x), targets, lockNames(j.Locks), j.Accepted), sample) {
 		return rel + "'s spot-check signature does not verify", ""
 	}
 	var owners []string
@@ -145,7 +148,7 @@ func (s *signedRange) judgeLock(ctx context.Context, x, verifier string) (string
 	if err != nil {
 		return err.Error(), ""
 	}
-	if blob, _ := fastLanePersonBlobAt(ctx, root, j.Parent, wf); fields["workflow"] != wf || blob == "" || fields["workflow_blob"] != blob {
+	if blob := newLockTrust(ctx, root, s.base, j.Parent).blobAt(ctx, root, j.Parent, wf); fields["workflow"] != wf || blob == "" || fields["workflow_blob"] != blob {
 		return "the workflow " + wf + " " + rel + " names is not a person's version at " + short(j.Parent, 12), ""
 	}
 	sealedIn := strings.TrimSpace(firstLine(gitOutput(ctx, root, "log", "--diff-filter=A", "--format=%H", s.head, "--", rel)))

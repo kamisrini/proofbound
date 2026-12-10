@@ -521,6 +521,25 @@ func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell
 	return res, nil
 }
 
+// lockResultProblem is "" unless a HELD result contradicts its own counts (code round H4, defence in
+// depth): a run that held placed a control and none was caught, tried at most 3 × mutants, has at
+// least 10 valid mutants and its power, computed again, at or above the lock's floor.
+func lockResultProblem(r lockResult, f lockFile) string {
+	if r.Result != lockHeld {
+		return ""
+	}
+	valid := r.Mutants.Caught + r.Mutants.NotCaught
+	switch {
+	case r.Controls.Caught != 0 || r.Controls.Tried-r.Controls.Invalid < 1 || r.Controls.Tried-r.Controls.Invalid > lockMaxControls || r.Controls.Invalid < 0:
+		return "is HELD with controls that do not hold"
+	case r.Mutants.Invalid < 0 || r.Mutants.Tried != valid+r.Mutants.Invalid || r.Mutants.Tried > 3*f.Mutants || valid > f.Mutants || valid < lockMinValid:
+		return "is HELD with mutant counts that do not add up"
+	case r.PowerPercent != r.Mutants.Caught*100/valid || r.PowerPercent < f.FloorPercent || r.FloorPercent != f.FloorPercent:
+		return "is HELD with a power that is not its counts' or is below its floor"
+	}
+	return ""
+}
+
 func suffixReason(why string) string {
 	if why == "" {
 		return ""

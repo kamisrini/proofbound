@@ -9,9 +9,10 @@
 #            that the commit may be judged by a lock at all, and signs the seed: the signature over the
 #            code under judgement and each lock's frozen inputs. The seed orders the mutants, so nobody
 #            can try a sample without the key.
-#   2. run   (NO secrets) Runs the change's code: `proofbound lock run` exports the commit, lays the
-#            person's frozen tests over it, runs build, run and cases twice, then the controls and
-#            mutants, and uploads the outcome.
+#   2. run   (NO secrets) Runs the change's code, in a nested sandbox: a separate user, no network, and
+#            an outcome the sandbox cannot write (it prints the outcome; this job's own user saves it).
+#            `proofbound lock run` exports the commit, lays the person's frozen tests over it, runs
+#            build, run and cases twice, then the controls and mutants, and uploads the outcome.
 #   3. seal  (the fl- KEY only, environment lock-seal) Runs none of the change's code. Re-derives
 #            everything but the outcome, checks the outcome was run with this key's seed on this code,
 #            writes and signs the LOCK record (and, when every lock held, one verdict per intent and
@@ -76,6 +77,7 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           REPO: ${{ github.repository }}
           TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           PROOFBOUND_FL_KEY: ${{ secrets.PROOFBOUND_FL_KEY }}
         run: |
           [ "$(cat "$RUNNER_TEMP/lock/head-sha")" = "$HEAD_SHA" ] || { echo "artifact is for another commit"; exit 1; }
@@ -85,7 +87,7 @@ jobs:
           git update-ref --no-deref HEAD "$HEAD_SHA"
           key="$RUNNER_TEMP/fl-key"; umask 077; printf '%s\n' "$PROOFBOUND_FL_KEY" >"$key"
           set +e
-          seed=$(PROOFBOUND_KEY="$key" proofbound lock seed --commit "$HEAD_SHA")
+          seed=$(PROOFBOUND_KEY="$key" proofbound lock seed --commit "$HEAD_SHA" --base "origin/$DEFAULT_BRANCH")
           code=$?
           rm -f "$key"
           # 2 = not eligible: no lock may judge this commit; it goes to a person.
@@ -111,14 +113,31 @@ jobs:
         run: |
           [ "$PROOFBOUND_VERSION" = latest ] && unset PROOFBOUND_VERSION
           curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
-          echo "$PROOFBOUND_INSTALL_DIR" >>"$GITHUB_PATH"
-      - name: Run the locks (no key, no token)
+      - name: Run the locks in a sandbox (separate user, no network, no key, no token)
         env:
+          PB: ${{ runner.temp }}/proofbound-bin/proofbound
+          OUT: ${{ runner.temp }}/outcome
           HEAD_SHA: ${{ needs.seed.outputs.head_sha }}
           SEED: ${{ needs.seed.outputs.seed }}
+          BASE: origin/${{ github.event.repository.default_branch }}
         run: |
-          mkdir -p "$RUNNER_TEMP/outcome"
-          proofbound lock run --commit "$HEAD_SHA" --seed "$SEED" --out "$RUNNER_TEMP/outcome/outcome.json"
+          sudo useradd --create-home sandbox
+          # The runner's home (and so its temp dir) is not readable by another user: copy the binary out.
+          sudo install -D -m 0755 "$PB" /opt/proofbound/proofbound
+          sudo cp -a "$GITHUB_WORKSPACE" /home/sandbox/repo
+          sudo chown -R sandbox: /home/sandbox/repo
+          mkdir -p "$OUT"   # owned by the runner user: the sandbox cannot write it
+          # The sandbox prints the outcome (--json); this user writes the file, so code under test can
+          # neither replace it nor append to it after the run. setpriv, not sudo, drops to the sandbox
+          # user (sudo with no network stalls on a host lookup); env -i leaves no token or GITHUB_*
+          # variable inside. A run that fails or prints garbage gives an outcome the seal refuses.
+          sudo unshare --net -- setpriv --reuid=sandbox --regid=sandbox --init-groups -- \
+            env -i HOME=/home/sandbox PATH=/usr/local/bin:/usr/bin:/bin sh -c \
+            'cd /home/sandbox/repo && git config --global --add safe.directory /home/sandbox/repo &&
+             /opt/proofbound/proofbound lock run --commit "$0" --seed "$1" --base "$2" --json' \
+            "$HEAD_SHA" "$SEED" "$BASE" >"$OUT/outcome.json" || true
+          # Nothing the change started outlives the run: no late write reaches the upload.
+          sudo pkill -9 -u sandbox || true
       - uses: actions/upload-artifact@v4
         with:
           name: lock-outcome
@@ -150,10 +169,11 @@ jobs:
         env:
           PROOFBOUND_FL_KEY: ${{ secrets.PROOFBOUND_FL_KEY }}
           HEAD_SHA: ${{ needs.seed.outputs.head_sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           [ "$(git rev-parse HEAD)" = "$HEAD_SHA" ] || { echo "the branch moved since the seed; nothing sealed"; exit 0; }
           key="$RUNNER_TEMP/fl-key"; umask 077; printf '%s\n' "$PROOFBOUND_FL_KEY" >"$key"
-          PROOFBOUND_KEY="$key" proofbound lock seal --commit "$HEAD_SHA" --from "$RUNNER_TEMP/outcome/outcome.json" --run-id "$GITHUB_RUN_ID"
+          PROOFBOUND_KEY="$key" proofbound lock seal --commit "$HEAD_SHA" --from "$RUNNER_TEMP/outcome/outcome.json" --run-id "$GITHUB_RUN_ID" --base "origin/$DEFAULT_BRANCH"
           rm -f "$key"
           git config user.name "proofbound-lock"
           git config user.email "proofbound-lock@users.noreply.github.com"

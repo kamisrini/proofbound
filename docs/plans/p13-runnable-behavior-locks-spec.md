@@ -34,6 +34,15 @@ this note and `kernel/internal/cli/SPEC.md` CLI-INV-181..187 and W-INV-19 are wh
   commit. The other order is refused by P9 itself (a fast-lane unit's base may hold no readiness gate
   its pull request added, as for a second fast-lane unit). "Overlay disabled" is calibrated by a person's same edit, which reaches
   the run.
+- **Code round (NEEDS_WORK: 4 HIGH, 2 MED, 8 LOW).** Every lock input, mark and proof is judged
+  against the check's **base** (the default branch; `--base` on seed, run and seal), not only `X^1`:
+  inside base..X^1 only a person-**signed** commit counts as a person's (H3); marks are the union of
+  those at `X^1` and at the base, and a range that deletes a LOCK record is refused (H2); rule 4
+  counts only verdicts whose `.sig` verifies by a person key declared at the base (H1). The run job is
+  sandboxed as P9's sweep is, and the seal refuses a HELD row that disagrees with its own counts (H4).
+  The sample also signs the count of LOCK records at `X^1`, so it differs per acceptance (M1).
+  `TestLockSafeWriteSymlinks` covers the overlay's symlink refusal (M2). The LOWs are
+  `DEF-P13-CODE-LOWS-001`.
 
 **The shape, after both rounds.** A lock does not enter `check` as a new kind of record. It enters as
 P9's fast lane does: as **obligation verdicts signed by an `fl-` key**, found and routed by naming

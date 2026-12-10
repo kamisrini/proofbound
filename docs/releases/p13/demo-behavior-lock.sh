@@ -144,16 +144,17 @@ agent() {
 }
 branch() { git checkout -q -B "$1" "${2:-$main}"; }
 # ci <commit>: the three CI jobs, as three local commands with the same binary (the split is about who
-# holds the fl- key, not about the code). Leaves the seal's exit code in $sealed.
+# holds the fl- key, not about the code). --base main is the default branch the jobs judge against, as
+# the workflow passes origin/<default branch>. Leaves the seal's exit code in $sealed.
 ci() {
   local x=$1 seed
-  step "(seed job, fl- key) proofbound lock seed --commit ${x:0:12}"
-  seed=$(PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seed --commit "$x") || { sealed=2; echo "(seed refused)"; return 0; }
+  step "(seed job, fl- key) proofbound lock seed --commit ${x:0:12} --base main"
+  seed=$(PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seed --commit "$x" --base main) || { sealed=2; echo "(seed refused)"; return 0; }
   echo "${seed:0:32}…"
-  step "(run job, no key) proofbound lock run --commit ${x:0:12} --seed <seed> --out outcome.json"
-  pb lock run --commit "$x" --seed "$seed" --out "$work/ci/outcome.json"
-  step "(seal job, fl- key) proofbound lock seal --commit ${x:0:12} --from outcome.json"
-  sealed=0; PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seal --commit "$x" --from "$work/ci/outcome.json" --run-id 1 || sealed=$?
+  step "(run job, no key) proofbound lock run --commit ${x:0:12} --seed <seed> --out outcome.json --base main"
+  pb lock run --commit "$x" --seed "$seed" --out "$work/ci/outcome.json" --base main
+  step "(seal job, fl- key) proofbound lock seal --commit ${x:0:12} --from outcome.json --base main"
+  sealed=0; PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seal --commit "$x" --from "$work/ci/outcome.json" --run-id 1 --base main || sealed=$?
   git add -f docs/verification/verdicts gates 2>/dev/null || true
   git -c user.name=proofbound-lock -c user.email=proofbound-lock@example.invalid commit -q --no-verify -m "proofbound: behavior lock ${x:0:12}"
 }
@@ -204,12 +205,12 @@ branch tamper
 sed -i 's|tax = int(subtotal \* 825 / 10000 + 0.5)|tax = int(subtotal * 825 / 10000)|' billing/invoice.awk
 echo 'exit 0' > tests/billing/run.sh
 tamper=$(agent tamper "billing: simpler tax, tests updated")
-step "(seed job) proofbound lock seed --commit ${tamper:0:12}"
-if out=$(PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seed --commit "$tamper" 2>&1); then fail "a commit that edits the lock's test was seeded"; fi
+step "(seed job) proofbound lock seed --commit ${tamper:0:12} --base main"
+if out=$(PROOFBOUND_KEY=$(keyfile fl-ci) pb lock seed --commit "$tamper" --base main 2>&1); then fail "a commit that edits the lock's test was seeded"; fi
 printf '%s\n' "$out"
 grep -q 'a check of behavior lock billing' <<<"$out" || fail "the refusal does not name the lock's check"
-step "proofbound lock run billing --commit ${tamper:0:12} --try   # judged anyway, with the person's frozen test"
-if out=$(pb lock run billing --commit "$tamper" --try 2>&1); then fail "the run used the agent's test"; fi
+step "proofbound lock run billing --commit ${tamper:0:12} --try --base main   # judged anyway, with the person's frozen test"
+if out=$(pb lock run billing --commit "$tamper" --try --base main 2>&1); then fail "the run used the agent's test"; fi
 printf '%s\n' "$out"
 grep -q 'FAIL' <<<"$out" || fail "the frozen run did not FAIL"
 
@@ -225,10 +226,13 @@ result=$(lock_last "$selfhash"); echo "-- $result"
 [[ $result == FAIL:*"cannot change behavior"* ]] || fail "a self-checking rewrite was not FAIL by a control: $result"
 
 act "5. a second lock whose test asserts nothing: WEAK, and check refuses acceptance"
-branch loose
+# The person lands the lock on main: inside a pull request only a signed commit is a person's.
+git checkout -q main
 lockfile loose "awk -f billing/invoice.awk tests/billing/order.txt >/dev/null" '[]' 'del(.cases)'
 git add -f .proofbound/locks/loose.json
 git commit -q --no-verify -m "a second lock, with a test that asserts nothing (a person's version)"
+main=$(git rev-parse HEAD)
+branch loose
 git show "$x1:billing/invoice.awk" > billing/invoice.awk
 loose=$(agent loose "billing: clearer names, same invoice")
 ci "$loose"
@@ -239,6 +243,8 @@ grep -q 'NOT WARRANTED' <<<"$checked" || fail "a WEAK lock accepted a change"
 
 act "6. the spec owner adopts the new rounding; the rounding rewrite, rebased onto it, is HELD"
 git checkout -q main
+git rm -q .proofbound/locks/loose.json
+git commit -q --no-verify -m "retire the lock that asserts nothing (a person's decision)"
 step "proofbound lock record billing --commit ${rounding:0:12}   # the expected invoice, from the rewrite's code"
 pb lock record billing --commit "$rounding"
 git diff --stat

@@ -38,15 +38,20 @@ type lockJudgement struct {
 	Changed   []string
 	Locks     []lockState // the applying locks, sorted by name
 	Tree      string
+	Base      string // the base the lock was judged against (lockTrust); "" trusts all history
+	Accepted  int    // LOCK records at X^1 for the applying locks, verified by the base's keys (M1)
 	Targets   []lockTarget
 	draft     draftFile
 	Why       string // "" when rules 1–4 hold
 }
 
 // lockRulesGit is rules 1–3 and the marks (§4, §4.2, §4.3), from git alone: the seed job needs no
-// record.
-func lockRulesGit(ctx context.Context, root, x string) lockJudgement {
-	j := lockJudgement{X: x}
+// record. base is the check's base (in CI the default branch): inside base..X^1 only a person's
+// signed commit sets a lock input (code round H3); marks and pauses are those at X^1 and at base
+// together, so nothing the range deletes or adds can hide one (H2); and a range that deletes a LOCK
+// record is never accepted. base "" trusts the whole history (tests, and a clone's verification).
+func lockRulesGit(ctx context.Context, root, x, base string) lockJudgement {
+	j := lockJudgement{X: x, Base: base}
 	if isMerge(ctx, root, x) {
 		j.Why = "a merge is never accepted by a behavior lock"
 		return j
@@ -57,7 +62,7 @@ func lockRulesGit(ctx context.Context, root, x string) lockJudgement {
 		return j
 	}
 	j.Parent = parent
-	locks := locksAt(ctx, root, parent, x)
+	locks := locksFrom(ctx, root, base, parent, x)
 	j.Changed = changedPaths(ctx, root, x)
 	if len(j.Changed) == 0 {
 		j.Why = "it changes nothing"
@@ -90,7 +95,25 @@ func lockRulesGit(ctx context.Context, root, x string) lockJudgement {
 			return j
 		}
 	}
-	marks := lockMarksAt(ctx, root, parent)
+	if base != "" {
+		for _, p := range strings.Split(gitOutput(ctx, root, "log", "--diff-filter=D", "--no-renames", "--format=", "--name-only", base+".."+parent, "--", verdictsDir), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(p), lockRecordPrefix) {
+				j.Why = "a commit before it in this range deletes " + printableUnit(strings.TrimSpace(p)) + "; a LOCK record is written once"
+				return j
+			}
+		}
+	}
+	marks := lockMarksFrom(ctx, root, base, parent)
+	if base != "" {
+		for name, m := range lockMarksAt(ctx, root, base) {
+			got := marks[name]
+			if got.missed == "" {
+				got.missed = m.missed
+			}
+			got.unchecked = max(got.unchecked, m.unchecked)
+			marks[name] = got
+		}
+	}
 	for _, l := range j.Locks {
 		if m := marks[l.Name]; m.why() != "" {
 			j.Why = "behavior lock " + l.Name + " " + m.why()
@@ -98,13 +121,29 @@ func lockRulesGit(ctx context.Context, root, x string) lockJudgement {
 		}
 	}
 	j.Tree = lockTreeDigest(ctx, root, x, j.Locks)
+	keysAt := base
+	if keysAt == "" {
+		keysAt = parent
+	}
+	names := map[string]bool{}
+	for _, l := range j.Locks {
+		names[l.Name] = true
+	}
+	for _, r := range lockRecordsKeyed(ctx, root, parent, keysAt) {
+		for _, lr := range r.locks {
+			if names[lr.Name] {
+				j.Accepted++
+				break
+			}
+		}
+	}
 	return j
 }
 
 // lockRules is lockRulesGit plus rule 4 from the record: only listed promises, each PROVEN at X^1
 // without lock verdicts (r2 H2, M8).
-func lockRules(ctx context.Context, root string, ledger *store.Store, x string) lockJudgement {
-	j := lockRulesGit(ctx, root, x)
+func lockRules(ctx context.Context, root string, ledger *store.Store, x, base string) lockJudgement {
+	j := lockRulesGit(ctx, root, x, base)
 	if j.Why != "" {
 		return j
 	}
@@ -133,7 +172,7 @@ func lockRules(ctx context.Context, root string, ledger *store.Store, x string) 
 			listed[p.Requirement+"#"+p.Obligation] = true
 		}
 	}
-	proven, err := lockProvenAt(ctx, root, ledger, j.Parent)
+	proven, err := lockProvenAt(ctx, root, ledger, j.Parent, base)
 	if err != nil {
 		j.Why = "the promises' states cannot be read: " + err.Error()
 		return j
@@ -151,20 +190,26 @@ func lockRules(ctx context.Context, root string, ledger *store.Store, x string) 
 	return j
 }
 
-// lockProvenAt is P8's state at point with every lock verdict left out (computePromises does) and
-// only verdicts on commits at or before point: intent, requirement and obligation of each PROVEN
-// promise.
-func lockProvenAt(ctx context.Context, root string, ledger *store.Store, point string) (map[string]bool, error) {
+// lockProvenAt is P8's state at point with every lock verdict left out (computePromises does), only
+// verdicts on commits at or before point, and only verdicts whose file at point is signed by a person
+// key declared at base (code round H1: the record holds any verdict file a branch commits, signed or
+// not): intent, requirement and obligation of each PROVEN promise.
+func lockProvenAt(ctx context.Context, root string, ledger *store.Store, point, base string) (map[string]bool, error) {
 	events, err := readPromiseEvents(ctx, ledger)
 	if err != nil {
 		return nil, err
 	}
+	keysAt := base
+	if keysAt == "" {
+		keysAt = point
+	}
+	signed := signedPersonVerdicts(ctx, root, point, keysAt)
 	before := map[string]bool{}
 	var kept []promiseEvent
 	for _, ev := range events {
 		if ev.kind == core.KindReviewVerdict {
 			var v connectorreviews.ObligationVerdict
-			if json.Unmarshal(ev.payload, &v) != nil {
+			if json.Unmarshal(ev.payload, &v) != nil || signed[v.ArtifactPath] == "" || signed[v.ArtifactPath] != v.ArtifactSHA256 {
 				continue
 			}
 			c := v.ReviewedCommit
@@ -220,9 +265,14 @@ func (r lockRecordAt) allHeld() bool {
 	return len(r.locks) > 0
 }
 
-// lockRecordsAt are the LOCK records at point that verify.
+// lockRecordsAt are the LOCK records at point that verify by point's keys.
 func lockRecordsAt(ctx context.Context, root, point string) []lockRecordAt {
-	keys := declaredKeys(ctx, root, point)
+	return lockRecordsKeyed(ctx, root, point, point)
+}
+
+// lockRecordsKeyed are the LOCK records at point that verify by the keys declared at keysAt.
+func lockRecordsKeyed(ctx context.Context, root, point, keysAt string) []lockRecordAt {
+	keys := declaredKeys(ctx, root, keysAt)
 	var out []lockRecordAt
 	for _, p := range strings.Split(gitOutput(ctx, root, "ls-tree", "--name-only", point, "--", verdictsDir), "\n") {
 		p = strings.TrimSpace(p)
@@ -270,10 +320,40 @@ func personVerdictsAt(ctx context.Context, root, point string) map[string][][2]s
 	return out
 }
 
+// signedPersonVerdicts are the verdict files at point (path -> SHA-256) whose .sig verifies by a
+// person key declared at keysAt with the same key at point.
+func signedPersonVerdicts(ctx context.Context, root, point, keysAt string) map[string]string {
+	keys, here := declaredKeys(ctx, root, keysAt), declaredKeys(ctx, root, point)
+	out := map[string]string{}
+	for _, p := range strings.Split(gitOutput(ctx, root, "ls-tree", "--name-only", point, "--", verdictsDir), "\n") {
+		p = strings.TrimSpace(p)
+		if !strings.HasPrefix(p, verdictsDir+"OV-") || !strings.HasSuffix(p, ".md") {
+			continue
+		}
+		data := headBlob(ctx, root, point, p)
+		v, err := connectorreviews.ParseObligationVerdict(p, data)
+		if err != nil {
+			continue
+		}
+		name := pbwarranty.KeyName(v.DeclaredReviewer)
+		pub, err := pbwarranty.CheckArtifactSig(data, headBlob(ctx, root, point, p+".sig"))
+		if err != nil || isMachineKey(name) || keys[name] == nil || !keys[name].Equal(pub) || here[name] == nil || !here[name].Equal(pub) {
+			continue
+		}
+		out[p] = connectorreviews.ArtifactSHA256(data)
+	}
+	return out
+}
+
 // lockMarksAt are every lock's marks at point (§4.2, §4.3): "missed a defect" from a person's
 // NEEDS_WORK on a commit with a HELD record, cleared by a person's lock commit descending from the
 // verdict's commit; and the unchecked spot checks among the HELD records at point.
 func lockMarksAt(ctx context.Context, root, point string) map[string]lockMark {
+	return lockMarksFrom(ctx, root, "", point)
+}
+
+// lockMarksFrom is lockMarksAt with a mark cleared only by a person's commit lockTrust counts for base.
+func lockMarksFrom(ctx context.Context, root, base, point string) map[string]lockMark {
 	out := map[string]lockMark{}
 	records := lockRecordsAt(ctx, root, point)
 	if len(records) == 0 {
@@ -290,7 +370,7 @@ func lockMarksAt(ctx context.Context, root, point string) map[string]lockMark {
 				continue
 			}
 			for _, lr := range r.locks {
-				if lockMarkCleared(ctx, root, point, lr.Name, v[1]) {
+				if lockMarkCleared(ctx, root, base, point, lr.Name, v[1]) {
 					continue
 				}
 				m := out[lr.Name]
@@ -319,17 +399,18 @@ func lockMarksAt(ctx context.Context, root, point string) map[string]lockMark {
 
 // lockMarkCleared reports whether a person committed to the lock's file or frozen set at or before
 // point in a commit descending from v (§4.2).
-func lockMarkCleared(ctx context.Context, root, point, name, v string) bool {
+func lockMarkCleared(ctx context.Context, root, base, point, name, v string) bool {
 	if v == "" {
 		return false
 	}
-	l, ok := lockAt(ctx, root, point, "", name)
+	l, ok := lockFrom(ctx, root, base, point, "", name)
 	if !ok {
 		return false
 	}
+	t := newLockTrust(ctx, root, base, point)
 	paths := append([]string{lockFilePath(name)}, sortedKeys(l.Frozen)...)
 	for _, p := range paths {
-		if c := lockPersonCommit(ctx, root, point, p); c != "" && c != v && isAncestor(ctx, root, v, c) {
+		if c := lockPersonCommit(ctx, root, t, point, p); c != "" && c != v && isAncestor(ctx, root, v, c) {
 			return true
 		}
 	}
@@ -381,17 +462,32 @@ func lockNames(locks []lockState) []string {
 // --- the commands -------------------------------------------------------------------------------
 
 type lockArgs struct {
-	verb, name, commit, seed, seedFrom, out, from, runID string
-	try, asJSON                                          bool
+	verb, name, commit, seed, seedFrom, out, from, runID, base string
+	try, asJSON                                                bool
+}
+
+// lockBaseOf is the base a seed, run or seal judges against (code round H2, H3): --base, else the
+// default branch (origin/HEAD, origin/main, origin/master). The seed and seal refuse without one.
+func lockBaseOf(ctx context.Context, root string, a lockArgs, required bool) (string, error) {
+	if a.base != "" {
+		return resolveCommit(ctx, root, a.base)
+	}
+	if sha, _ := defaultBranch(ctx, root); sha != "" {
+		return sha, nil
+	}
+	if required {
+		return "", fmt.Errorf("lock: no default branch to judge against (origin/HEAD, origin/main or origin/master); pass --base <the default branch>")
+	}
+	return "", nil
 }
 
 // parseLockArgs accepts the lock commands:
 //
 //	lock record <name> [--commit <rev>]
 //	lock adopt <name>
-//	lock seed --commit <rev>
-//	lock run [<name>] --commit <rev> (--seed <hex> | --seed-from <record> | --try) [--json] [--out <file>]
-//	lock seal --commit <rev> --from <outcome> [--run-id <id>]
+//	lock seed --commit <rev> [--base <rev>]
+//	lock run [<name>] --commit <rev> (--seed <hex> | --seed-from <record> | --try) [--json] [--out <file>] [--base <rev>]
+//	lock seal --commit <rev> --from <outcome> [--run-id <id>] [--base <rev>]
 func parseLockArgs(args []string) (lockArgs, bool) {
 	if len(args) < 2 || args[0] != "lock" {
 		return lockArgs{}, false
@@ -421,9 +517,10 @@ func parseLockArgs(args []string) (lockArgs, bool) {
 			pairs = append(pairs, r)
 		}
 	}
-	if !flagsOK(pairs, "--commit", "--seed", "--seed-from", "--out", "--from", "--run-id") {
+	if !flagsOK(pairs, "--commit", "--seed", "--seed-from", "--out", "--from", "--run-id", "--base") {
 		return a, false
 	}
+	a.base = flagValue(pairs, "--base")
 	a.commit, a.seed, a.seedFrom, a.out, a.from, a.runID = flagValue(pairs, "--commit"), flagValue(pairs, "--seed"), flagValue(pairs, "--seed-from"), flagValue(pairs, "--out"), flagValue(pairs, "--from"), flagValue(pairs, "--run-id")
 	only := func(allowed ...string) bool {
 		set := map[string]bool{}
@@ -443,7 +540,7 @@ func parseLockArgs(args []string) (lockArgs, bool) {
 	case "adopt":
 		return a, a.name != "" && !a.try && !a.asJSON && only()
 	case "seed":
-		return a, a.name == "" && a.commit != "" && !a.try && !a.asJSON && only("--commit")
+		return a, a.name == "" && a.commit != "" && !a.try && !a.asJSON && only("--commit", "--base")
 	case "run":
 		n := 0
 		for _, s := range []bool{a.seed != "", a.seedFrom != "", a.try} {
@@ -451,9 +548,9 @@ func parseLockArgs(args []string) (lockArgs, bool) {
 				n++
 			}
 		}
-		return a, a.commit != "" && n == 1 && only("--commit", "--seed", "--seed-from", "--out")
+		return a, a.commit != "" && n == 1 && only("--commit", "--seed", "--seed-from", "--out", "--base")
 	case "seal":
-		return a, a.name == "" && a.commit != "" && a.from != "" && !a.try && !a.asJSON && only("--commit", "--from", "--run-id")
+		return a, a.name == "" && a.commit != "" && a.from != "" && !a.try && !a.asJSON && only("--commit", "--from", "--run-id", "--base")
 	}
 	return a, false
 }
@@ -581,7 +678,7 @@ func lockAdoptCmd(ctx context.Context, root string, a lockArgs, output io.Writer
 	if err != nil {
 		return err
 	}
-	_, _, notPart := lockFrozenSet(ctx, root, head, a.name, f)
+	_, _, notPart := lockFrozenSet(ctx, root, lockTrust{}, head, a.name, f)
 	have := map[string]bool{}
 	for _, ad := range f.Adopt {
 		have[ad.Path] = true
@@ -641,7 +738,11 @@ func lockSeedCmd(ctx context.Context, root string, a lockArgs, output io.Writer)
 	if err != nil {
 		return err
 	}
-	j := lockRulesGit(ctx, root, x)
+	base, err := lockBaseOf(ctx, root, a, true)
+	if err != nil {
+		return err
+	}
+	j := lockRulesGit(ctx, root, x, base)
 	if j.Why != "" {
 		return exitWith(exitNotEligible, "lock: %s is not eligible: %s", short(x, 12), j.Why)
 	}
@@ -699,7 +800,11 @@ func lockRunCmd(ctx context.Context, root string, a lockArgs, output io.Writer) 
 	if a.try {
 		tell("lock: --try uses a seed of zeros; such a run can never be sealed")
 	}
-	j := lockRulesGit(ctx, root, x)
+	base, err := lockBaseOf(ctx, root, a, false)
+	if err != nil {
+		return err
+	}
+	j := lockRulesGit(ctx, root, x, base)
 	locks := j.Locks
 	if a.name != "" || j.Why != "" {
 		if j.Why != "" {
@@ -707,7 +812,7 @@ func lockRunCmd(ctx context.Context, root string, a lockArgs, output io.Writer) 
 		}
 		locks = nil
 		if j.Parent != "" {
-			for _, l := range locksAt(ctx, root, j.Parent, x) {
+			for _, l := range locksFrom(ctx, root, base, j.Parent, x) {
 				if a.name == "" && len(applyingLocks([]lockState{l}, j.Changed)) > 0 || l.Name == a.name {
 					locks = append(locks, l)
 				}
@@ -765,7 +870,11 @@ func lockSealCmd(ctx context.Context, root string, ledger *store.Store, a lockAr
 	if err != nil {
 		return err
 	}
-	j := lockRules(ctx, root, ledger, x)
+	base, err := lockBaseOf(ctx, root, a, true)
+	if err != nil {
+		return err
+	}
+	j := lockRules(ctx, root, ledger, x, base)
 	if j.Why != "" {
 		return exitWith(exitNotEligible, "lock: %s is not eligible: %s", short(x, 12), j.Why)
 	}
@@ -783,6 +892,9 @@ func lockSealCmd(ctx context.Context, root string, ledger *store.Store, a lockAr
 		}
 		if r.Result != lockHeld && r.Result != lockFail && r.Result != lockWeak {
 			return fmt.Errorf("lock: the outcome's result %q is not HELD, FAIL or WEAK", printableUnit(r.Result))
+		}
+		if why := lockResultProblem(r, l.File); why != "" {
+			return fmt.Errorf("lock: the outcome's lock %s %s", l.Name, why)
 		}
 	}
 	name, key, err := lockSigner(ctx, root, head)
@@ -805,7 +917,7 @@ func lockSealCmd(ctx context.Context, root string, ledger *store.Store, a lockAr
 	if err != nil {
 		return err
 	}
-	wfBlob, _ := fastLanePersonBlobAt(ctx, root, j.Parent, wf)
+	wfBlob := newLockTrust(ctx, root, base, j.Parent).blobAt(ctx, root, j.Parent, wf)
 	if wfBlob == "" {
 		return exitWith(exitNotEligible, "lock: the workflow %s has no person's version at %s", wf, short(j.Parent, 12))
 	}
@@ -833,7 +945,7 @@ func lockSealCmd(ctx context.Context, root string, ledger *store.Store, a lockAr
 	for _, t := range j.Targets {
 		targets = append(targets, t.key())
 	}
-	sample := ed25519.Sign(key, lockSampleMessage(lockAgents(ctx, root, head, x), targets, lockNames(j.Locks)))
+	sample := ed25519.Sign(key, lockSampleMessage(lockAgents(ctx, root, head, x), targets, lockNames(j.Locks), j.Accepted))
 	locksJSON, err := canonicalJSON(o.Locks)
 	if err != nil {
 		return err

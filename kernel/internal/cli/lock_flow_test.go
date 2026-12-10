@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	connectorreviews "github.com/kamisrini/proofbound/kernel/internal/connector/reviews"
 	pbwarranty "github.com/kamisrini/proofbound/kernel/internal/warranty"
 )
 
@@ -152,7 +153,7 @@ func (lf *lockFix) branch(name string) {
 func (lf *lockFix) personLock(tweak func(m map[string]any)) {
 	lf.t.Helper()
 	uiWrite(lf.t, lf.root, lockFilePath("export"), lockJSON(lf.req, tweak))
-	lf.commit(lanePersonA, "", "a person changes the lock")
+	lf.commit(lanePersonA, "alice", "a person changes the lock") // signed: inside a range only a signature says who
 }
 
 // resign rewrites x's LOCK record in the seal commit (HEAD), signed again by fl-gpt.
@@ -183,7 +184,7 @@ func TestLockAccepts(t *testing.T) {
 	ctx := context.Background()
 	why := func(x string) string {
 		lf.sync()
-		return lockRules(ctx, lf.root, lf.ledger, x).Why
+		return lockRules(ctx, lf.root, lf.ledger, x, lf.m0).Why
 	}
 	// Rule 1: a merge; a path outside the area; tests.json. Rule 2: the workflow.
 	lf.branch("merge")
@@ -222,7 +223,7 @@ func TestLockAccepts(t *testing.T) {
 		m["run"], m["build"] = "true", "false"
 		delete(m, "cases")
 	}))
-	lf.commit(lanePersonA, "", "a second lock")
+	lf.commit(lanePersonA, "alice", "a second lock")
 	x := lf.rewrite(lockFaithful)
 	run, code, out := lf.lockSteps(x, "fl-gpt")
 	if code != 0 || !strings.Contains(out, "recorded, not accepted: strict FAIL") || strings.Contains(out, "OV-") {
@@ -410,7 +411,7 @@ func TestLockOverride(t *testing.T) {
 		t.Fatalf("two unchecked spot checks: %+v", rows)
 	}
 	x3 := lf.rewrite(lockSource(lockFixLines, "printf '%%s\\n'   %d"))
-	if w := lockRulesGit(ctx, lf.root, x3).Why; !strings.Contains(w, "is paused: 2 unchecked spot checks") {
+	if w := lockRulesGit(ctx, lf.root, x3, lf.m0).Why; !strings.Contains(w, "is paused: 2 unchecked spot checks") {
 		t.Errorf("a paused lock: %q", w)
 	}
 	kinds := ""
@@ -470,17 +471,17 @@ func TestLockOverride(t *testing.T) {
 	if rows[0].Missed != x2 || len(rows[0].Flagged) != 1 || rows[0].Flagged[0] != x1 || rows[0].Paused {
 		t.Errorf("the mark: %+v", rows[0])
 	}
-	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockFaithful)).Why; !strings.Contains(w, "missed a defect at "+x2[:12]) {
+	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockFaithful), lf.m0).Why; !strings.Contains(w, "missed a defect at "+x2[:12]) {
 		t.Errorf("a marked lock: %q", w)
 	}
 	// An agent's change to the lock does not clear it; a person's does.
 	uiWrite(t, lf.root, lockFilePath("export"), lockJSON(lf.req, func(m map[string]any) { m["spot_check_percent"], m["floor_percent"] = 100, 50 }))
 	lf.commit(laneClaude, "ag-claude", "an agent loosens the lock")
-	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockSource(lockFixLines, "echo %d"))).Why; !strings.Contains(w, "missed a defect") {
+	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockSource(lockFixLines, "echo %d")), lf.m0).Why; !strings.Contains(w, "missed a defect") {
 		t.Errorf("an agent cleared the mark: %q", w)
 	}
 	lf.personLock(func(m map[string]any) { m["spot_check_percent"], m["floor_percent"] = 100, 79 })
-	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockFaithful)).Why; w != "" {
+	if w := lockRulesGit(ctx, lf.root, lf.rewrite(lockFaithful), lf.m0).Why; w != "" {
 		t.Errorf("a person's change did not clear the mark: %q", w)
 	}
 }
@@ -501,5 +502,109 @@ func TestLockSealCommit(t *testing.T) {
 	wantWarranted(t, o, err, "a fast-lane unit, then a lock unit")
 	if !strings.Contains(o, "reviewed by behavior lock export") {
 		t.Errorf("check does not count the lock unit:\n%s", o)
+	}
+}
+
+// Code round H1: rule 4 counts only verdicts a person's key signed; an unsigned copy of a verdict that
+// an agent commits never turns a Not kept promise back to PROVEN.
+func TestLockForgedProof(t *testing.T) {
+	lf := newLockFix(t, nil)
+	ctx := context.Background()
+	uiWrite(t, lf.root, "src/a.sh", lockSource(lockFixLines, "echo %d")+"echo extra\n")
+	bad := lf.commit(laneClaude, "ag-claude", "an extra line\n\nIntent: sdd:001-export")
+	lf.reviewWith(bad, "bob", "NOT_SATISFIED", acceptAll("judged by hand"))
+	lf.m0 = uiGit(t, lf.root, "rev-parse", "HEAD")
+	uiGit(t, lf.root, "update-ref", "refs/remotes/origin/main", lf.m0)
+	var src string
+	for _, p := range strings.Fields(uiGit(t, lf.root, "ls-tree", "-r", "--name-only", "HEAD", "--", verdictsDir)) {
+		if strings.HasPrefix(p, verdictsDir+"OV-"+bad[:12]) && strings.HasSuffix(p, ".md") {
+			src = p
+		}
+	}
+	raw, _ := os.ReadFile(filepath.Join(lf.root, src))
+	v, err := connectorreviews.ParseObligationVerdict(src, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "OV-" + bad[:12] + "-9"
+	path := verdictsDir + id + ".md"
+	for i := range v.Obligations {
+		v.Obligations[i].Outcome = "SATISFIED"
+	}
+	v.Findings = []connectorreviews.Finding{}
+	data, err := sealArtifact(path, func(digest string) any {
+		w := v
+		w.VerdictID, w.Status, w.ArtifactPath, w.ArtifactSHA256 = id, "ACCEPTABLE", path, digest
+		return w
+	}, func(d []byte) error { _, err := connectorreviews.ParseObligationVerdict(path, d); return err }, bad, "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uiWrite(t, lf.root, path, string(data))
+	lf.commit(laneClaude, "ag-claude", "notes")
+	x := lf.rewrite(lockFaithful)
+	lf.sync()
+	if w := lockRules(ctx, lf.root, lf.ledger, x, lf.m0).Why; !strings.Contains(w, "is not PROVEN by a person") {
+		t.Errorf("a forged verdict proved the promise: %q", w)
+	}
+	if _, code, out := lf.lockSteps(x, "fl-gpt"); code != exitNotEligible {
+		t.Errorf("the seal took a forged proof: %d %s", code, out)
+	}
+}
+
+// Code round H2: a range that deletes LOCK records is never accepted, and marks at the base stand
+// whatever the range holds.
+func TestLockDeletedMarks(t *testing.T) {
+	lf := newLockFix(t, func(m map[string]any) { m["spot_check_percent"] = 100 })
+	ctx := context.Background()
+	x1 := lf.rewrite(lockFaithful)
+	lf.sealLock(x1)
+	x2 := lf.rewrite(lockSource(lockFixLines, "printf '%%s\\n'  %d"))
+	lf.sealLock(x2)
+	lf.m0 = uiGit(t, lf.root, "rev-parse", "HEAD")
+	uiGit(t, lf.root, "update-ref", "refs/remotes/origin/main", lf.m0)
+	uiGit(t, lf.root, "rm", "-q", lockRecordPath(x1), lockRecordPath(x2))
+	lf.commit(laneClaude, "ag-claude", "tidy records")
+	x3 := lf.rewrite(lockSource(lockFixLines, "printf '%%s\\n'   %d"))
+	if w := lockRulesGit(ctx, lf.root, x3, lf.m0).Why; !strings.Contains(w, "deletes "+lockRecordPrefix) {
+		t.Errorf("a range deleting LOCK records: %q", w)
+	}
+	// Without the deletion rule the base's marks still pause it: the same records, gone at X^1 only.
+	marks := lockMarksAt(ctx, lf.root, lf.m0)
+	if marks["export"].unchecked != 2 || lockMarksAt(ctx, lf.root, x3+"^1")["export"].unchecked != 0 {
+		t.Errorf("marks: at the base %+v, at X^1 %+v", marks, lockMarksAt(ctx, lf.root, x3+"^1"))
+	}
+	if _, code, _ := lf.lockSteps(x3, "fl-gpt"); code != exitNotEligible {
+		t.Errorf("the seed took a range that deletes LOCK records: %d", code)
+	}
+}
+
+// Code round H3: inside the range only a person's signature says a lock edit is a person's; an
+// unsigned commit that names no agent is not. Positive control: the same edit signed by alice counts.
+func TestLockUnsignedLockEdit(t *testing.T) {
+	for _, signed := range []bool{false, true} {
+		lf := newLockFix(t, nil)
+		ctx := context.Background()
+		uiWrite(t, lf.root, lockFilePath("export"), lockJSON(lf.req, func(m map[string]any) {
+			m["run"] = "true"
+			delete(m, "cases")
+		}))
+		signer := ""
+		if signed {
+			signer = "alice"
+		}
+		lf.commit(lanePersonA, signer, "tune the lock")
+		x := lf.rewrite(lockSource(lockFixLines, "printf '%%s\\n' %d") + "echo SECRET-BEHAVIOR-CHANGE\n")
+		l, ok := lockFrom(ctx, lf.root, lf.m0, x+"^1", x, "export")
+		if !ok || (l.File.Run == "true") != signed {
+			t.Errorf("signed=%v: the lock judged is %+v", signed, l.File)
+		}
+		if signed {
+			continue
+		}
+		run, code, out := lf.lockSteps(x, "fl-gpt")
+		if code != 0 || !strings.Contains(out, "recorded, not accepted: export FAIL") {
+			t.Errorf("an unsigned lock edit was used: %d\n%s\n%s", code, run, out)
+		}
 	}
 }

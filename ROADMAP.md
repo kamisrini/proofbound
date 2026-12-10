@@ -462,7 +462,7 @@ with room for provider attestation later.
    its lane, a new version puts it on probation, a new family resets it, and a commit with no model
    never keeps it. Prints DEMO PASSED.
 
-## P13 — Runnable behavior locks (decided 2026-12-10)
+## P13 — Runnable behavior locks (decided 2026-12-10; built 2026-12-10; spec `docs/plans/p13-runnable-behavior-locks-spec.md`, demo `docs/releases/p13/demo-behavior-lock.sh`)
 
 **The 2028 problem:** agents rewrite whole modules overnight (dependency upgrades, language
 migrations, performance work), and a per-line review cannot keep up with a rewrite of thousands of

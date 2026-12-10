@@ -195,7 +195,7 @@ func TestLockFailClosed(t *testing.T) {
 			if res := u.run(x, lockUnitSeed); res.Result != lockFail || !strings.Contains(res.Reason, "invalid") {
 				t.Errorf("an invalid lock ran: %+v", res)
 			}
-			if j := lockRulesGit(u.ctx, u.root, x); j.Why == "" {
+			if j := lockRulesGit(u.ctx, u.root, x, ""); j.Why == "" {
 				t.Errorf("an invalid lock let the rules hold")
 			} else if name != "empty area" && !strings.Contains(j.Why, "invalid") {
 				t.Errorf("the rules do not say the lock is invalid: %s", j.Why)
@@ -466,18 +466,52 @@ func TestLockSeedMessage(t *testing.T) {
 	u := newLockUnit(t, nil, nil)
 	x := u.agent(map[string]*string{"src/a.sh": strp(lockSource(20, "printf '%%s\\n' %d"))})
 	y := u.agent(map[string]*string{"src/a.sh": strp(lockSource(20, "printf '%%s\\n'  %d"))})
-	jx, jy := lockRulesGit(u.ctx, u.root, x), lockRulesGit(u.ctx, u.root, y)
+	jx, jy := lockRulesGit(u.ctx, u.root, x, ""), lockRulesGit(u.ctx, u.root, y, "")
 	if jx.Why != "" || jy.Why != "" || jx.Tree == jy.Tree {
 		t.Fatalf("trees: %q %q (%s, %s)", jx.Tree, jy.Tree, jx.Why, jy.Why)
 	}
 	if bytes.Equal(lockSeedMessage(jx.Tree, jx.Locks), lockSeedMessage(jy.Tree, jy.Locks)) {
 		t.Errorf("a whitespace edit does not change the seed message")
 	}
-	a := lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001"}, []string{"export"})
-	if !bytes.Equal(a, lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001"}, []string{"export"})) {
+	a := lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001"}, []string{"export"}, 3)
+	if !bytes.Equal(a, lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001"}, []string{"export"}, 3)) {
 		t.Errorf("the sample message is not a function of its inputs")
 	}
-	if bytes.Equal(a, lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001", "FR-002#O-FR-002"}, []string{"export"})) {
+	if bytes.Equal(a, lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001", "FR-002#O-FR-002"}, []string{"export"}, 3)) {
 		t.Errorf("the sample message ignores the obligation set")
+	}
+	if bytes.Equal(a, lockSampleMessage([]string{"ag-claude"}, []string{"FR-001#O-FR-001"}, []string{"export"}, 4)) {
+		t.Errorf("the sample message does not change with each acceptance (code round M1)")
+	}
+}
+
+// Code round M2: a frozen path laid over an export the agent shaped never writes through a symlink,
+// whether the link is a parent component or the file itself. The outside directory stays untouched.
+func TestLockSafeWriteSymlinks(t *testing.T) {
+	base, outside := t.TempDir(), t.TempDir()
+	victim := filepath.Join(outside, "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(base, "tests")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(base, "run.sh")); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"tests/victim", "run.sh"} {
+		if err := lockSafeWrite(base, rel, []byte("frozen"), 0o644); err != nil {
+			t.Fatalf("%s: %v", rel, err)
+		}
+		info, err := os.Lstat(filepath.Join(base, rel))
+		if err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s is not a regular file inside the copy: %v %v", rel, info, err)
+		}
+	}
+	if b, _ := os.ReadFile(victim); string(b) != "keep" {
+		t.Errorf("lockSafeWrite wrote through a symlink: the outside file is now %q", b)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 1 {
+		t.Errorf("lockSafeWrite created files outside the copy: %v", entries)
 	}
 }

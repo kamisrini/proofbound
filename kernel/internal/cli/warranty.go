@@ -808,7 +808,7 @@ func lockKindProblem(ctx context.Context, repo, head, x string, k pbwarranty.Rev
 	if string(want) != string(got) {
 		return "the LOCK record " + rel + " names other locks than the warranty"
 	}
-	j := lockRulesGit(ctx, repo, x)
+	j := lockRulesGit(ctx, repo, x, "")
 	if j.Why != "" {
 		return "the behavior lock does not apply in this clone: " + j.Why
 	}

@@ -6,15 +6,19 @@ As of: 2026-12-10
 
 ## Resume — 2026-12-10
 
-**Exact next action:** P13 (runnable behavior locks) is BUILT to spec draft 3 (CLI-INV-181..187,
-W-INV-19; Built note in `docs/plans/p13-runnable-behavior-locks-spec.md`). New code:
-`kernel/internal/cli/lock*.go` and `lock_ui.go`; tests in `lock_unit_test.go` (git only, fast) and
-`lock_flow_test.go` (embedded PG, ~30 s per fixture), plus `warranty/lock_test.go`. Calibration: 12 unit
-mutations and 6 flow mutations of the fixes all killed. The docs are `docs/releases/p13/`
-(README, two-file sample workflow, `demo-behavior-lock.sh`), the quickstart section and two FAQ entries.
-Remaining, in order: the demo must print DEMO PASSED; the one non-author code round (Law 11), with
-HIGH/MED fixed and LOWs to `DEF-P13-CODE-LOWS-001`; ROADMAP P13 marked built; `make check`; push (the
-P13 decision and spec commits are still local).
+**Exact next action:** P13 (runnable behavior locks) is BUILT and its code round is fixed, pending a
+green `make check` and the push. Built to spec draft 3 (CLI-INV-181..187, W-INV-19; Built note in
+`docs/plans/p13-runnable-behavior-locks-spec.md`). Code round: NEEDS_WORK, 4 HIGH, 2 MED, 8 LOW. Every
+HIGH and MED is fixed, and each new test kills its fix's mutant:
+- H1: forged unsigned verdicts → rule 4 counts only person-key-signed verdicts;
+- H2: deleting LOCK records hid marks → marks unioned with the base's, and a deleting range is refused;
+- H3: an unsigned "person" commit edited the lock → inside base..X^1 only signed commits count;
+- H4: the run job is sandboxed like P9's sweep, and the seal checks HELD rows against their counts;
+- M1: the sample is per acceptance;
+- M2: a symlink test.
+LOWs are in `DEF-P13-CODE-LOWS-001`. Seed, run and seal take `--base` (default origin/HEAD, main or
+master). The demo passes `--base main` and prints DEMO PASSED. Then: `make check` (unpiped), push
+(the P13 commits are still local).
 
 **P12 is done 2026-12-09:** built (eae6db4), code round fixed (LOWs `DEF-P12-CODE-LOWS-001`), demo prints
 DEMO PASSED, gate green at 4d5dc1e and pushed. One gate run hit a flake in

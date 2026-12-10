@@ -76,7 +76,9 @@ therefore a lower bound.
 The sample workflow is in two files, [proofbound-lock-trigger.yml](proofbound-lock-trigger.yml) and
 [proofbound-lock.yml](proofbound-lock.yml). It runs three jobs:
 - **seed** holds the `fl-` key and runs no code of the change;
-- **run** holds no key and runs the change's code;
+- **run** holds no key and runs the change's code in a sandbox: a separate user, with no network.
+  The sandbox prints the outcome; the job's own user writes the file, so the code under test cannot
+  replace it;
 - **seal** holds the key and runs no code. It recomputes everything but the outcome and writes the
   signed `LOCK-<sha12>.json` record. When every lock held, it also writes one ACCEPTABLE verdict per
   intent and the readiness gate.
@@ -90,7 +92,16 @@ a627a06643bb sdd:001-export PASS  reviewed by behavior lock export (held, power 
 `check` works out every rule again before it counts a lock verdict. The commit must change only area
 files, and no check or trust input. Every lock that applies must have held, with its frozen inputs
 unchanged. The record and seed signatures must verify, and the workflow must be a person's version.
-The seal commit may hold nothing else.
+The seal commit may hold nothing else. A HELD result must agree with its own counts.
+
+All of this is judged against the default branch at the time of the check, not against the pull
+request's own history:
+- Inside the pull request, only a commit **signed** by a person counts as that person's. An unsigned
+  edit to the lock or a frozen check is an agent's, and is ignored.
+- A spot check or a missed-defect mark that stands on the default branch stands for the pull request.
+  A pull request that deletes a LOCK record is never accepted by a lock.
+- Rule 4's person proof counts only verdicts whose signature verifies against a person key declared
+  on the default branch.
 
 Elsewhere:
 - P8 still shows the person's proof. A promise whose code changed only in lock-accepted rewrites reads

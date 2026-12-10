@@ -245,31 +245,110 @@ func lockNamesAt(ctx context.Context, root, rev string) []string {
 	return sortedKeys(seen)
 }
 
+// lockTrust says whose commits count as a person's for a lock judged against base (code round H3):
+// a commit that names no agent and that no ag- or fl- key signed, and that is at or before base or
+// signed by a person key declared at base. Inside base..rev the author line is the pull request's to
+// write, so only a person's signature counts there. A zero lockTrust (base "") trusts the whole
+// history: reports and a person's own working tree.
+type lockTrust struct {
+	base    string
+	inRange map[string][2]string // every commit in base..rev, its signature checked with base's keys
+}
+
+func newLockTrust(ctx context.Context, root, base, rev string) lockTrust {
+	if base == "" {
+		return lockTrust{}
+	}
+	t := lockTrust{base: base, inRange: map[string][2]string{}}
+	sigs, err := signaturesAt(ctx, root, base, []string{base + ".." + rev})
+	if err == nil {
+		t.inRange = sigs
+	}
+	// Fail closed: a commit of the range whose signature could not be read counts as no person's.
+	for _, c := range strings.Fields(gitOutput(ctx, root, "rev-list", base+".."+rev)) {
+		if _, ok := t.inRange[c]; !ok {
+			t.inRange[c] = [2]string{sigOther, ""}
+		}
+	}
+	return t
+}
+
+func (t lockTrust) person(ctx context.Context, root string, sigs map[string][2]string, c string) bool {
+	if notAPersonCommit(ctx, root, sigs, c) {
+		return false
+	}
+	if s, in := t.inRange[c]; in {
+		return s[0] == sigVerified && !isMachineKey(s[1])
+	}
+	return true
+}
+
+// versionAt is path as a person last committed it at or before rev (found false when none, or when a
+// person deleted it).
+func (t lockTrust) versionAt(ctx context.Context, root, rev, path string) ([]byte, bool) {
+	sigs := historySignatures(ctx, root, rev)
+	for _, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", rev, "--", path)) {
+		if !t.person(ctx, root, sigs, c) {
+			continue
+		}
+		data, err := gitBytes(ctx, root, "show", c+":"+path)
+		if err != nil {
+			return nil, false
+		}
+		return data, true
+	}
+	return nil, false
+}
+
+// blobAt is the blob id of versionAt ("" when none).
+func (t lockTrust) blobAt(ctx context.Context, root, rev, path string) string {
+	sigs := historySignatures(ctx, root, rev)
+	for _, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", rev, "--", path)) {
+		if t.person(ctx, root, sigs, c) {
+			return strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", c+":"+path))
+		}
+	}
+	return ""
+}
+
 // locksAt are the locks with a person's version at rev, each judged for commit x ("" x: no x-bound
-// rule). A name whose lock file no person ever committed is no lock.
+// rule), trusting the whole history. A name whose lock file no person ever committed is no lock.
 func locksAt(ctx context.Context, root, rev, x string) []lockState {
+	return locksFrom(ctx, root, "", rev, x)
+}
+
+// locksFrom is locksAt judged against base (lockTrust).
+func locksFrom(ctx context.Context, root, base, rev, x string) []lockState {
 	var out []lockState
 	for _, name := range lockNamesAt(ctx, root, rev) {
-		if l, ok := lockAt(ctx, root, rev, x, name); ok {
+		if l, ok := lockFrom(ctx, root, base, rev, x, name); ok {
 			out = append(out, l)
 		}
 	}
 	return out
 }
 
-// lockAt reads lock name at rev (X^1) path by path; ok is false when no person's version exists.
+// lockAt reads lock name at rev path by path, trusting the whole history; ok is false when no
+// person's version exists.
 func lockAt(ctx context.Context, root, rev, x, name string) (lockState, bool) {
-	raw, found, _ := fastLanePersonVersionAt(ctx, root, rev, lockFilePath(name))
+	return lockFrom(ctx, root, "", rev, x, name)
+}
+
+// lockFrom is lockAt judged against base: inside base..rev only a person's signed commit sets a
+// version (lockTrust).
+func lockFrom(ctx context.Context, root, base, rev, x, name string) (lockState, bool) {
+	t := newLockTrust(ctx, root, base, rev)
+	raw, found := t.versionAt(ctx, root, rev, lockFilePath(name))
 	if !found {
 		return lockState{}, false
 	}
 	blob := blobID(ctx, root, raw)
-	key := root + "\x00" + rev + "\x00" + name + "\x00" + blob
+	key := root + "\x00" + base + "\x00" + rev + "\x00" + name + "\x00" + blob
 	lockMemo.Lock()
 	l, hit := lockMemo.m[key]
 	lockMemo.Unlock()
 	if !hit {
-		l = lockReadFrozen(ctx, root, rev, name, raw, blob)
+		l = lockReadFrozen(ctx, root, t, rev, name, raw, blob)
 		lockMemo.Lock()
 		if len(lockMemo.m) > 512 {
 			lockMemo.m = map[string]lockState{}
@@ -285,9 +364,9 @@ func lockAt(ctx context.Context, root, rev, x, name string) (lockState, bool) {
 }
 
 // lockReadFrozen is the memoized half of lockAt: the file's validity and the frozen set.
-func lockReadFrozen(ctx context.Context, root, rev, name string, raw []byte, blob string) lockState {
+func lockReadFrozen(ctx context.Context, root string, t lockTrust, rev, name string, raw []byte, blob string) lockState {
 	l := lockState{Name: name, Blob: blob, Frozen: map[string]string{}}
-	l.Commit = lockPersonCommit(ctx, root, rev, lockFilePath(name))
+	l.Commit = lockPersonCommit(ctx, root, t, rev, lockFilePath(name))
 	f, err := parseLockFile(raw)
 	l.File = f // an invalid lock still blocks by its area, when its patterns parse (§1.2)
 	if err != nil {
@@ -295,7 +374,7 @@ func lockReadFrozen(ctx context.Context, root, rev, name string, raw []byte, blo
 		l.FrozenSHA = lockFrozenSHA(blob, nil)
 		return l
 	}
-	frozen, ignored, notPart := lockFrozenSet(ctx, root, rev, name, f)
+	frozen, ignored, notPart := lockFrozenSet(ctx, root, t, rev, name, f)
 	l.Frozen, l.Ignored, l.NotPart = frozen, ignored, notPart
 	l.FrozenSHA = lockFrozenSHA(blob, frozen)
 	for _, c := range f.Cases {
@@ -314,10 +393,10 @@ func lockReadFrozen(ctx context.Context, root, rev, name string, raw []byte, blo
 }
 
 // lockPersonCommit is the person's commit that last set path at rev ("" when none).
-func lockPersonCommit(ctx context.Context, root, rev, path string) string {
+func lockPersonCommit(ctx context.Context, root string, t lockTrust, rev, path string) string {
 	sigs := historySignatures(ctx, root, rev)
 	for _, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", rev, "--", path)) {
-		if !notAPersonCommit(ctx, root, sigs, c) {
+		if t.person(ctx, root, sigs, c) {
 			return c
 		}
 	}
@@ -385,14 +464,14 @@ func lockPathspecs(name string, f lockFile) []string {
 // history, at its person's version or the blob the person's lock adopts; ignored lists paths whose
 // newest change came from a non-person commit; notPart the checks paths at rev no person wrote or
 // adopted.
-func lockFrozenSet(ctx context.Context, root, rev, name string, f lockFile) (frozen map[string]string, ignored, notPart []string) {
+func lockFrozenSet(ctx context.Context, root string, t lockTrust, rev, name string, f lockFile) (frozen map[string]string, ignored, notPart []string) {
 	frozen = map[string]string{}
 	sigs := historySignatures(ctx, root, rev)
 	adopted := map[string]string{}
 	for _, a := range f.Adopt {
 		adopted[a.Path] = a.Blob
 	}
-	lockCommit := lockPersonCommit(ctx, root, rev, lockFilePath(name))
+	lockCommit := lockPersonCommit(ctx, root, t, rev, lockFilePath(name))
 	under := func(p string) bool {
 		rest, ok := strings.CutPrefix(p, lockDir+name+"/")
 		return ok && rest != "" || lockInChecks(f, p)
@@ -407,7 +486,7 @@ func lockFrozenSet(ctx context.Context, root, rev, name string, f lockFile) (fro
 		case strings.HasPrefix(line, "\x00"):
 			commit = strings.TrimSpace(line[1:])
 			if _, seen := person[commit]; !seen {
-				person[commit] = !notAPersonCommit(ctx, root, sigs, commit)
+				person[commit] = t.person(ctx, root, sigs, commit)
 			}
 		case strings.HasPrefix(line, ":"):
 			meta, path, ok := strings.Cut(line, "\t")
@@ -563,15 +642,17 @@ func lockSeedMessage(tree string, locks []lockState) []byte {
 }
 
 // lockSampleMessage is what the seal signs to select spot checks (r2 H3): inputs a code edit cannot
-// re-roll: the agent keys, the sorted target obligations and the lock names.
-func lockSampleMessage(agents, targets, locks []string) []byte {
+// re-roll: the agent keys, the sorted target obligations, the lock names, and how many LOCK records
+// for these locks stand at X^1, so each acceptance draws afresh (code round M1). A range that deletes
+// a LOCK record is never accepted, so the count cannot be wound back.
+func lockSampleMessage(agents, targets, locks []string, accepted int) []byte {
 	a := append([]string{}, agents...)
 	t := append([]string{}, targets...)
 	n := append([]string{}, locks...)
 	sort.Strings(a)
 	sort.Strings(t)
 	sort.Strings(n)
-	return []byte(lockSampleTag + "\n" + strings.Join(a, ",") + "\n" + strings.Join(t, "\n") + "\n" + strings.Join(n, ","))
+	return []byte(lockSampleTag + "\n" + strings.Join(a, ",") + "\n" + strings.Join(t, "\n") + "\n" + strings.Join(n, ",") + "\n" + strconv.Itoa(accepted))
 }
 
 // isLockVerdict reports whether a verdict is a lock verdict by its id and its fl- reviewer (§4).
