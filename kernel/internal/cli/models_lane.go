@@ -57,10 +57,10 @@ func (rep *laneReport) modelLanes(ctx context.Context, root string, lanes map[st
 		}
 		// The lane's latest declared model, as shown.
 		l.Model, l.ModelSource, l.ModelOffAt = e.Info.Raw, "", ""
-		switch {
-		case e.Scope == scopeBefore:
+		switch e.Scope {
+		case scopeBefore:
 			l.ModelState = scopeBefore
-		case e.Scope == scopeOff:
+		case scopeOff:
 			l.ModelState = scopeOff
 			if rep.scope.firstOptIn >= 0 && rep.scope.firstOptIn < len(rep.scope.fp) {
 				l.ModelOffAt = rep.scope.offSince(e.Commit)
