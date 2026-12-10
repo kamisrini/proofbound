@@ -357,7 +357,8 @@ func TestLockMutants(t *testing.T) {
 		}
 		return b.String()
 	}
-	if order(lockUnitSeed) != order(lockUnitSeed) || order(lockUnitSeed) == order(bytes.Repeat([]byte{8}, 64)) {
+	first, again := order(lockUnitSeed), order(lockUnitSeed)
+	if first != again || first == order(bytes.Repeat([]byte{8}, 64)) {
 		t.Errorf("seed order is not fixed by the seed")
 	}
 	t.Run("per file", func(t *testing.T) {

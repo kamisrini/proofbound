@@ -23,8 +23,6 @@ import (
 
 // The lock commands (spec §1.1, §1.2, §2, §4.1) and the acceptance rules they share with check (§4).
 
-const lockUsageRecord = "proofbound lock record <name> [--commit <rev>]"
-
 // lockTarget is one target obligation of x's claim, keyed as the gate keys it.
 type lockTarget struct {
 	intent, requirement, requirementSHA, obligation string
