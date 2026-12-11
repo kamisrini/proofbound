@@ -6,23 +6,17 @@ As of: 2026-12-11
 
 ## Resume — 2026-12-11
 
-**2026-12-11:** the machine restarted at 2026-12-10 23:12, after the journal commit; nothing was
-published (GitHub still serves the 2026-12-01 v0.3.2 at ace681d) and the scratchpad assets are gone.
-Resumed: gate run on this commit, then rebuild assets and republish (steps below).
+**Exact next action:** none queued. v0.3.2 with P8–P13 is published for the 2026-12-13 launch; the next
+phase after P13 is the owner's to choose (ROADMAP: each step is re-decided when reached).
 
+**v0.3.2 republished 2026-12-11** at `9ef0938` (gate green on that commit, `make check` EXIT=0, pushed):
+old release and tag deleted, 8 assets rebuilt and signed (key SHA256:JJboh9f0…), body = the v0.3.2
+section plus Install plus Caveats with links absolute to the tag. Clean-HOME install got
+`proofbound v0.3.2`; fresh-repo PR check (run 46288689156) re-ran WARRANTED 1 of 1. The machine had
+restarted at 2026-12-10 23:12, before any of this, so nothing from the earlier attempt was published.
 
-**Exact next action:** republish v0.3.2 with P8–P13 for the 2026-12-13 launch (owner chose republish
-over v0.4.0, 2026-12-10). The notes are committed (e638cde, "Added before launch" block). Signed assets
-were built at e638cde into the session scratchpad; rebuild with `scripts/release-build.sh v0.3.2 <dir>`
-if they are gone. Steps once `make check` is green:
-1. `gh release delete v0.3.2 --cleanup-tag --yes`, then tag HEAD and push the tag;
-2. `gh release create` with the 8 assets and the body (the v0.3.2 section plus Install plus Caveats,
-   with links made absolute);
-3. a clean-HOME install;
-4. re-run the fresh-repo PR check.
-Gate note: one run timed out in the cli package (75m budget, run alongside the asset build). The
-next run stopped at commit-cadence, because the owner's two untracked files make the worktree dirty
-whenever HEAD is more than 90 minutes old.
+**Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
+The owner's untracked files still trip commit-cadence when HEAD is >90 min old: commit, then gate.
 
 **P13 is done 2026-12-10:** runnable behavior locks built to spec draft 3 (CLI-INV-181..187, W-INV-19;
 Built note in `docs/plans/p13-runnable-behavior-locks-spec.md`). The code round's 4 HIGH and 2 MED are

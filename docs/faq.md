@@ -109,6 +109,14 @@ Each signs only their own part, so the warranty names who checked the code and w
 commit counts as written by the name in its author e-mail, so a coding agent that commits under your
 e-mail makes you its writer.
 
+Nobody assigns these roles in a settings screen. Only the spec owner is written down, under `owners`
+in `.proofbound/sdd-profile.json` (`init` fills in your `git user.name`; change it per spec folder).
+The rest is read from each change: the writer is the commit's author, and a coding agent is
+recognised when the author or a `Co-Authored-By` line names one (Claude, Copilot, Cursor, Codex, a
+`[bot]` account and similar), so an agent that leaves that line out is counted as the person it commits
+for. Anyone whose key is on `main` can review, and the review counts only if they are not a writer,
+an agent's committer or the spec owner of that change.
+
 ## Does the agent reviewer's answer count as a review?
 
 No. **Ask the agent reviewer** on the Review bench gives a first pass, and the person decides. The
