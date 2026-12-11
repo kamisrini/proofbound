@@ -2,9 +2,14 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-10
+As of: 2026-12-11
 
-## Resume — 2026-12-10
+## Resume — 2026-12-11
+
+**2026-12-11:** the machine restarted at 2026-12-10 23:12, after the journal commit; nothing was
+published (GitHub still serves the 2026-12-01 v0.3.2 at ace681d) and the scratchpad assets are gone.
+Resumed: gate run on this commit, then rebuild assets and republish (steps below).
+
 
 **Exact next action:** republish v0.3.2 with P8–P13 for the 2026-12-13 launch (owner chose republish
 over v0.4.0, 2026-12-10). The notes are committed (e638cde, "Added before launch" block). Signed assets
