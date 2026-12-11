@@ -16,6 +16,7 @@ Spec: [p11-production-truth-spec.md](../../plans/p11-production-truth-spec.md). 
 
 ```bash
 bash docs/releases/p11/demo-production-truth.sh
+PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p11/demo-production-truth.sh   # on an OpenSpec repository; Spec Kit is the default
 ```
 
 The default run clones `sstephenson/bats` over the network. Set `PROOFBOUND_DEMO_SOURCE` to a local

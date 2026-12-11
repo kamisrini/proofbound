@@ -4,6 +4,7 @@
 #   bash docs/releases/p10/demo-precedents.sh [workdir]   # default: ${TMPDIR:-/tmp}/proofbound-precedents
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p10/demo-precedents.sh   # an installed binary
 #   PROOFBOUND_DEMO_SOURCE=/path/to/a/bats/clone bash docs/releases/p10/demo-precedents.sh   # offline
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p10/demo-precedents.sh   # an OpenSpec repository (default: speckit)
 #
 # In a throwaway clone of a small real public repository (sstephenson/bats, the Bash test runner;
 # its own runner runs the demo's tests), with P9's fast-lane setup (an ag- agent that earned its lane,
@@ -27,6 +28,8 @@
 # (unless PROOFBOUND_DEMO_SOURCE is set) and the embedded database's port 55432.
 set -euo pipefail; shopt -s inherit_errexit
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-precedents: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 work=${1:-${TMPDIR:-/tmp}/proofbound-precedents}
 marker=.proofbound-precedents-demo
 for tool in jq curl git; do command -v "$tool" >/dev/null || { echo "demo-precedents: $tool is required" >&2; exit 1; }; done
@@ -87,17 +90,20 @@ git remote remove origin   # nothing is ever pushed
 main=$(git rev-parse --abbrev-ref HEAD)
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
 [[ -f install.sh ]] || fail "this bats clone has no install.sh"
-step "proofbound init speckit"; pb init speckit >/dev/null
+step "proofbound init $kit"; pb init "$kit" >/dev/null
 keyfile() { echo "$work/keys/$1.key"; }
 for who in spec-owner demo-author demo-reviewer ag-claude fl-gpt; do
   PROOFBOUND_KEY=$(keyfile "$who") pb keys init --name "$who" | grep -v '^unchanged' || true
 done
-mkdir -p specs/001-greeting specs/002-hola .github/workflows
-for spec in 001-greeting 002-hola; do
-  printf -- '- [ ] T001 Greeting scripts\n' > "specs/$spec/tasks.md"
-  printf 'contrib/greet/\ntest/greet/\n' > "specs/$spec/scope.paths"   # install.sh is outside both areas
-done
-cat > specs/001-greeting/spec.md <<'EOF'
+mkdir -p .github/workflows
+if [[ $kit == speckit ]]; then
+  greet_change=001-greeting; hola_change=002-hola; spec_root=specs; specs_are=specs; hola_promise=FR-001
+  mkdir -p specs/001-greeting specs/002-hola
+  for spec in 001-greeting 002-hola; do
+    printf -- '- [ ] T001 Greeting scripts\n' > "specs/$spec/tasks.md"
+    printf 'contrib/greet/\ntest/greet/\n' > "specs/$spec/scope.paths"   # install.sh is outside both areas
+  done
+  cat > specs/001-greeting/spec.md <<'EOF'
 # Feature Specification: Greetings
 
 **Status**: Draft
@@ -108,7 +114,7 @@ cat > specs/001-greeting/spec.md <<'EOF'
 
 - **FR-001**: Each greeting script under contrib/greet/ MUST print its greeting followed by the name it is given.
 EOF
-cat > specs/002-hola/spec.md <<'EOF'
+  cat > specs/002-hola/spec.md <<'EOF'
 # Feature Specification: Hola
 
 **Status**: Draft
@@ -119,6 +125,27 @@ cat > specs/002-hola/spec.md <<'EOF'
 
 - **FR-001**: contrib/greet/hola.sh MUST print "Hola, " followed by the name it is given.
 EOF
+else
+  greet_change=greeting; hola_change=hola; spec_root=openspec; specs_are=changes; hola_promise='Requirement "Hola by name"'
+  mkdir -p openspec/changes/greeting/specs/greet openspec/changes/hola/specs/greet
+  for spec in greeting hola; do
+    printf '## Why\nGreeting scripts.\n' > "openspec/changes/$spec/proposal.md"
+    printf -- '- [ ] Greeting scripts\n' > "openspec/changes/$spec/tasks.md"
+    printf 'contrib/greet/\ntest/greet/\n' > "openspec/changes/$spec/scope.paths"   # install.sh is outside both areas
+  done
+  cat > openspec/changes/greeting/specs/greet/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Greet by name
+Each greeting script under contrib/greet/ SHALL print its greeting followed by the name it is given.
+EOF
+  cat > openspec/changes/hola/specs/greet/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Hola by name
+contrib/greet/hola.sh SHALL print "Hola, " followed by the name it is given.
+EOF
+fi
 printf '{"schema":"proofbound.tests.v1","run":"bin/bats test/greet","paths":["test/greet/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 cp "$repo/docs/releases/p9/proofbound-fast-lane.yml" .github/workflows/proofbound-fast-lane.yml
 cp "$repo/docs/releases/p9/proofbound-fast-lane-sweep.yml" .github/workflows/proofbound-fast-lane-sweep.yml
@@ -133,10 +160,10 @@ cat > .proofbound/fast-lane.json <<'EOF'
   "sample_percent": 0
 }
 EOF
-git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json specs
+git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json "$spec_root"
 git commit -q --no-verify -m "add proofbound, two specs, demo keys and the fast-lane policy (a person's version)"
 setup=$(git rev-parse HEAD)
-echo "-- setup ${setup:0:12}: specs 001-greeting and 002-hola (area: contrib/greet/, test/greet/), sample_percent 0"
+echo "-- setup ${setup:0:12}: $specs_are $greet_change and $hola_change (area: contrib/greet/, test/greet/), sample_percent 0"
 
 agent="$work/agent"
 git worktree add -q --detach "$agent" "$main"
@@ -154,7 +181,7 @@ agent_change() {
    greeting_files . "$name" "$greeting"
    [[ -z $edit ]] || sed -i "$edit" install.sh
    git add contrib/greet test/greet install.sh
-   git commit -qm "greet: $greeting" -m "Intent: sdd:001-greeting"
+   git commit -qm "greet: $greeting" -m "Intent: sdd:$greet_change"
    git rev-parse HEAD)
 }
 # person_review <commit> <outcome> [reason]: demo-reviewer reviews it; with a reason, every hunk
@@ -186,7 +213,7 @@ sed -i '0,/^PREFIX=/s//echo "debug: installing to $1"\n&/' install.sh
 grep -q '^echo "debug: installing to \$1"' install.sh || fail "the debug line was not added to install.sh"
 step "git diff -- install.sh"; git --no-pager diff -- install.sh
 git add contrib/greet test/greet install.sh
-git -c user.name=demo-author -c user.email=demo-author@example.invalid commit -qm "hola, and a debug line in the installer" -m "Intent: sdd:002-hola"
+git -c user.name=demo-author -c user.email=demo-author@example.invalid commit -qm "hola, and a debug line in the installer" -m "Intent: sdd:$hola_change"
 from=$(git rev-parse HEAD)
 echo "-- demo-author (a person) wrote ${from:0:12}; demo-reviewer reviews it: Kept, and accepts the install.sh hunk and its untested part"
 person_review "$from" SATISFIED "a debug line only; it changes no behaviour, so it needs no test"
@@ -274,7 +301,7 @@ jq -e '.report.controls[] | select(.id == "C13") | .count | test("1 by the fast 
 step "PROOFBOUND_KEY=spec-owner.key proofbound warranty export ${x:0:12} --base ${B:0:12} -o hey.warranty.json && proofbound warranty verify hey.warranty.json --repo ."
 PROOFBOUND_KEY=$(keyfile spec-owner) pb warranty export "$x" --base "$B" -o "$work/hey.warranty.json" >/dev/null
 ver=$(pb warranty verify "$work/hey.warranty.json" --repo .); printf '%s\n' "$ver"
-grep -q 'fast-lane(fl-gpt; precedents area-install untested-install)' <<<"$ver" || fail "the warranty does not list the precedents"
+grep -qE 'fast-lane\(fl-gpt(; model [^;)]*)?; precedents area-install untested-install\)' <<<"$ver" || fail "the warranty does not list the precedents"
 
 act "4. the agent removes a non-logging line of install.sh: it goes to a person"
 B=$(git rev-parse HEAD)
@@ -290,9 +317,9 @@ greeting_files . hola Hola
 sed -i 's/"Hola, $1"/"Hola"/' contrib/greet/hola.sh
 sed -i 's/Hola, World/Hola/' test/greet/hola.bats
 git add contrib/greet test/greet
-git -c user.name=demo-author -c user.email=demo-author@example.invalid commit -qm "hola: drop the name" -m "Intent: sdd:002-hola"
+git -c user.name=demo-author -c user.email=demo-author@example.invalid commit -qm "hola: drop the name" -m "Intent: sdd:$hola_change"
 h=$(git rev-parse HEAD)
-echo "-- demo-author changed hola.sh (${h:0:12}); demo-reviewer reviews it: FR-001 of 002-hola is Not kept"
+echo "-- demo-author changed hola.sh (${h:0:12}); demo-reviewer reviews it: $hola_promise of $hola_change is Not kept"
 person_review "$h" NOT_SATISFIED
 pb sync all >/dev/null
 step "proofbound report agents ${setup:0:12}"

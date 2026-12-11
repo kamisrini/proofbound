@@ -113,6 +113,7 @@ game its tests, and a prompt in the change can shape the verifier's answers. Nei
 
 ```bash
 bash docs/releases/p9/demo-fast-lane.sh            # workdir: ${TMPDIR:-/tmp}/proofbound-fast-lane
+PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p9/demo-fast-lane.sh   # on an OpenSpec repository; Spec Kit is the default
 ```
 
 [demo-fast-lane.sh](demo-fast-lane.sh) clones a small real public repository,

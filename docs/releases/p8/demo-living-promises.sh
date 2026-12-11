@@ -3,9 +3,10 @@
 #
 #   bash docs/releases/p8/demo-living-promises.sh [workdir]   # default: ${TMPDIR:-/tmp}/proofbound-living-promises
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p8/demo-living-promises.sh   # an installed binary
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p8/demo-living-promises.sh   # an OpenSpec repository (default: speckit)
 #
 # In a throwaway repository it:
-#   1. sets up Proofbound (Spec Kit) on a small shop project that declares how to run its tests;
+#   1. sets up Proofbound (Spec Kit, or OpenSpec) on a small shop project that declares how to run its tests;
 #   2. writes a spec with two promises and implements them in a commit that claims the spec;
 #   3. reviews that commit, signed by a reviewer who did not write it: both promises PROVEN;
 #   4. rewrites the proven code in a commit that claims nothing;
@@ -15,6 +16,8 @@
 # pushed. Needs git, jq, Go (unless PROOFBOUND_BIN is set) and the embedded database's port 55432.
 set -euo pipefail
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-living-promises: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 work=${1:-${TMPDIR:-/tmp}/proofbound-living-promises}
 marker=.proofbound-living-promises-demo
 command -v jq >/dev/null || { echo "demo-living-promises: jq is required" >&2; exit 1; }
@@ -66,15 +69,17 @@ format_total() {
 format_total "$(sum_prices "$@")"
 EOF
 git add src; git commit -qm "the shop's cart script, before any spec"
-run init speckit
+run init $kit
 PROOFBOUND_KEY=$reviewer_key pb keys init --name demo-reviewer
 printf '{"schema":"proofbound.tests.v1","run":"sh tests/cart_test.sh","paths":["tests/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .proofbound/keys .proofbound/tests.json
 git commit -qm "add proofbound; declare the reviewer's key and how to run the tests"
 
 act "2. the spec, and the commit that implements it (the demo plays the developer)"
-mkdir -p specs/001-cart-total
-cat > specs/001-cart-total/spec.md <<'EOF'
+if [[ $kit == speckit ]]; then
+  change=001-cart-total; spec_file=specs/001-cart-total/spec.md
+  mkdir -p specs/001-cart-total
+  cat > $spec_file <<'EOF'
 # Feature Specification: Cart total
 
 **Status**: Draft
@@ -86,9 +91,26 @@ cat > specs/001-cart-total/spec.md <<'EOF'
 - **FR-001**: System MUST print the cart total as the sum of the item prices.
 - **FR-002**: System MUST print the total with exactly two decimals.
 EOF
-printf -- '- [ ] T001 Cart total\n' > specs/001-cart-total/tasks.md
-git add specs; git commit -qm "spec: 001-cart-total"
-step "cat specs/001-cart-total/spec.md"; cat specs/001-cart-total/spec.md
+  printf -- '- [ ] T001 Cart total\n' > specs/001-cart-total/tasks.md
+  git add specs
+else
+  change=cart-total; spec_file=openspec/changes/cart-total/specs/cart/spec.md
+  mkdir -p openspec/changes/cart-total/specs/cart
+  printf '## Why\nShoppers need the cart total.\n' > openspec/changes/cart-total/proposal.md
+  printf -- '- [ ] Cart total\n' > openspec/changes/cart-total/tasks.md
+  cat > $spec_file <<'EOF'
+## ADDED Requirements
+
+### Requirement: Cart total
+The system SHALL print the cart total as the sum of the item prices.
+
+### Requirement: Two decimals
+The system SHALL print the total with exactly two decimals.
+EOF
+  git add openspec
+fi
+git commit -qm "spec: $change"
+step "cat $spec_file"; cat $spec_file
 sed -i 's/^  echo 0$/  awk '"'"'BEGIN { s = 0; for (i = 1; i < ARGC; i++) s += ARGV[i]; print s }'"'"' "$@"/' src/cart.sh
 sed -i 's/^  echo "\$1"$/  printf '"'"'%.2f\\n'"'"' "$1"/' src/cart.sh
 mkdir -p tests
@@ -99,7 +121,7 @@ out=$(sh src/cart.sh 2);        [ "$out" = "2.00" ] || { echo "FAIL: two decimal
 echo "ok: cart total"
 EOF
 git add src tests
-git -c user.name=dev -c user.email=dev@example.invalid commit -qm "compute the cart total" -m "Intent: sdd:001-cart-total"
+git -c user.name=dev -c user.email=dev@example.invalid commit -qm "compute the cart total" -m "Intent: sdd:$change"
 claim=$(git rev-parse HEAD)
 step "git show --stat HEAD"; git show --stat --format='%h %s' HEAD
 step "sh tests/cart_test.sh"; sh tests/cart_test.sh
@@ -137,8 +159,8 @@ step "proofbound report promises --json | jq '.[].promises[] | {id, state, code_
 pb report promises --json | jq '.[].promises[] | {id, state, code_since_proof: (.code_since_proof | {proved_at, changed_files, since})}'
 
 act "6. re-check: do the proof's own tests still notice, at HEAD?"
-step "proofbound report promises --recheck 001-cart-total"
-recheck=$(pb report promises --recheck 001-cart-total); printf '%s\n' "$recheck"
+step "proofbound report promises --recheck $change"
+recheck=$(pb report promises --recheck $change); printf '%s\n' "$recheck"
 grep -q 'cannot undo at HEAD' <<<"$recheck" || { echo "FAIL: the rewritten part was not reported as cannot undo at HEAD" >&2; exit 1; }
 grep -q 'still caught' <<<"$recheck" || { echo "FAIL: the untouched part was not reported as still caught" >&2; exit 1; }
 

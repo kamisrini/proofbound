@@ -6,8 +6,15 @@ As of: 2026-12-11
 
 ## Resume — 2026-12-11
 
-**Exact next action:** none queued. v0.3.2 with P8–P13 is published for the 2026-12-13 launch; the next
+**Exact next action:** none queued. v0.3.2 with P8–P13 is published; soft launch Sunday 2026-12-20, main push Friday 2027-01-01 (owner, 2026-12-11; the commercial step is tracked outside this repository). The next
 phase after P13 is the owner's to choose (ROADMAP: each step is re-decided when reached).
+
+**OpenSpec parity 2026-12-11** (`CI-openspec-parity-k9sv8u`, owner: "proofbound should work for both"):
+all six P8–P13 demos take `PROOFBOUND_DEMO_KIT=openspec` and pass on both tools (12 runs); new
+`TestOpenSpecFlows` runs the P9/P12/P13 flows on OpenSpec (positive control: a wrong obligation id
+fails it). Found on the way: the shipped P9 and P10 demos FAILED on v0.3.2 for both tools (their
+warranty-kind greps predate P12's `; model …` suffix): fixed. v0.3.2 to be republished once the gate
+on this commit is green, so the downloadable demos pass.
 
 **v0.3.2 republished 2026-12-11** at `9ef0938` (gate green on that commit, `make check` EXIT=0, pushed):
 old release and tag deleted, 8 assets rebuilt and signed (key SHA256:JJboh9f0…), body = the v0.3.2

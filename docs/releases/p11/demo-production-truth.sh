@@ -4,6 +4,7 @@
 #   bash docs/releases/p11/demo-production-truth.sh [workdir]   # default: ${TMPDIR:-/tmp}/proofbound-production
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p11/demo-production-truth.sh   # an installed binary
 #   PROOFBOUND_DEMO_SOURCE=/path/to/a/bats/clone bash docs/releases/p11/demo-production-truth.sh   # no network
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p11/demo-production-truth.sh   # an OpenSpec repository (default: speckit)
 #
 # The default run clones sstephenson/bats over the network; with PROOFBOUND_DEMO_SOURCE set it needs
 # no network at all (the DoD's run). In a throwaway clone, with P9's fast lane (an ag- agent that earns
@@ -26,6 +27,8 @@
 # set) and the embedded database's port 55432.
 set -euo pipefail; shopt -s inherit_errexit
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-production-truth: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 here="$repo/docs/releases/p11"
 work=${1:-${TMPDIR:-/tmp}/proofbound-production}
 marker=.proofbound-production-demo
@@ -64,15 +67,18 @@ git remote remove origin 2>/dev/null || true   # nothing is ever pushed
 main=$(git rev-parse --abbrev-ref HEAD)
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
 [[ -f install.sh ]] || fail "this bats clone has no install.sh"
-step "proofbound init speckit"; pb init speckit >/dev/null
+step "proofbound init $kit"; pb init "$kit" >/dev/null
 keyfile() { echo "$work/keys/$1.key"; }
 for who in spec-owner demo-reviewer on-call ag-claude fl-gpt ops-deploy; do
   PROOFBOUND_KEY=$(keyfile "$who") pb keys init --name "$who" | grep -v '^unchanged' || true
 done
-mkdir -p specs/001-greeting .github/workflows
-printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
-printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths   # install.sh is outside the area
-cat > specs/001-greeting/spec.md <<'EOF'
+mkdir -p .github/workflows
+if [[ $kit == speckit ]]; then
+  change=001-greeting; spec_root=specs; obligation=FR-001
+  mkdir -p specs/001-greeting
+  printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
+  printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths   # install.sh is outside the area
+  cat > specs/001-greeting/spec.md <<'EOF'
 # Feature Specification: Greetings
 
 **Status**: Draft
@@ -83,6 +89,19 @@ cat > specs/001-greeting/spec.md <<'EOF'
 
 - **FR-001**: Each greeting script under contrib/greet/ MUST print its greeting followed by the name it is given.
 EOF
+else
+  change=greeting; spec_root=openspec; obligation=O-ADD-GREET-BY-NAME
+  mkdir -p openspec/changes/greeting/specs/greet
+  printf '## Why\nGreeting scripts that greet by name.\n' > openspec/changes/greeting/proposal.md
+  printf -- '- [ ] Greeting scripts\n' > openspec/changes/greeting/tasks.md
+  printf 'contrib/greet/\ntest/greet/\n' > openspec/changes/greeting/scope.paths   # install.sh is outside the area
+  cat > openspec/changes/greeting/specs/greet/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Greet by name
+Each greeting script under contrib/greet/ SHALL print its greeting followed by the name it is given.
+EOF
+fi
 printf '{"schema":"proofbound.tests.v1","run":"bin/bats test/greet","paths":["test/greet/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 cp "$repo/docs/releases/p9/proofbound-fast-lane.yml" .github/workflows/proofbound-fast-lane.yml
 cat > .proofbound/fast-lane.json <<'EOF'
@@ -96,7 +115,7 @@ cat > .proofbound/fast-lane.json <<'EOF'
   "sample_percent": 0
 }
 EOF
-git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json specs
+git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json "$spec_root"
 git commit -q --no-verify -m "add proofbound, a spec, demo keys and the fast-lane policy (a person's version)"
 setup=$(git rev-parse HEAD)
 
@@ -114,7 +133,7 @@ agent_change() { # agent_change <name> <greeting> [install.sh edit]: a caught gr
    greeting_files . "$name" "$greeting"
    [[ -z $edit ]] || sed -i "$edit" install.sh
    git add contrib/greet test/greet install.sh
-   git commit -qm "greet: $greeting" -m "Intent: sdd:001-greeting"
+   git commit -qm "greet: $greeting" -m "Intent: sdd:$change"
    git rev-parse HEAD)
 }
 person_review() { # person_review <commit> <outcome> [reason]: demo-reviewer reviews it on main
@@ -198,7 +217,7 @@ deploy_job "$(deploy_event failure "$bad" 'release-bot[bot]')"
 act "5. what Proofbound says now"
 pb sync all >/dev/null
 step "proofbound report promises"
-rpr=$(pb report promises); printf '%s\n' "$rpr" | grep -E 'FR-001|promises at' || true
+rpr=$(pb report promises); printf '%s\n' "$rpr" | grep -E "$obligation|promises at" || true
 want 'PROVEN, suspect in production' "the promise is not a suspect" "$rpr"
 step "proofbound report agents ${setup:0:12}"
 ra=$(pb report agents "$setup"); printf '%s\n' "$ra" | grep -E 'ag-claude' || true
@@ -221,7 +240,7 @@ PROOFBOUND_KEY=$(keyfile on-call) pb record attribution "$oc" --to "$x" --reason
 at=$(pb report outcomes --json | jq -r '.attributions[0].name')
 pb sync all >/dev/null
 step "proofbound report promises"
-rpr=$(pb report promises); printf '%s\n' "$rpr" | grep -E 'FR-001' || true
+rpr=$(pb report promises); printf '%s\n' "$rpr" | grep -E "$obligation" || true
 want 'NOT KEPT (production)' "the promise is not NOT KEPT (production)" "$rpr"
 step "proofbound report agents ${setup:0:12}"
 ra=$(pb report agents "$setup"); printf '%s\n' "$ra" | grep -E 'ag-claude' || true

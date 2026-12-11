@@ -122,6 +122,7 @@ Elsewhere:
 
 ```bash
 bash docs/releases/p13/demo-behavior-lock.sh   # builds a repository under $HOME/projects/p13-lock-demo
+PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p13/demo-behavior-lock.sh   # on an OpenSpec repository; Spec Kit is the default
 ```
 
 The demo has two people prove a small billing module and lock it. An agent then rewrites the module

@@ -27,6 +27,24 @@ Yes. `init` does not install or set up the spec tool; the word only tells Proofb
 use and where your specs live (`specs/<feature>/spec.md` for Spec Kit). It leaves `.specify/`, your
 specs and your spec tool's commands alone. See [quick start step 2](quickstart.md#2-set-up-your-repository).
 
+## Does everything work on OpenSpec as well as Spec Kit?
+
+Yes. Run `proofbound init openspec` instead of `init speckit`, and every feature works the same way:
+claims, areas, review, the pull-request check, warranties, and the additions for agent scale (living
+promises, the fast lane, precedents, production truth, model changes and behavior locks). The
+differences are only where the spec tool keeps things:
+
+| | Spec Kit | OpenSpec |
+|---|---|---|
+| A change | `specs/<NNN-name>/` | `openspec/changes/<name>/` |
+| Its promises | `- **FR-001**: … MUST …` | `### Requirement: <Title>` under `## ADDED Requirements` |
+| Promise ids you will see | `O-FR-001` | `O-ADD-<TITLE>` |
+| The claim in a commit | `Intent: sdd:<NNN-name>` | `Intent: sdd:<name>` |
+| The area file | `specs/<NNN-name>/scope.paths` | `openspec/changes/<name>/scope.paths` |
+
+Each P8 to P13 demo runs on either tool: add `PROOFBOUND_DEMO_KIT=openspec` before its command (for
+example [the behavior-lock demo](releases/p13/README.md)). Other spec tools are not supported.
+
 ## Can a pull request deliver only part of a spec?
 
 Yes. A *promise* (an id and one statement, such as `FR-001`) is what a change claims and what a

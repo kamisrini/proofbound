@@ -52,6 +52,26 @@ var (
 	flowFixRequired bool
 )
 
+// flowFixKit is newFlowFixWith's spec tool: "" or "speckit" (the default), or "openspec" (the
+// OpenSpec flow tests; never parallel). flowChange and flowObligation follow it.
+var flowFixKit string
+
+// flowChange is the change the flow fixture's spec defines, as commits claim it (sdd:<change>).
+func flowChange() string {
+	if flowFixKit == "openspec" {
+		return "export"
+	}
+	return "001-export"
+}
+
+// flowObligation is the obligation id of the flow fixture's one promise.
+func flowObligation() string {
+	if flowFixKit == "openspec" {
+		return "O-ADD-PRINT-NUMBERS"
+	}
+	return "O-FR-001"
+}
+
 var flowKeyNames = []string{"alice", "bob", "carol", "ag-claude", "ag-codex", "fl-gpt", "fl-claude", "fl-rogue", "stranger"}
 
 // newFlowFix builds the repository up to the unsealed change x on branch feature.
@@ -71,7 +91,11 @@ func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
 	f := &flowFix{laneFix: &laneFix{t: t, root: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, ssh: map[string]string{}}, keyFile: map[string]string{}, model: flowFixModel}
 	root := f.root
 	uiGit(t, root, "init", "-q", "-b", "main")
-	if err := initKit(ctx, root, "speckit", "alice", io.Discard); err != nil {
+	kit := flowFixKit
+	if kit == "" {
+		kit = "speckit"
+	}
+	if err := initKit(ctx, root, kit, "alice", io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	hooks, _ := filepath.Glob(filepath.Join(root, ".git", "hooks", "*"))
@@ -108,9 +132,16 @@ func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
 	}
 	uiWrite(t, root, fastLanePath, policy)
 	uiWrite(t, root, testsConfigPath, flowTestsJSON+"\n")
-	uiWrite(t, root, "specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: The script MUST print each number it was asked to print.\n")
-	uiWrite(t, root, "specs/001-export/tasks.md", "- [ ] T001 print numbers\n")
-	uiWrite(t, root, "specs/001-export/"+areaFileName, "src/\ntests/\n")
+	if kit == "openspec" {
+		uiWrite(t, root, "openspec/changes/export/proposal.md", "## Why\nThe script prints numbers.\n")
+		uiWrite(t, root, "openspec/changes/export/specs/export/spec.md", "## ADDED Requirements\n\n### Requirement: Print numbers\nThe script SHALL print each number it was asked to print.\n")
+		uiWrite(t, root, "openspec/changes/export/tasks.md", "- [ ] print numbers\n")
+		uiWrite(t, root, "openspec/changes/export/"+areaFileName, "src/\ntests/\n")
+	} else {
+		uiWrite(t, root, "specs/001-export/spec.md", "# Feature: Export\n\n- **FR-001**: The script MUST print each number it was asked to print.\n")
+		uiWrite(t, root, "specs/001-export/tasks.md", "- [ ] T001 print numbers\n")
+		uiWrite(t, root, "specs/001-export/"+areaFileName, "src/\ntests/\n")
+	}
 	uiWrite(t, root, "tests/run.sh", flowRunSh)
 	uiWrite(t, root, "tests/c1.sh", "sh src/a.sh | grep -qx 1\n")
 	uiWrite(t, root, "src/a.sh", "echo 1\n")
@@ -139,7 +170,7 @@ func (f *flowFix) addLine(ident, signer string) string {
 	body, _ := os.ReadFile(filepath.Join(f.root, "src", "a.sh"))
 	uiWrite(f.t, f.root, "src/a.sh", string(body)+fmt.Sprintf("echo %d\n", n))
 	uiWrite(f.t, f.root, fmt.Sprintf("tests/c%d.sh", n), fmt.Sprintf("sh src/a.sh | grep -qx %d\n", n))
-	msg := fmt.Sprintf("print %d\n\nIntent: sdd:001-export", n)
+	msg := fmt.Sprintf("print %d\n\nIntent: sdd:%s", n, flowChange())
 	if f.model != "" {
 		msg += "\nModel: " + f.model
 	}

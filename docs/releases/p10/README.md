@@ -64,6 +64,7 @@ the precedent ids, and `warranty verify` prints them.
 ```bash
 bash docs/releases/p10/demo-precedents.sh            # clones sstephenson/bats into ${TMPDIR:-/tmp}/proofbound-precedents
 PROOFBOUND_DEMO_SOURCE=/path/to/bats bash docs/releases/p10/demo-precedents.sh   # offline
+PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p10/demo-precedents.sh   # on an OpenSpec repository; Spec Kit is the default
 ```
 
 It runs on a throwaway clone of **sstephenson/bats** (the Bash test runner), with P9's setup: an

@@ -5,6 +5,7 @@
 #   bash docs/releases/p12/demo-model-change.sh [workdir]   # default: ${TMPDIR:-/tmp}/proofbound-model-change
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p12/demo-model-change.sh   # an installed binary
 #   PROOFBOUND_DEMO_SOURCE=/path/to/a/bats/clone bash docs/releases/p12/demo-model-change.sh   # offline
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p12/demo-model-change.sh   # an OpenSpec repository (default: speckit)
 #
 # In a throwaway clone of a small real public repository (sstephenson/bats; its own runner runs the
 # demo's tests), with P9's fast-lane setup and model checks on (`model_required: true`), it:
@@ -23,6 +24,8 @@
 # (unless PROOFBOUND_DEMO_SOURCE is set) and the embedded database's port 55432.
 set -euo pipefail; shopt -s inherit_errexit
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-model-change: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 work=${1:-${TMPDIR:-/tmp}/proofbound-model-change}
 marker=.proofbound-model-change-demo
 for tool in jq curl git; do command -v "$tool" >/dev/null || { echo "demo-model-change: $tool is required" >&2; exit 1; }; done
@@ -69,15 +72,18 @@ cd "$p"
 git remote remove origin   # nothing is ever pushed
 main=$(git rev-parse --abbrev-ref HEAD)
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
-step "proofbound init speckit"; pb init speckit >/dev/null
+step "proofbound init $kit"; pb init "$kit" >/dev/null
 keyfile() { echo "$work/keys/$1.key"; }
 for who in spec-owner demo-reviewer demo-checker ag-claude fl-gpt; do
   PROOFBOUND_KEY=$(keyfile "$who") pb keys init --name "$who" | grep -v '^unchanged' || true
 done
-mkdir -p specs/001-greeting .github/workflows
-printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
-printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths
-cat > specs/001-greeting/spec.md <<'EOF'
+mkdir -p .github/workflows
+if [[ $kit == speckit ]]; then
+  change=001-greeting; spec_root=specs; spec_is=spec
+  mkdir -p specs/001-greeting
+  printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
+  printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths
+  cat > specs/001-greeting/spec.md <<'EOF'
 # Feature Specification: Greetings
 
 **Status**: Draft
@@ -88,6 +94,19 @@ cat > specs/001-greeting/spec.md <<'EOF'
 
 - **FR-001**: Each greeting script under contrib/greet/ MUST print its greeting followed by the name it is given.
 EOF
+else
+  change=greeting; spec_root=openspec; spec_is=change
+  mkdir -p openspec/changes/greeting/specs/greet
+  printf '## Why\nGreeting scripts that greet by name.\n' > openspec/changes/greeting/proposal.md
+  printf -- '- [ ] Greeting scripts\n' > openspec/changes/greeting/tasks.md
+  printf 'contrib/greet/\ntest/greet/\n' > openspec/changes/greeting/scope.paths
+  cat > openspec/changes/greeting/specs/greet/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Greet by name
+Each greeting script under contrib/greet/ SHALL print its greeting followed by the name it is given.
+EOF
+fi
 printf '{"schema":"proofbound.tests.v1","run":"bin/bats test/greet","paths":["test/greet/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 cp "$repo/docs/releases/p9/proofbound-fast-lane.yml" .github/workflows/proofbound-fast-lane.yml
 cp "$repo/docs/releases/p9/proofbound-fast-lane-sweep.yml" .github/workflows/proofbound-fast-lane-sweep.yml
@@ -105,10 +124,10 @@ cat > .proofbound/fast-lane.json <<'EOF'
 EOF
 step "cat .proofbound/fast-lane.json   # model_required: the agent's commits must declare their model"
 jq -c '{agents, model_required, sample_percent}' .proofbound/fast-lane.json
-git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json specs
+git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json "$spec_root"
 git commit -q --no-verify -m "add proofbound, a spec, demo keys and the fast-lane policy with model checks (a person's version)"
 setup=$(git rev-parse HEAD)
-echo "-- setup ${setup:0:12}: spec 001-greeting (area: contrib/greet/, test/greet/), sample_percent 0, model_required true"
+echo "-- setup ${setup:0:12}: $spec_is $change (area: contrib/greet/, test/greet/), sample_percent 0, model_required true"
 
 agent="$work/agent"
 git worktree add -q --detach "$agent" "$main"
@@ -118,7 +137,7 @@ n=0
 # agent_change <model> [main]: a caught greeting, signed by ag-claude, declaring model ("" for none),
 # left in $c; with "main" it lands on main. (Not called in $(...), so the counter advances.)
 agent_change() {
-  local model=$1 trailers="Intent: sdd:001-greeting"
+  local model=$1 trailers="Intent: sdd:$change"
   n=$((n + 1))
   [[ -z $model ]] || trailers+=$'\n'"Model: $model"
   c=$(cd "$agent"; git checkout -q --detach "$main"

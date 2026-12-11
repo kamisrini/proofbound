@@ -5,6 +5,7 @@
 #
 #   bash docs/releases/p13/demo-behavior-lock.sh [workdir]   # default: $HOME/projects/p13-lock-demo
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p13/demo-behavior-lock.sh   # an installed binary
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p13/demo-behavior-lock.sh   # an OpenSpec repository (default: speckit)
 #
 # In a new repository with a small billing module (awk), two people (a spec owner and an independent
 # reviewer) prove its one promise, and the spec owner locks it: a frozen test, one recorded invoice and
@@ -22,6 +23,8 @@
 # (unless PROOFBOUND_BIN is set) and the embedded database's port 55432.
 set -euo pipefail; shopt -s inherit_errexit
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-behavior-lock: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 work=${1:-$HOME/projects/p13-lock-demo}
 marker=.proofbound-lock-demo
 for tool in jq git awk; do command -v "$tool" >/dev/null || { echo "demo-behavior-lock: $tool is required" >&2; exit 1; }; done
@@ -47,7 +50,7 @@ mkdir -p "$p"; cd "$p"
 git init -q -b main
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
 git config commit.gpgsign false
-step "proofbound init speckit"; pb init speckit >/dev/null
+step "proofbound init $kit"; pb init "$kit" >/dev/null
 keyfile() { echo "$work/keys/$1.key"; }
 for who in spec-owner demo-reviewer fl-ci; do
   PROOFBOUND_KEY=$(keyfile "$who") pb keys init --name "$who" | grep -v '^unchanged' || true
@@ -55,8 +58,11 @@ done
 git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .proofbound/keys
 git commit -q --no-verify -m "add proofbound and the demo keys (spec-owner, demo-reviewer, fl-ci)"
 
-mkdir -p specs/001-billing billing tests/billing .github/workflows
-cat > specs/001-billing/spec.md <<'EOF'
+mkdir -p billing tests/billing .github/workflows
+if [[ $kit == speckit ]]; then
+  change=001-billing; spec_root=specs; promise=FR-001; obligation=O-FR-001
+  mkdir -p specs/001-billing
+  cat > specs/001-billing/spec.md <<'EOF'
 # Feature Specification: Invoices
 
 **Status**: Draft
@@ -67,8 +73,21 @@ cat > specs/001-billing/spec.md <<'EOF'
 
 - **FR-001**: The invoice MUST list each item with its line total in cents rounded half up, take 5% off a line of 10 or more units, and add 8.25% tax on the subtotal rounded half up.
 EOF
-printf -- '- [ ] T001 Invoice totals\n' > specs/001-billing/tasks.md
-printf 'billing/\ntests/billing/\n' > specs/001-billing/scope.paths
+  printf -- '- [ ] T001 Invoice totals\n' > specs/001-billing/tasks.md
+  printf 'billing/\ntests/billing/\n' > specs/001-billing/scope.paths
+else
+  change=billing; spec_root=openspec; promise='"Invoice totals"'; obligation=O-ADD-INVOICE-TOTALS
+  mkdir -p openspec/changes/billing/specs/billing
+  printf '## Why\nInvoices with half-up rounding.\n' > openspec/changes/billing/proposal.md
+  cat > openspec/changes/billing/specs/billing/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Invoice totals
+The invoice SHALL list each item with its line total in cents rounded half up, take 5% off a line of 10 or more units, and add 8.25% tax on the subtotal rounded half up.
+EOF
+  printf -- '- [ ] Invoice totals\n' > openspec/changes/billing/tasks.md
+  printf 'billing/\ntests/billing/\n' > openspec/changes/billing/scope.paths
+fi
 printf 'widget 3 19.99\ngadget 12 4.25\ncable 1 7.55\n' > tests/billing/order.txt
 # The person's module: money in integer cents, every rounding half up.
 cat > billing/invoice.awk <<'EOF'
@@ -99,18 +118,18 @@ echo "$out" | grep -q '^subtotal  *115\.97$' || { echo "subtotal: $out"; exit 1;
 echo "$out" | grep -q '^3 items, 16 units$' || { echo "counts: $out"; exit 1; }
 EOF
 printf '{"schema":"proofbound.tests.v1","run":"sh tests/billing/run.sh","paths":["tests/billing/"],"timeout_seconds":60}\n' > .proofbound/tests.json
-git add -A -f specs billing tests .proofbound/tests.json
-git commit -q --no-verify -m "billing: invoices with half-up rounding" -m "Intent: sdd:001-billing"
+git add -A -f "$spec_root" billing tests .proofbound/tests.json
+git commit -q --no-verify -m "billing: invoices with half-up rounding" -m "Intent: sdd:$change"
 billing=$(git rev-parse HEAD)
 step "awk -f billing/invoice.awk tests/billing/order.txt"
 awk -f billing/invoice.awk tests/billing/order.txt
 
-echo "-- demo-reviewer (a person, not the spec owner) reviews it: FR-001 Kept"
+echo "-- demo-reviewer (a person, not the spec owner) reviews it: $promise Kept"
 pb sync all >/dev/null
 pb review draft "$billing" >/dev/null
 draft=.proofbound/drafts/$billing/draft.json
 req=$(jq -r '.verdicts[0].obligations[0].requirement_id' "$draft")
-[[ $req == BR-* ]] || fail "cannot read FR-001's requirement id from the draft"
+[[ $req == BR-* ]] || fail "cannot read $promise's requirement id from the draft"
 jq '.declared_reviewer = "demo-reviewer" | .reviews[].obligations[].outcome = "VERIFIABLE" | .verdicts[].obligations[].outcome = "SATISFIED"' "$draft" > "$draft.tmp" && mv "$draft.tmp" "$draft"
 PROOFBOUND_KEY=$(keyfile demo-reviewer) pb review seal "$draft" | grep -E '^review' || true
 git add -f docs/verification/verdicts gates
@@ -119,9 +138,9 @@ git -c user.name=demo-reviewer -c user.email=demo-reviewer@example.invalid commi
 echo "-- spec-owner locks the module: the test and one recorded invoice are frozen; fl-ci may sign"
 mkdir -p .proofbound/locks
 lockfile() { # lockfile <name> <run> <cases-json> <extra-jq>
-  jq -n --arg req "$req" --arg run "$2" --argjson cases "$3" '{
+  jq -n --arg req "$req" --arg obligation "$obligation" --arg run "$2" --argjson cases "$3" '{
     schema: "proofbound.lock.v1", area: ["billing/**"], checks: ["tests/billing/**"],
-    promises: [{requirement: $req, obligation: "O-FR-001"}],
+    promises: [{requirement: $req, obligation: $obligation}],
     build: "awk -f billing/invoice.awk </dev/null >/dev/null", run: $run, cases: $cases,
     control_extensions: [".awk"], spot_check_percent: 0, verifiers: ["fl-ci"],
     workflow: ".github/workflows/proofbound-lock.yml", timeout_seconds: 60} | '"$4" > ".proofbound/locks/$1.json"
@@ -139,7 +158,7 @@ step "proofbound report locks"; pb report locks
 
 # agent <branch> <message>: commit the working tree as the agent on a new branch from main.
 agent() {
-  git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q --no-verify -am "$2" -m "Intent: sdd:001-billing"
+  git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q --no-verify -am "$2" -m "Intent: sdd:$change"
   git rev-parse HEAD
 }
 branch() { git checkout -q -B "$1" "${2:-$main}"; }
@@ -251,7 +270,7 @@ git diff --stat
 git commit -q --no-verify -am "billing: tax now truncates; the recorded invoice follows (a person's decision)"
 main=$(git rev-parse HEAD)
 branch rounding2
-git cherry-pick -q "$rounding" 2>/dev/null || { git checkout -q "$rounding" -- billing/invoice.awk; git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q --no-verify -m "billing: simpler tax" -m "Intent: sdd:001-billing"; }
+git cherry-pick -q "$rounding" 2>/dev/null || { git checkout -q "$rounding" -- billing/invoice.awk; git -c user.name=Claude -c user.email=noreply@anthropic.com commit -q --no-verify -m "billing: simpler tax" -m "Intent: sdd:$change"; }
 rebased=$(git rev-parse HEAD)
 [[ $(git log -1 --format=%ae "$rebased") == noreply@anthropic.com ]] || fail "the rebased rewrite is not the agent's"
 ci "$rebased"

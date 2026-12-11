@@ -34,7 +34,8 @@ re-review.
 
 Try it: [demo-living-promises.sh](demo-living-promises.sh) builds a throwaway repository, proves a
 promise with a signed review, rewrites its code in a commit that claims nothing, and shows both
-commands.
+commands. `PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p8/demo-living-promises.sh` runs it on an
+OpenSpec repository; Spec Kit is the default.
 
 ## In CI, and the squash-merge limit
 

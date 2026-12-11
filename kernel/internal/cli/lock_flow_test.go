@@ -43,7 +43,7 @@ func lockJSON(req string, tweak func(m map[string]any)) string {
 		"schema":             "proofbound.lock.v1",
 		"area":               []string{"src/**"},
 		"checks":             []string{"tests/**"},
-		"promises":           []map[string]string{{"requirement": req, "obligation": "O-FR-001"}},
+		"promises":           []map[string]string{{"requirement": req, "obligation": flowObligation()}},
 		"build":              "sh -n src/a.sh",
 		"run":                "sh tests/run.sh",
 		"cases":              []map[string]string{{"name": "all", "run": "sh src/a.sh"}},
@@ -73,7 +73,7 @@ func newLockFix(t *testing.T, tweak func(m map[string]any)) *lockFix {
 		lf.req = d.Verdicts[0].Obligations[0].RequirementID
 		uiWrite(t, f.root, "src/a.sh", lockSource(lockFixLines, "echo %d"))
 		uiWrite(t, f.root, "tests/c14.sh", fmt.Sprintf("sh src/a.sh | grep -qx %d\n", lockFixLines))
-		widen := f.commit(lanePersonA, "", "widen the export\n\nIntent: sdd:001-export")
+		widen := f.commit(lanePersonA, "", "widen the export\n\nIntent: sdd:"+flowChange())
 		f.reviewWith(widen, "bob", "SATISFIED", acceptAll("the lock's case covers every line"))
 		uiWrite(t, f.root, lockFilePath("export"), lockJSON(lf.req, tweak))
 		uiWrite(t, f.root, ".github/workflows/proofbound-lock.yml", "name: proofbound lock\n")
@@ -92,7 +92,7 @@ func newLockFix(t *testing.T, tweak func(m map[string]any)) *lockFix {
 func (lf *lockFix) rewrite(body string) string {
 	lf.t.Helper()
 	uiWrite(lf.t, lf.root, "src/a.sh", body)
-	return lf.commit(laneClaude, "ag-claude", "rewrite the export\n\nIntent: sdd:001-export")
+	return lf.commit(laneClaude, "ag-claude", "rewrite the export\n\nIntent: sdd:"+flowChange())
 }
 
 // lockSteps runs the seed, run and seal steps on x with key's file as the CI key; it returns the run

@@ -113,6 +113,7 @@ it does not prove which model actually ran.
 ```bash
 bash docs/releases/p12/demo-model-change.sh            # clones sstephenson/bats into ${TMPDIR:-/tmp}/proofbound-model-change
 PROOFBOUND_DEMO_SOURCE=/path/to/bats bash docs/releases/p12/demo-model-change.sh   # offline
+PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p12/demo-model-change.sh   # on an OpenSpec repository; Spec Kit is the default
 ```
 
 The demo runs on a throwaway clone of **sstephenson/bats**, with P9's setup and `model_required: true`.

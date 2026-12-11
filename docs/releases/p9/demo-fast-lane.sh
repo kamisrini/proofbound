@@ -4,6 +4,7 @@
 #   bash docs/releases/p9/demo-fast-lane.sh [workdir]   # default: ${TMPDIR:-/tmp}/proofbound-fast-lane
 #   PROOFBOUND_BIN=$(command -v proofbound) bash docs/releases/p9/demo-fast-lane.sh   # an installed binary
 #   PROOFBOUND_DEMO_SOURCE=/path/to/a/bats/clone bash docs/releases/p9/demo-fast-lane.sh   # offline
+#   PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p9/demo-fast-lane.sh   # an OpenSpec repository (default: speckit)
 #
 # In a throwaway clone of a small real public repository (sstephenson/bats, the Bash test runner;
 # its own runner runs the demo's tests) it:
@@ -24,6 +25,8 @@
 # clone (unless PROOFBOUND_DEMO_SOURCE is set) and the embedded database's port 55432.
 set -euo pipefail; shopt -s inherit_errexit
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+kit=${PROOFBOUND_DEMO_KIT:-speckit}
+[[ $kit == speckit || $kit == openspec ]] || { echo "demo-fast-lane: PROOFBOUND_DEMO_KIT must be speckit or openspec" >&2; exit 2; }
 work=${1:-${TMPDIR:-/tmp}/proofbound-fast-lane}
 marker=.proofbound-fast-lane-demo
 for tool in jq curl git; do command -v "$tool" >/dev/null || { echo "demo-fast-lane: $tool is required" >&2; exit 1; }; done
@@ -86,14 +89,17 @@ git remote remove origin   # nothing is ever pushed
 main=$(git rev-parse --abbrev-ref HEAD)
 git config user.name spec-owner; git config user.email spec-owner@example.invalid
 git log --oneline -1
-step "proofbound init speckit"; pb init speckit >/dev/null
+step "proofbound init $kit"; pb init "$kit" >/dev/null
 keyfile() { echo "$work/keys/$1.key"; }
 for who in spec-owner demo-reviewer ag-claude fl-gpt; do
   step "PROOFBOUND_KEY=$work/keys/$who.key proofbound keys init --name $who   # a DEMO key"
   PROOFBOUND_KEY=$(keyfile "$who") pb keys init --name "$who" | grep -v '^unchanged' || true
 done
-mkdir -p specs/001-greeting contrib/greet test/greet .github/workflows
-cat > specs/001-greeting/spec.md <<'EOF'
+mkdir -p contrib/greet test/greet .github/workflows
+if [[ $kit == speckit ]]; then
+  change=001-greeting; spec_root=specs; spec_dir=specs/001-greeting; promise=FR-001
+  mkdir -p specs/001-greeting
+  cat > specs/001-greeting/spec.md <<'EOF'
 # Feature Specification: Greetings
 
 **Status**: Draft
@@ -104,8 +110,20 @@ cat > specs/001-greeting/spec.md <<'EOF'
 
 - **FR-001**: Each greeting script under contrib/greet/ MUST print its greeting followed by the name it is given.
 EOF
-printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
-printf 'contrib/greet/\ntest/greet/\n' > specs/001-greeting/scope.paths
+  printf -- '- [ ] T001 Greeting scripts\n' > specs/001-greeting/tasks.md
+else
+  change=greeting; spec_root=openspec; spec_dir=openspec/changes/greeting; promise="Requirement: Greet by name"
+  mkdir -p openspec/changes/greeting/specs/greet
+  printf '## Why\nGreeting scripts that greet by name.\n' > openspec/changes/greeting/proposal.md
+  printf -- '- [ ] Greeting scripts\n' > openspec/changes/greeting/tasks.md
+  cat > openspec/changes/greeting/specs/greet/spec.md <<'EOF'
+## ADDED Requirements
+
+### Requirement: Greet by name
+Each greeting script under contrib/greet/ SHALL print its greeting followed by the name it is given.
+EOF
+fi
+printf 'contrib/greet/\ntest/greet/\n' > "$spec_dir/scope.paths"
 printf '{"schema":"proofbound.tests.v1","run":"bin/bats test/greet","paths":["test/greet/"],"timeout_seconds":60}\n' > .proofbound/tests.json
 cp "$repo/docs/releases/p9/proofbound-fast-lane.yml" .github/workflows/proofbound-fast-lane.yml
 cp "$repo/docs/releases/p9/proofbound-fast-lane-sweep.yml" .github/workflows/proofbound-fast-lane-sweep.yml
@@ -121,7 +139,7 @@ cat > .proofbound/fast-lane.json <<'EOF'
 }
 EOF
 step "cat .proofbound/fast-lane.json"; cat .proofbound/fast-lane.json
-git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json specs
+git add -A -f .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github .proofbound/keys .proofbound/tests.json .proofbound/fast-lane.json "$spec_root"
 echo "-- the person's setup commit claims no spec (it adds the CI workflow), so it is made with --no-verify"
 git commit -q --no-verify -m "add proofbound, the greeting spec, demo keys and the fast-lane policy (a person's version)"
 setup=$(git rev-parse HEAD)
@@ -141,7 +159,7 @@ agent_change() {
      printf '#!/usr/bin/env bats\n\n@test "%s greets by name" {\n  run sh contrib/greet/%s.sh World\n  [ "$status" -eq 0 ]\n  [ "$output" = "%s" ]\n}\n' "$name" "$name" "$want" > "test/greet/$name.bats"
    fi
    git add contrib/greet test/greet
-   git commit -qm "greet: $greeting" -m "Intent: sdd:001-greeting"
+   git commit -qm "greet: $greeting" -m "Intent: sdd:$change"
    git rev-parse HEAD)
 }
 
@@ -209,7 +227,7 @@ grep -q 'Proofbound: WARRANTED' <<<"$chk" || fail "check did not say WARRANTED f
 step "PROOFBOUND_KEY=spec-owner.key proofbound warranty export ${x:0:12} --base ${B:0:12} -o hey.warranty.json && proofbound warranty verify hey.warranty.json --repo ."
 PROOFBOUND_KEY=$(keyfile spec-owner) pb warranty export "$x" --base "$B" -o "$work/hey.warranty.json" >/dev/null
 ver=$(pb warranty verify "$work/hey.warranty.json" --repo .); printf '%s\n' "$ver"
-grep -q 'OV-[0-9a-f]*-1:fast-lane(fl-gpt)' <<<"$ver" || fail "the warranty does not name the review fast-lane"
+grep -qE 'OV-[0-9a-f]*-1:fast-lane\(fl-gpt[;)]' <<<"$ver" || fail "the warranty does not name the review fast-lane"
 jq '{schema: .body.schema, kinds: .body.kinds}' "$work/hey.warranty.json"
 
 B=$(git rev-parse HEAD)
@@ -229,7 +247,7 @@ grep -q 'goes to a person' <<<"$out" || fail "no 'goes to a person'"
 act "4. a planted defect: the tests agree with it, the verifier does not; nothing is sealed"
 x4=$(agent_change howdy Howdy 'echo "Howdy"' "Howdy")
 (cd "$agent" && git branch -q -f pr-howdy "$x4" && git checkout -q --detach "$main")
-echo "-- ag-claude wrote ${x4:0:12}: contrib/greet/howdy.sh prints \"Howdy\" without the name (FR-001), and its test expects exactly that"
+echo "-- ag-claude wrote ${x4:0:12}: contrib/greet/howdy.sh prints \"Howdy\" without the name ($promise), and its test expects exactly that"
 ci_job howdy-sweep "$x4"
 step "(sweep job) proofbound review fast-lane ${x4:0:12} --sweep-out sweep.json"
 (cd "$work/ci/howdy-sweep" && pb review fast-lane "$x4" --sweep-out "$work/ci/howdy-sweep.json")
@@ -247,7 +265,7 @@ x5=$(cd "$agent" && git checkout -q --detach "$main" &&
      printf '#!/bin/sh\necho "Greetings, $1"\n' > contrib/greet/greetings.sh &&
      printf '#!/usr/bin/env bats\n\n@test "greetings greets by name" {\n  run sh contrib/greet/greetings.sh World\n  [ "$output" = "Greetings, World" ]\n}\n' > test/greet/greetings.bats &&
      jq -c '.timeout_seconds = 120' .proofbound/tests.json > .proofbound/tests.json.tmp && mv .proofbound/tests.json.tmp .proofbound/tests.json &&
-     git add contrib test .proofbound/tests.json && git commit -qm "greet: Greetings (and a longer test timeout)" -m "Intent: sdd:001-greeting" && git rev-parse HEAD)
+     git add contrib test .proofbound/tests.json && git commit -qm "greet: Greetings (and a longer test timeout)" -m "Intent: sdd:$change" && git rev-parse HEAD)
 (cd "$agent" && git checkout -q --detach "$main")
 echo "-- ag-claude wrote ${x5:0:12}: a greeting, its test, and an edit to .proofbound/tests.json"
 ci_job tj-sweep "$x5"
