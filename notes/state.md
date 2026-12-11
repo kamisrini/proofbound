@@ -6,7 +6,18 @@ As of: 2026-12-10
 
 ## Resume — 2026-12-10
 
-**Exact next action:** none in flight. Pick the next phase with `/proofbound-next` (ROADMAP).
+**Exact next action:** republish v0.3.2 with P8–P13 for the 2026-12-13 launch (owner chose republish
+over v0.4.0, 2026-12-10). The notes are committed (e638cde, "Added before launch" block). Signed assets
+were built at e638cde into the session scratchpad; rebuild with `scripts/release-build.sh v0.3.2 <dir>`
+if they are gone. Steps once `make check` is green:
+1. `gh release delete v0.3.2 --cleanup-tag --yes`, then tag HEAD and push the tag;
+2. `gh release create` with the 8 assets and the body (the v0.3.2 section plus Install plus Caveats,
+   with links made absolute);
+3. a clean-HOME install;
+4. re-run the fresh-repo PR check.
+Gate note: one run timed out in the cli package (75m budget, run alongside the asset build). The
+next run stopped at commit-cadence, because the owner's two untracked files make the worktree dirty
+whenever HEAD is more than 90 minutes old.
 
 **P13 is done 2026-12-10:** runnable behavior locks built to spec draft 3 (CLI-INV-181..187, W-INV-19;
 Built note in `docs/plans/p13-runnable-behavior-locks-spec.md`). The code round's 4 HIGH and 2 MED are
