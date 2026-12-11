@@ -29,16 +29,18 @@ specs and your spec tool's commands alone. See [quick start step 2](quickstart.m
 
 ## Does everything work on OpenSpec as well as Spec Kit?
 
-Yes. Run `proofbound init openspec` instead of `init speckit`, and every feature works the same way:
-claims, areas, review, the pull-request check, warranties, and the additions for agent scale (living
+Yes. Run `proofbound init openspec` instead of `init speckit`, and the same features work: claims,
+areas, review, the pull-request check, warranties, and the additions for agent scale (living
 promises, the fast lane, precedents, production truth, model changes and behavior locks). The
-differences are only where the spec tool keeps things:
+differences are where the spec tool keeps things, plus one check that only Spec Kit gets:
+`proofbound task start --promises` refuses a promise id the spec does not have, and refuses a
+promise-shaped line it cannot read, only for a Spec Kit change.
 
 | | Spec Kit | OpenSpec |
 |---|---|---|
 | A change | `specs/<NNN-name>/` | `openspec/changes/<name>/` |
 | Its promises | `- **FR-001**: … MUST …` | `### Requirement: <Title>` under `## ADDED Requirements` |
-| Promise ids you will see | `O-FR-001` | `O-ADD-<TITLE>` |
+| Promise ids you will see | `O-FR-001`, `O-SC-001` | `O-ADD-<TITLE>`, and `O-MOD-`, `O-REM-`, `O-REN-` for changed, removed and renamed requirements |
 | The claim in a commit | `Intent: sdd:<NNN-name>` | `Intent: sdd:<name>` |
 | The area file | `specs/<NNN-name>/scope.paths` | `openspec/changes/<name>/scope.paths` |
 

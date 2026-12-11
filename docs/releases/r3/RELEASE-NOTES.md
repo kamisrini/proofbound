@@ -15,7 +15,8 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
 
 Six additions for teams whose agents write more changes than people can read. Each one is off or only
 informative until a person turns it on in a committed file. A person's verdict always governs, and
-each has its own page and a demo you can run.
+each has its own page and a demo you can run. Every demo runs on OpenSpec as well as Spec Kit: put
+`PROOFBOUND_DEMO_KIT=openspec` before its command (Spec Kit is the default).
 
 - **Living promises** ([P8](../p8/README.md)). A proven promise now says when the code its proof
   covered has changed since, and which commits changed it: `proofbound report promises`. It is a
