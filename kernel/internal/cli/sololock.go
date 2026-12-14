@@ -375,11 +375,11 @@ func (p soloProgress) result(l lockState, r lockResult) {
 // soloWordOf is §4's mapping from P13's result to P16's words.
 func soloWordOf(r lockResult) (string, string) {
 	valid := r.Mutants.Caught + r.Mutants.NotCaught
-	switch {
-	case r.Result == lockHeld:
+	switch r.Result {
+	case lockHeld:
 		return soloHeld, fmt.Sprintf("every recorded output matched; power %d/%d = %d%% (floor %d%%), %d %s placed, none noticed",
 			r.Mutants.Caught, valid, r.PowerPercent, r.FloorPercent, r.Controls.Tried-r.Controls.Invalid, plural(r.Controls.Tried-r.Controls.Invalid, "control", "controls"))
-	case r.Result == lockWeak:
+	case lockWeak:
 		return soloWeak, r.Reason
 	}
 	switch r.Kind {

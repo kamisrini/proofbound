@@ -430,6 +430,9 @@ func TestSoloLockUntouched(t *testing.T) {
 	}
 	before := state()
 	soloResult(t, root)
+	if state() != before {
+		t.Fatal("a held lock check changed the repository")
+	}
 	uiWrite(t, root, "src/price.sh", strings.Replace(soloPrice, "discount=55", "discount=50", 1))
 	before = state()
 	soloResult(t, root)

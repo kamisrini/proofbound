@@ -656,10 +656,7 @@ func plural(n int, one, many string) string {
 	return many
 }
 
-// writeScopeReport prints §3.3's text report.
-func writeScopeReport(w io.Writer, rep scopeReport) error { return writeScopeReportWith(w, rep, "") }
-
-// writeScopeReportWith prints the report with extra (P15's tests section) before the limit lines.
+// writeScopeReportWith prints §3.3's text report with extra (P15's tests section) before the limit lines.
 func writeScopeReportWith(w io.Writer, rep scopeReport, extra string) error {
 	var b strings.Builder
 	t := rep.Task
