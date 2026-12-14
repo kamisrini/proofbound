@@ -486,6 +486,52 @@ rewriting and pay their own tokens, and Proofbound calls no model in its tests o
    faithful rewrite passes, a behavior-changing rewrite fails until a person changes the lock, and a
    weak lock is refused as a judge. Prints DEMO PASSED.
 
+## P14 — Quick Task and Scope Report (decided 2026-12-14; spec `docs/plans/p14-quick-task-spec.md`)
+
+**The problem:** everything Proofbound shows starts after the full setup (a spec, `init`, keys, a
+reviewer), so one developer trying it gets nothing in the first minute. This is the adoption-asymmetry
+disease (vision-2028 §"three shared diseases"). Meanwhile "the agent edited files I never asked it to"
+is answerable from git alone. Decision: `VD-p14-solo-path-2026-12-14` (the owner: "lets build all").
+Intent: `CI-solo-path-3zvmci`.
+
+**What it does:** `proofbound task start "<what>" --allow <pattern>` in any git repository, and
+`proofbound task check` lists every line changed since the task's base outside the declared paths,
+before commit. It also works during a spec task. It is never evidence and never prints a verdict word.
+
+**DoD:**
+1. A spec, with at most two non-author rounds.
+2. Tests on scripted repositories (committed, staged, unstaged and untracked changes, renames,
+   deletions); no database.
+3. One non-author code review, with HIGH and MED findings fixed.
+4. **Payoff (Law 11):** a `docs/releases/p14/` script on a plain, a Spec Kit and an OpenSpec
+   repository, which prints DEMO PASSED.
+
+**Built 2026-12-14** (CLI-INV-188..193): DoD 1–4 met. Spec round 1 and the code round are folded in;
+the LOWs are in `DEF-P14-SPEC-LOWS-001` and `DEF-P14-CODE-LOWS-001`. See [the release note](docs/releases/p14/README.md).
+
+## P15 — Test Notice (decided 2026-12-14; spec `docs/plans/p15-test-notice-spec.md`)
+
+`proofbound task check --tests '<command>'` adds the parts of the change whose undoing no test
+notices. It is the C11 hunk-undo engine run on a snapshot of the working tree, in a throwaway copy.
+Same decision and intent as P14; DoD shaped as P14's.
+
+**Built 2026-12-14** (CLI-INV-194..197): DoD 1–4 met. Spec draft 2 folds round 1; the code round's 2 MED
+are fixed, its LOWs in `DEF-P15-CODE-LOWS-001`; the demo prints DEMO PASSED on all three repositories. See [the release note](docs/releases/p15/README.md).
+
+## P16 — Solo Lock (decided 2026-12-14; spec `docs/plans/p16-solo-lock-spec.md`)
+
+One person locks an area with no spec, key or reviewer and later learns whether a change kept its
+behavior (held, changed, tests edited, or too weak to tell). Recorded outputs are the core. A solo
+lock is a **candidate**, never evidence, until a verifier who did not make it seals it. Before the
+spec, the lock model (its relation to the P13 lock file) is decided as an amendment to
+`VD-p14-solo-path-2026-12-14`. DoD shaped as P14's.
+
+**Built 2026-12-14** (CLI-INV-198..203): spec draft 3 after two rounds (3H/7M/9L, then 1H/4M/8L, all
+folded in); `runLock` is now `runLockFrom` over a source, so P13 and P16 share one runner. The code
+round's 2 MED are fixed (an interrupted run printed a result; a lock `.gitignore` would hide was
+accepted), its LOWs fixed or in `DEF-P16-CODE-LOWS-001`. The demo prints DEMO PASSED on all three
+repositories, and P13's demo still does on Spec Kit and OpenSpec. See [the release note](docs/releases/p16/README.md).
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):

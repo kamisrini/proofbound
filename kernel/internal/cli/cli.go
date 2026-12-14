@@ -44,6 +44,11 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound version",
 	"proofbound task [start <change>|stop]",
 	"proofbound task start <change> --promises <id,id,...> --as <slice>   # claim only these promises (docs/promises.md)",
+	"proofbound task start \"<what>\" --allow '<pattern>' [--allow ...] [--not '<pattern>' ...]   # a quick task: no spec needed (quote each pattern)",
+	"proofbound task start \"<what>\" --observe [--not '<pattern>' ...]   # a quick task that only lists what changes",
+	"proofbound task {allow '<pattern>'|instructions}   # widen a quick task; a paragraph for your agent",
+	"proofbound task check [--json] [--strict] [--base <rev>]   # what changed since the task's base, outside its scope first (--strict: exit 3)",
+	"proofbound task check {--tests '<command>'|--tests-from-repo} [--max-minutes <n>] [...]   # also: the parts of the change no test notices (a red baseline: exit 4)",
 	"proofbound ui [--base <ref>] [--port <n>] [--open] [--no-agent-review]",
 	"proofbound ui --bundle <dir> [--trust-key <fingerprint>] [--repo <clone>] [--port <n>] [--open]",
 	"proofbound check <base> [--markdown | --json] [--require-claims]",
@@ -68,6 +73,10 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound review fast-lane <commit> --sweep-out <file>   # the sweep job: runs the change's tests (sandbox it)",
 	"proofbound review fast-lane <commit> --sweep <file> --answers-out <file> [--base <rev>] [--run-id <id>]   # the verify job",
 	"proofbound review fast-lane <commit> --seal <file> [--run-id <id>]   # the seal job: signs only every promise Kept",
+	"proofbound lock add <name> --area <pattern>... [--checks <pattern>]... --build <cmd> [--run <cmd>] [--case <case>=<cmd>]... [--mutants <n>] [--floor <n>] [--control-ext <.x>]... [--timeout <s>]   # a solo lock: no spec, key or reviewer (P16)",
+	"proofbound lock add <name> --again   # record a solo lock again after an intended change",
+	"proofbound lock check [<name>...] [--json]   # held (unverified), changed, tests edited or too weak to tell",
+	"proofbound lock {list [--json]|trust <name>|remove <name>|promote <name>}   # solo locks",
 	"proofbound lock record <name> [--commit <rev>]   # record each case's output (runs the commit's code)",
 	"proofbound lock adopt <name>   # adopt agent-written checks into the lock file",
 	"proofbound lock seed --commit <rev> [--base <rev>]   # the seed job: signs with the fl- key, runs nothing",
@@ -153,6 +162,7 @@ const (
 	commandReportOutcomes
 	commandLock
 	commandReportLocks
+	commandSoloLock
 )
 
 func parseCommand(args []string) command {
@@ -227,6 +237,13 @@ func parseCommand(args []string) command {
 		}
 		return commandInvalid
 	case len(args) >= 2 && args[0] == "lock":
+		// P16's verbs first (add, trust, check, list, remove, promote); P13's keep theirs.
+		if _, matched, ok := parseSoloLockArgs(args); matched {
+			if ok {
+				return commandSoloLock
+			}
+			return commandInvalid
+		}
 		if _, ok := parseLockArgs(args); ok {
 			return commandLock
 		}
@@ -1112,12 +1129,15 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		return runLockCommand(ctx, root, databaseURL, a, sync, output)
 	case commandReportLocks:
 		return runReportLocks(ctx, root, len(args) == 3, output)
+	case commandSoloLock:
+		a, _, _ := parseSoloLockArgs(args)
+		return runSoloLock(ctx, root, a, output)
 	case commandReportOutcomes:
 		asJSON, _ := parseReportOutcomes(args)
 		return runReportOutcomes(ctx, root, databaseURL, asJSON, output)
 	case commandTask:
 		ta, _ := parseTaskArgs(args)
-		return runTaskArgs(root, ta, output)
+		return runTaskCtx(ctx, root, ta, output)
 	case commandWarrantyExport:
 		ledger, err := openStore(ctx, root, databaseURL)
 		if err != nil {

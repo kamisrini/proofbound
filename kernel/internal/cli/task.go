@@ -41,9 +41,20 @@ func parseTask(args []string) (sub, name string, ok bool) {
 
 // taskArgs is a parsed `task` command. promises and slice are set only by
 // `task start <change> --promises <ids> --as <slice>` (CLI-INV-106, promise-unit-spec.md §3).
-type taskArgs struct{ sub, name, promises, slice string }
+type taskArgs struct {
+	sub, name, promises, slice string
+	// A Quick Task (p14-quick-task-spec.md §1.1): set by --allow, --not or --observe.
+	allow, not []string
+	observe    bool
+	quick      bool
+	pattern    string        // `task allow <pattern>`
+	check      taskCheckArgs // `task check`
+}
 
 func parseTaskArgs(args []string) (taskArgs, bool) {
+	if ta, ok, handled := parseQuickTaskArgs(args); handled {
+		return ta, ok
+	}
 	switch {
 	case len(args) == 1 && args[0] == "task":
 		return taskArgs{sub: "show"}, true
@@ -211,8 +222,42 @@ func runTask(root, sub, name string, output io.Writer) error {
 }
 
 func runTaskArgs(root string, ta taskArgs, output io.Writer) error {
+	return runTaskCtx(context.Background(), root, ta, output)
+}
+
+// runTaskCtx runs every `task` command: the spec task (CLI-INV-34..36) and the Quick Task with its
+// report (p14-quick-task-spec.md, CLI-INV-188..193).
+func runTaskCtx(ctx context.Context, root string, ta taskArgs, output io.Writer) error {
 	sub, name := ta.sub, ta.name
 	path := filepath.Join(root, filepath.FromSlash(taskFile))
+	switch {
+	case sub == "start" && ta.quick:
+		return startQuickTask(ctx, root, ta, output)
+	case sub == "allow":
+		return allowQuickTask(ctx, root, ta.pattern, output)
+	case sub == "instructions":
+		return taskInstructions(ctx, root, output)
+	case sub == "check":
+		return runTaskCheck(ctx, root, ta.check, output)
+	case sub == "stop":
+		if stopped, err := stopQuickTask(ctx, root, output); stopped || err != nil {
+			return err
+		}
+	case sub == "show":
+		switch q, err := readQuickTask(ctx, root); {
+		case err == nil:
+			return showQuickTask(q, output)
+		case !errors.Is(err, errNoQuickTask):
+			return err
+		}
+	case sub == "start":
+		switch _, err := readQuickTask(ctx, root); {
+		case err == nil:
+			return errors.New("task: a quick task is active; run `proofbound task stop` first")
+		case !errors.Is(err, errNoQuickTask):
+			return err
+		}
+	}
 	switch sub {
 	case "start":
 		if !taskNameRE.MatchString(name) {

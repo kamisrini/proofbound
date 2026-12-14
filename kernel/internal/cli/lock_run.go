@@ -38,6 +38,60 @@ type lockResult struct {
 	Mutants      lockCounts `json:"mutants"`
 	PowerPercent int        `json:"power_percent"`
 	FloorPercent int        `json:"floor_percent"`
+	// Kind and Detail say what decided the result, for callers that word it themselves (P16 §4); they
+	// are never part of an outcome or a record.
+	Kind   string `json:"-"`
+	Detail string `json:"-"`
+}
+
+// lockRunSource is where a run's code and recorded outputs come from (p16 spec §4): P13 reads a commit
+// and its frozen set, P16 a working-tree snapshot through its own object store.
+type lockRunSource interface {
+	entries() []treeEntry              // every file's path and mode, git's order
+	export(dir string) error           // the files to run, .proofbound/ removed, into an empty dir
+	recorded(c string) ([]byte, error) // case c's recorded output, exit line included
+}
+
+// lockProgress hears a run's events; P13 and P16 word them differently (p16 spec §4, r1 H3).
+type lockProgress interface {
+	estimate(l lockState, runs, builds, controls, mutants int)
+	baselines(l lockState)
+	result(l lockState, r lockResult)
+}
+
+// p13Source is P13's source: x's tree with the frozen set laid over (§2 there).
+type p13Source struct {
+	ctx     context.Context
+	root, x string
+	l       lockState
+}
+
+func (s p13Source) entries() []treeEntry    { return lsTreeEntries(s.ctx, s.root, s.x) }
+func (s p13Source) export(dir string) error { return lockPrepare(s.ctx, s.root, s.x, s.l, dir) }
+func (s p13Source) recorded(c string) ([]byte, error) {
+	data, err := gitBytes(s.ctx, s.root, "cat-file", "blob", s.l.Frozen[lockOutPath(s.l.Name, c)])
+	if err != nil {
+		return nil, fmt.Errorf("lock %s: the recorded output of %s cannot be read", s.l.Name, c)
+	}
+	return data, nil
+}
+
+// tellProgress words a run as P13 always has.
+type tellProgress struct{ tell func(string, ...any) }
+
+func (p tellProgress) estimate(l lockState, runs, builds, controls, mutants int) {
+	p.tell("lock %s: about %d test runs and up to %d builds (2 baseline runs, up to %d controls, up to %d mutants)", l.Name, runs, builds, controls, mutants)
+}
+func (p tellProgress) baselines(l lockState) {
+	p.tell("lock %s: the tests pass on the code as committed, twice", l.Name)
+}
+func (p tellProgress) result(l lockState, r lockResult) {
+	if r.Result == lockFail {
+		p.tell("lock %s: FAIL: %s", l.Name, r.Reason)
+		return
+	}
+	valid := r.Mutants.Caught + r.Mutants.NotCaught
+	p.tell("lock %s: %s: power %d/%d = %d%% (floor %d%%), %d of %d controls placed and none caught%s", l.Name, r.Result, r.Mutants.Caught, valid, r.PowerPercent, r.FloorPercent, r.Controls.Tried-r.Controls.Invalid, r.Controls.Tried, suffixReason(r.Reason))
 }
 
 // lockOutcome is what the unprivileged run job uploads (§4.1 step 2), bound to x, the seed and tree.
@@ -392,18 +446,24 @@ func lockControlFiles(pristine string, files []string, f lockFile, seed []byte) 
 
 // runLock is `lock run` for one lock over x (§2, §3): HELD, FAIL or WEAK with its counts and reason.
 func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell func(string, ...any)) (lockResult, error) {
+	return runLockFrom(ctx, p13Source{ctx, root, x, l}, l, seed, tellProgress{tell})
+}
+
+// runLockFrom is the run itself (§2, §3), over any source; with P13's source and progress it is
+// runLock exactly.
+func runLockFrom(ctx context.Context, src lockRunSource, l lockState, seed []byte, progress lockProgress) (lockResult, error) {
 	res := lockResult{Name: l.Name, LockCommit: l.Commit, FrozenSHA256: l.FrozenSHA, FloorPercent: l.File.FloorPercent}
-	fail := func(why string) (lockResult, error) {
-		res.Result, res.Reason = lockFail, why
-		tell("lock %s: FAIL: %s", l.Name, why)
+	fail := func(kind, why, detail string) (lockResult, error) {
+		res.Result, res.Reason, res.Kind, res.Detail = lockFail, why, kind, detail
+		progress.result(l, res)
 		return res, nil
 	}
 	if l.Invalid != "" {
-		return fail("the lock is invalid: " + l.Invalid)
+		return fail("invalid", "the lock is invalid: "+l.Invalid, l.Invalid)
 	}
-	entries := lsTreeEntries(ctx, root, x)
+	entries := src.entries()
 	if why := lockSymlinkProblem(entries, l.File); why != "" {
-		return fail(why)
+		return fail("symlink", why, why)
 	}
 	dir, err := os.MkdirTemp("", "proofbound-lock-")
 	if err != nil {
@@ -414,13 +474,13 @@ func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell
 	if err := os.Mkdir(r.pristine, 0o755); err != nil {
 		return res, err
 	}
-	if err := lockPrepare(ctx, root, x, l, r.pristine); err != nil {
+	if err := src.export(r.pristine); err != nil {
 		return res, err
 	}
 	for _, c := range l.File.Cases {
-		data, err := gitBytes(ctx, root, "cat-file", "blob", l.Frozen[lockOutPath(l.Name, c.Name)])
+		data, err := src.recorded(c.Name)
 		if err != nil {
-			return res, fmt.Errorf("lock %s: the recorded output of %s cannot be read", l.Name, c.Name)
+			return res, err
 		}
 		r.expected[c.Name] = data
 	}
@@ -428,24 +488,24 @@ func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell
 	candidates := lockCandidates(r.pristine, files, seed)
 	controls := lockControlFiles(r.pristine, files, l.File, seed)
 	tries := min(len(candidates), 3*l.File.Mutants)
-	tell("lock %s: about %d test runs and up to %d builds (2 baseline runs, up to %d controls, up to %d mutants)", l.Name, 2+min(len(controls), lockMaxControls)+min(len(candidates), l.File.Mutants), 1+min(len(controls), lockMaxControls)+tries, lockMaxControls, tries)
+	progress.estimate(l, 2+min(len(controls), lockMaxControls)+min(len(candidates), l.File.Mutants), 1+min(len(controls), lockMaxControls)+tries, lockMaxControls, tries)
 	// Baseline, then the second unchanged run (§2 steps 3 and 4).
 	if err := r.fresh(); err != nil {
 		return res, err
 	}
 	if !r.build() {
-		return fail("build fails on the code as committed")
+		return fail("build", "build fails on the code as committed", "")
 	}
 	if ok, why := r.tests(); !ok {
-		return fail(why)
+		return fail("tests", why, why)
 	}
 	if err := r.fresh(); err != nil {
 		return res, err
 	}
 	if ok, why := r.tests(); !ok {
-		return fail("unreliable: the tests passed, then failed run again unchanged (" + why + ")")
+		return fail("unreliable", "unreliable: the tests passed, then failed run again unchanged ("+why+")", why)
 	}
-	tell("lock %s: the tests pass on the code as committed, twice", l.Name)
+	progress.baselines(l)
 	// Controls (§3.2): every valid one must survive.
 	for _, p := range controls {
 		if res.Controls.Tried-res.Controls.Invalid >= lockMaxControls {
@@ -465,7 +525,7 @@ func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell
 		}
 		if ok, why := r.tests(); !ok {
 			res.Controls.Caught++
-			return fail("the tests notice changes that cannot change behavior (a newline appended to " + printableUnit(p) + ": " + why + "); the lock cannot judge this code")
+			return fail("control", "the tests notice changes that cannot change behavior (a newline appended to "+printableUnit(p)+": "+why+"); the lock cannot judge this code", p)
 		}
 	}
 	// Mutants (§3.1).
@@ -509,15 +569,15 @@ func runLock(ctx context.Context, root, x string, l lockState, seed []byte, tell
 	}
 	switch {
 	case res.Controls.Tried == res.Controls.Invalid:
-		res.Result, res.Reason = lockWeak, "no control could be placed (no area file on the control list, or every control broke the build)"
+		res.Result, res.Reason, res.Kind = lockWeak, "no control could be placed (no area file on the control list, or every control broke the build)", "weak-no-control"
 	case valid < lockMinValid:
-		res.Result, res.Reason = lockWeak, fmt.Sprintf("too few valid mutants: %d (at least %d)", valid, lockMinValid)
+		res.Result, res.Reason, res.Kind = lockWeak, fmt.Sprintf("too few valid mutants: %d (at least %d)", valid, lockMinValid), "weak-few"
 	case res.PowerPercent < l.File.FloorPercent:
-		res.Result, res.Reason = lockWeak, fmt.Sprintf("power %d/%d = %d%% is below the floor %d%%", res.Mutants.Caught, valid, res.PowerPercent, l.File.FloorPercent)
+		res.Result, res.Reason, res.Kind = lockWeak, fmt.Sprintf("power %d/%d = %d%% is below the floor %d%%", res.Mutants.Caught, valid, res.PowerPercent, l.File.FloorPercent), "weak-power"
 	default:
-		res.Result = lockHeld
+		res.Result, res.Kind = lockHeld, "held"
 	}
-	tell("lock %s: %s: power %d/%d = %d%% (floor %d%%), %d of %d controls placed and none caught%s", l.Name, res.Result, res.Mutants.Caught, valid, res.PowerPercent, l.File.FloorPercent, res.Controls.Tried-res.Controls.Invalid, res.Controls.Tried, suffixReason(res.Reason))
+	progress.result(l, res)
 	return res, nil
 }
 

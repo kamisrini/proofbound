@@ -21,6 +21,38 @@ The local hooks stop problems as they happen, but they live only in your clone a
 --no-verify` skips the refusal. The required pull-request check is the backstop nobody can skip, which is
 why the quick start makes it required.
 
+## Can I use Proofbound without a spec, `init` or keys?
+
+Yes, for three things, all on your own machine and before you commit:
+- **What an agent changed outside the paths you gave it.** In any git repository, run
+  `proofbound task start "<what>" --allow '<pattern>'`, let any agent work, then `proofbound task check`.
+  Nothing is set up and nothing shows in `git status`. See
+  [P14: Quick Task and Scope Report](releases/p14/README.md).
+- **Which parts of the change no test notices:** `proofbound task check --tests '<command>'`. See
+  [P15: Test Notice](releases/p15/README.md).
+- **Whether a rewrite still does what the code did:** `proofbound lock add` records the exact output of
+  commands you name, and `proofbound lock check` says held (unverified), changed, tests edited or too
+  weak to tell. See [P16: Solo Lock](releases/p16/README.md).
+
+Each result is a working aid, never a review or a warranty: those need the full setup, where someone
+other than the author reviews and a key the author does not hold signs.
+
+## Does a solo lock count toward a warranty?
+
+No, not by itself. It is checked on your machine by the person who made it, against outputs that
+person recorded, so it is labelled *unverified*. To make it count, `proofbound lock promote <name>`
+prints the team lock (P13) it would become. That lock counts only after a CI job seals it with an
+`fl-` key the author does not hold. Until then, the solo lock is a candidate. See
+[Promotion](releases/p16/README.md#promotion).
+
+## Does the no-spec Quick Task replace the spec task in a Spec Kit or OpenSpec repository?
+
+No. They are two paths beside each other. A spec task (`proofbound task start <change>`) works exactly
+as before, and `proofbound task check` also works during one, reading the change's own `scope.paths`.
+A Quick Task can be used in a Spec Kit or OpenSpec repository too, but not at the same time as a spec
+task, and not in a repository set up with `init`, where commits need a spec claim. See
+[In a Spec Kit or OpenSpec repository](releases/p14/README.md#in-a-spec-kit-or-openspec-repository).
+
 ## My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?
 
 Yes. `init` does not install or set up the spec tool; the word only tells Proofbound which one you

@@ -289,19 +289,48 @@ func unitTestsProgress(ctx context.Context, root string, u reviewUnit, progress 
 // gets a fresh copy of the tree's files with no .git, so the tests cannot ask git what was undone
 // and nothing they leave behind reaches the next run.
 func runSweep(ctx context.Context, root, tree string, cfg testsConfig, units []testsUnit, whole []byte, applyFlags []string, res *testsResult, tell func(string, ...any)) error {
+	archive, err := gitBytes(ctx, root, "archive", "--format=tar", tree)
+	if err != nil {
+		return fmt.Errorf("tests: cannot export %s", short(tree, 12))
+	}
+	return sweepExport(ctx, func(dir string) error {
+		if err := extractTar(archive, dir); err != nil {
+			return fmt.Errorf("tests: cannot export %s: %v", short(tree, 12), err)
+		}
+		return nil
+	}, cfg, units, whole, applyFlags, res, tell, sweepOpts{})
+}
+
+// sweepOpts are the Test Notice's additions to the sweep (p15-test-notice-spec.md §3). The zero value
+// is C11's sweep: no deadline.
+type sweepOpts struct {
+	deadline time.Time        // zero: none. Past it, each remaining part reads testsOutOfTime
+	now      func() time.Time // the clock (tests fix it); nil: time.Now
+}
+
+// testsOutOfTime: the sweep's time budget ran out before this part ran (P15 only).
+const testsOutOfTime = "out of time"
+
+// sweepExport is runSweep's body, given how to write the tree's files into an empty directory, so P15
+// can sweep a working-tree snapshot whose objects and index are not the repository's (p15 spec §3).
+func sweepExport(ctx context.Context, export func(dir string) error, cfg testsConfig, units []testsUnit, whole []byte, applyFlags []string, res *testsResult, tell func(string, ...any), opts sweepOpts) error {
 	dir, err := os.MkdirTemp("", "proofbound-tests-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
 	pristine, run := filepath.Join(dir, "files"), filepath.Join(dir, "run")
-	archive, err := gitBytes(ctx, root, "archive", "--format=tar", tree)
-	if err != nil {
-		return fmt.Errorf("tests: cannot export %s", short(tree, 12))
+	if err := os.Mkdir(pristine, 0o755); err != nil {
+		return err
 	}
-	if err := extractTar(archive, pristine); err != nil {
-		return fmt.Errorf("tests: cannot export %s: %v", short(tree, 12), err)
+	if err := export(pristine); err != nil {
+		return err
 	}
+	now := opts.now
+	if now == nil {
+		now = time.Now
+	}
+	outOfTime := func() bool { return !opts.deadline.IsZero() && !now().Before(opts.deadline) }
 	timeout := time.Duration(cfg.TimeoutSeconds) * time.Second
 	fresh := func() error {
 		if err := os.RemoveAll(run); err != nil {
@@ -318,13 +347,21 @@ func runSweep(ctx context.Context, root, tree string, cfg testsConfig, units []t
 		return cmd.Run() == nil
 	}
 	attempt := func(patch []byte) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		if err := fresh(); err != nil {
 			return "", err
 		}
 		if patch != nil && !undo(patch) {
 			return testsUndoFailed, nil
 		}
-		return testsRunner(ctx, run, cfg.Run, timeout), nil
+		got := testsRunner(ctx, run, cfg.Run, timeout)
+		if err := ctx.Err(); err != nil {
+			// Cancelled (an interrupt): a killed run is no result, never "caught".
+			return "", err
+		}
+		return got, nil
 	}
 	first, err := attempt(nil)
 	if err != nil {
@@ -334,7 +371,9 @@ func runSweep(ctx context.Context, root, tree string, cfg testsConfig, units []t
 	tell("tests: `%s` with nothing undone: %s", printableUnit(cfg.Run), first)
 	for _, u := range units {
 		h := testsHunk{Path: u.Path, Lines: u.Lines, Result: testsNotRun}
-		if first == testsPass && len(u.patch) > 0 {
+		if first == testsPass && len(u.patch) > 0 && outOfTime() {
+			h.Result = testsOutOfTime
+		} else if first == testsPass && len(u.patch) > 0 {
 			got, err := attempt(u.patch)
 			if err != nil {
 				return err
@@ -347,7 +386,9 @@ func runSweep(ctx context.Context, root, tree string, cfg testsConfig, units []t
 	if first != testsPass {
 		return nil
 	}
-	if len(whole) > 0 {
+	if len(whole) > 0 && outOfTime() {
+		res.Whole = testsOutOfTime
+	} else if len(whole) > 0 {
 		got, err := attempt(whole)
 		if err != nil {
 			return err

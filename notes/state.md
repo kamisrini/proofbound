@@ -2,12 +2,34 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-11
+As of: 2026-12-14
 
-## Resume — 2026-12-11
+## Resume — 2026-12-14
 
-**Exact next action:** none queued. v0.3.2 with P8–P13 is published; soft launch Sunday 2026-12-20, main push Friday 2027-01-01 (owner, 2026-12-11; the commercial step is tracked outside this repository). The next
-phase after P13 is the owner's to choose (ROADMAP: each step is re-decided when reached).
+**Exact next action:** `make check` on the full solo path (P14–P16, all still uncommitted), then the
+first commit (trailer `Intent: CI-solo-path-3zvmci`; stage `scripts/p6-task2-close.sh --write` in it;
+leave `docs/plans/P5-intent-provenance-plan.md` and `kernel/cmd/p6dbprobe/` alone), then
+`scripts/p6-route-matrix.sh --write` and commit that. Push only on a read green.
+
+**Solo path P14–P16 2026-12-14** (`VD-p14-solo-path-2026-12-14` + its P16 lock-model amendment,
+`CI-solo-path-3zvmci`, BR O-1..O-3): from four outside proposals the owner asked to build all.
+- **P14 Quick Task + Scope Report:** built (quicktask.go, taskcheck.go, perimeter.go; CLI-INV-188..193);
+  spec round 1 and code round folded in, LOWs in `DEF-P14-SPEC-LOWS-001` and `DEF-P14-CODE-LOWS-001`;
+  `docs/releases/p14/demo-quick-task.sh` prints DEMO PASSED.
+- **P15 Test Notice:** built (testnotice.go, `sweepExport` in tests.go; CLI-INV-194..197); spec draft 2
+  folds round 1 (5H/8M/10L); code round 0H/2M/9L, Ms fixed, LOWs in `DEF-P15-CODE-LOWS-001`; demo
+  prints DEMO PASSED. Found on the way: the P14 snapshot's index copy lost git's racy-clean check
+  (fixed: the copy keeps the index's mtime; `TestTaskCheckRacyClean`, mutation-checked).
+- **P16 Solo Lock:** spec draft 3 after both rounds (round 2's HIGH: a pre-commit hook would have
+  blocked every lock commit; now a re-record this clone recorded runs with its difference shown).
+  Built: sololock.go, `runLockFrom`/`checkLockCore` shared with P13, perimeter guard; CLI-INV-198..203;
+  `TestSoloLock*` pass; P13's TestLock* pass after the refactor; demo prints DEMO PASSED; P13's demo
+  still passes on Spec Kit and OpenSpec. Code round 0H/2M/7L: M1 (an interrupted run printed a result
+  on stderr) and M2 (a lock `.gitignore` hides) fixed with mutation-checked tests; LOWs fixed or in
+  `DEF-P16-CODE-LOWS-001`.
+
+**Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
+The full cli package needs `-timeout 75m` (Go's default 10 m kills it).
 
 **OpenSpec parity 2026-12-11** (`CI-openspec-parity-k9sv8u`, owner: "proofbound should work for both"):
 all six P8–P13 demos take `PROOFBOUND_DEMO_KIT=openspec` and pass on both tools (12 runs); new

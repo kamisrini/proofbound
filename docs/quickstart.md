@@ -10,6 +10,12 @@ About 5 minutes. This page only **sets Proofbound up**. Once it's done:
 To use it for a change after setup, see [Your first warranty](releases/mvp/QUICKSTART.md). All other
 documentation: [docs home](README.md).
 
+**Just trying it, on your own, with no setup?** `proofbound task start "<what>" --allow '<pattern>'`
+then `proofbound task check` works in any git repository: it lists what an agent changed outside the
+paths you gave it ([P14](releases/p14/README.md)). `task check --tests '<command>'` adds the parts no
+test notices ([P15](releases/p15/README.md)), and `proofbound lock add` / `lock check` tell you
+whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
+
 **Choose your spec tool:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit). Every other step is the same
 for both.
 

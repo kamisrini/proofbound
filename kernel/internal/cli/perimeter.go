@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -66,6 +67,23 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 	// above the repository, or after a `cd`, must still be judged, and a nested repository by its own.
 	root, rel, ok := fileRepo(ctx, call.Cwd, target)
 	if !ok {
+		return true, ""
+	}
+	// CLI-INV-190: a Quick Task's own scope, housekeeping included (p14-quick-task-spec.md §2).
+	if q, qerr := readQuickTask(ctx, root); !errors.Is(qerr, errNoQuickTask) {
+		if qerr != nil {
+			return false, "proofbound: " + qerr.Error()
+		}
+		if trustConfigPath(rel) {
+			return false, fmt.Sprintf("proofbound: %s is Proofbound's trust configuration. An agent may not change it while a task is active. Ask the person running the task to change it.", rel)
+		}
+		if sc := q.scope(rel); sc != pathInScope {
+			why := "outside"
+			if sc == pathExcluded {
+				why = "excluded from"
+			}
+			return false, fmt.Sprintf("proofbound: %s is %s the scope of the quick task %q (%s). Do not edit it for this task. If the task truly needs it, stop and say which file and why; the person can widen the task with `proofbound task allow <pattern>`.", rel, why, q.Name, q.patternsText())
+		}
 		return true, ""
 	}
 	if trustConfigPath(rel) {
@@ -219,8 +237,58 @@ func guardRefusal(ctx context.Context, cwd, target string) (string, bool) {
 			break
 		}
 	}
+	// CLI-INV-190: the Quick Task's state file, wherever its git directory is, is never an agent's to
+	// write, whether or not a task is active.
+	// A path inside a git directory has no work tree, so the repositories above cannot name it: ask git
+	// from the path itself, which works inside .git and .git/worktrees/<name>/ (code review H1).
+	gitRepos := append([]string{}, repos...)
+	for _, p := range []string{resolved, given} {
+		if d := existingAncestor(p); d != "" && strings.TrimSpace(gitOutput(ctx, d, "rev-parse", "--is-inside-git-dir")) == "true" {
+			gitRepos = append(gitRepos, d)
+		}
+	}
+	for _, repo := range gitRepos {
+		if q := quickTaskPath(ctx, repo); same(given, q) || same(resolved, q) {
+			return "proofbound: " + q + " holds the quick task, and an agent's file tool may not write it. Ask the person running the task (`proofbound task start`, `task allow`, `task stop`).", true
+		}
+		// P16 §8: while a repository has a solo lock, its files and this clone's record of lock add
+		// change only through `proofbound lock add`, whether or not a task is active.
+		if why := soloLockGuard(ctx, repo, given, resolved); why != "" {
+			return why, true
+		}
+		_, qerr := readQuickTask(ctx, repo)
+		if errors.Is(qerr, errNoQuickTask) {
+			continue
+		}
+		// While a Quick Task is active: the git directory's ignore rules (task check reads them) and the
+		// user's own Claude Code settings, where `task instructions` puts the hook (review M1, M3).
+		guarded := []string{gitPathAbs(ctx, repo, "info/exclude"), gitPathAbs(ctx, repo, "info/attributes"), gitPathAbs(ctx, repo, "config")}
+		if wt := gitPathAbs(ctx, repo, "config.worktree"); wt != "" {
+			guarded = append(guarded, wt)
+		}
+		if home, err := os.UserHomeDir(); err == nil {
+			guarded = append(guarded, filepath.Join(home, ".claude", "settings.json"))
+		}
+		if dir := os.Getenv("CLAUDE_CONFIG_DIR"); filepath.IsAbs(dir) {
+			guarded = append(guarded, filepath.Join(dir, "settings.json"))
+		}
+		for _, g := range guarded {
+			if g != "" && (same(given, g) || same(resolved, g)) {
+				return "proofbound: " + g + " holds the guard on this agent's work while a quick task is active (its ignore rules or its hooks). An agent may not change it. Ask the person running the task to change it.", true
+			}
+		}
+	}
 	if hit == "" {
 		return "", false
+	}
+	for _, repo := range repos {
+		if q, err := readQuickTask(ctx, repo); !errors.Is(err, errNoQuickTask) {
+			name := "(unreadable)"
+			if err == nil {
+				name = strconv.Quote(q.Name)
+			}
+			return fmt.Sprintf("proofbound: %s holds the guard on this agent's work (the hooks, or the active quick task %s). An agent may not change it while a task is active. Ask the person running the task to change it.", hit, name), true
+		}
 	}
 	for _, repo := range repos {
 		raw, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(taskFile)))
@@ -428,4 +496,37 @@ func writeClaudeSettings(output io.Writer, root string) error {
 		return err
 	}
 	return writeNew(output, root, ".claude/settings.json", claudeSettings, 0o644)
+}
+
+// soloLockGuard refuses a path under a repository's solo-lock folder or its record (P16 §8), while
+// the repository has a solo lock; "" otherwise.
+func soloLockGuard(ctx context.Context, repo string, paths ...string) string {
+	work := filepath.Join(repo, filepath.FromSlash(soloLockDir))
+	record, _ := soloRecordDir(ctx, repo, "")
+	has := false
+	for _, d := range []string{work, record} {
+		if ents, err := os.ReadDir(d); err == nil && len(ents) > 0 {
+			has = true
+		}
+	}
+	if !has {
+		return ""
+	}
+	under := func(p, dir string) bool {
+		if dir == "" {
+			return false
+		}
+		// Case-folded, as same() is, for case-insensitive file systems (code round L5).
+		d, q := strings.ToLower(resolvePath(filepath.Clean(dir))), strings.ToLower(resolvePath(filepath.Clean(p)))
+		rel, err := filepath.Rel(d, q)
+		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+	}
+	for _, p := range paths {
+		for _, d := range []string{work, record} {
+			if under(p, d) {
+				return "proofbound: " + p + " is part of a solo lock; a solo lock's files change only through `proofbound lock add` (ask the person who made the lock)."
+			}
+		}
+	}
+	return ""
 }

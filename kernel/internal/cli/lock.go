@@ -116,41 +116,17 @@ func parseLockFile(raw []byte) (lockFile, error) {
 		return bad("area must name at least one pattern")
 	case len(f.Promises) == 0:
 		return bad("promises must name at least one requirement obligation")
-	case !oneLine(f.Build):
-		return bad("build must be one non-empty line")
-	case f.Run != "" && !oneLine(f.Run):
-		return bad("run must be one line")
-	case f.Run == "" && len(f.Cases) == 0:
-		return bad("a lock needs run, cases, or both")
-	case len(f.Cases) > lockMaxCases:
-		return bad("at most %d cases", lockMaxCases)
-	case f.Mutants != 0 && (f.Mutants < 10 || f.Mutants > 100):
-		return bad("mutants must be 10..100")
-	case f.FloorPercent != 0 && (f.FloorPercent < 50 || f.FloorPercent > 100):
-		return bad("floor_percent must be 50..100")
+	}
+	if err := checkLockCore(f); err != nil {
+		return f, err
+	}
+	switch {
 	case f.SpotCheckPercent != nil && (*f.SpotCheckPercent < 0 || *f.SpotCheckPercent > 100):
 		return bad("spot_check_percent must be 0..100")
-	case f.TimeoutSeconds < 0 || f.TimeoutSeconds > testsMaxTimeout:
-		return bad("timeout_seconds must be 1..%d", testsMaxTimeout)
 	case len(f.Verifiers) == 0:
 		return bad("verifiers must name at least one fl- key")
 	case checkAreaPattern(f.Workflow) != nil || !strings.HasPrefix(f.Workflow, ".github/workflows/"):
 		return bad("workflow must be a path under .github/workflows/")
-	}
-	for _, p := range append(append([]string{}, f.Area...), f.Checks...) {
-		if err := checkAreaPattern(p); err != nil {
-			return bad("pattern %q %v", p, err)
-		}
-	}
-	seen := map[string]bool{}
-	for _, c := range f.Cases {
-		if !lockNameRE.MatchString(c.Name) || seen[c.Name] {
-			return bad("case name %q is not a unique name of [a-z0-9-]", c.Name)
-		}
-		seen[c.Name] = true
-		if !oneLine(c.Run) {
-			return bad("case %s: run must be one non-empty line", c.Name)
-		}
 	}
 	for _, p := range f.Promises {
 		if !lockRequirementRE.MatchString(p.Requirement) || !lockObligationRE.MatchString(p.Obligation) {
@@ -162,16 +138,61 @@ func parseLockFile(raw []byte) (lockFile, error) {
 			return bad("verifier %q is not an fl- key name", v)
 		}
 	}
-	for _, e := range f.ControlExtensions {
-		if !lockExtRE.MatchString(e) {
-			return bad("control extension %q is not .[a-z0-9]{1,8}", e)
-		}
-	}
 	for _, a := range f.Adopt {
 		if checkAreaPattern(a.Path) != nil || !lockBlobRE.MatchString(a.Blob) {
 			return bad("adopt entry %q is not a path with a blob id", a.Path)
 		}
 	}
+	lockDefaults(&f)
+	return f, nil
+}
+
+// checkLockCore checks the fields a P13 lock and a P16 solo lock share, with the same bounds and
+// messages (p16 spec §1): area, checks, build, run, cases, mutants, floor, controls, timeout.
+func checkLockCore(f lockFile) error {
+	switch {
+	case len(f.Area) == 0:
+		return errors.New("area must name at least one pattern")
+	case !oneLine(f.Build):
+		return errors.New("build must be one non-empty line")
+	case f.Run != "" && !oneLine(f.Run):
+		return errors.New("run must be one line")
+	case f.Run == "" && len(f.Cases) == 0:
+		return errors.New("a lock needs run, cases, or both")
+	case len(f.Cases) > lockMaxCases:
+		return fmt.Errorf("at most %d cases", lockMaxCases)
+	case f.Mutants != 0 && (f.Mutants < 10 || f.Mutants > 100):
+		return errors.New("mutants must be 10..100")
+	case f.FloorPercent != 0 && (f.FloorPercent < 50 || f.FloorPercent > 100):
+		return errors.New("floor_percent must be 50..100")
+	case f.TimeoutSeconds < 0 || f.TimeoutSeconds > testsMaxTimeout:
+		return fmt.Errorf("timeout_seconds must be 1..%d", testsMaxTimeout)
+	}
+	for _, p := range append(append([]string{}, f.Area...), f.Checks...) {
+		if err := checkAreaPattern(p); err != nil {
+			return fmt.Errorf("pattern %q %v", p, err)
+		}
+	}
+	seen := map[string]bool{}
+	for _, c := range f.Cases {
+		if !lockNameRE.MatchString(c.Name) || seen[c.Name] {
+			return fmt.Errorf("case name %q is not a unique name of [a-z0-9-]", c.Name)
+		}
+		seen[c.Name] = true
+		if !oneLine(c.Run) {
+			return fmt.Errorf("case %s: run must be one non-empty line", c.Name)
+		}
+	}
+	for _, e := range f.ControlExtensions {
+		if !lockExtRE.MatchString(e) {
+			return fmt.Errorf("control extension %q is not .[a-z0-9]{1,8}", e)
+		}
+	}
+	return nil
+}
+
+// lockDefaults fills the shared fields' defaults (§1).
+func lockDefaults(f *lockFile) {
 	if f.Mutants == 0 {
 		f.Mutants = 30
 	}
@@ -181,7 +202,6 @@ func parseLockFile(raw []byte) (lockFile, error) {
 	if f.TimeoutSeconds == 0 {
 		f.TimeoutSeconds = 300
 	}
-	return f, nil
 }
 
 // lockState is one lock as it judges a commit X, read at X^1 path by path (§1.2).
