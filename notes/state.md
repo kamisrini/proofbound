@@ -29,7 +29,7 @@ leave `docs/plans/P5-intent-provenance-plan.md` and `kernel/cmd/p6dbprobe/` alon
   `DEF-P16-CODE-LOWS-001`.
 
 **Immediate blockers:** none. Never run the demo or cli tests while `make check` runs (port 55432).
-The full cli package needs `-timeout 75m` (Go's default 10 m kills it).
+The full cli package needs `-timeout 105m` (the gate's, since 2026-12-14; Go's default 10 m kills it).
 
 **OpenSpec parity 2026-12-11** (`CI-openspec-parity-k9sv8u`, owner: "proofbound should work for both"):
 all six P8–P13 demos take `PROOFBOUND_DEMO_KIT=openspec` and pass on both tools (12 runs); new
