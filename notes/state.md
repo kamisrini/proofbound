@@ -6,11 +6,10 @@ As of: 2026-12-15
 
 ## Resume — 2026-12-15
 
-**Exact next action:** read the gate's EXIT line for the commit that holds this note. Red: fix, commit,
-gate again. Green: push `main` and republish v0.3.2 at that commit with P17 (owner, 2026-12-15: "include
-it now, go ahead"); `git ls-remote --tags origin 'v0.3.2*'` says whether that happened (`6ce7fdf` is the
-release without P17). The owner also approved the
-site upload and P17 in the launch material: both follow the republish (private repository).
+**Exact next action:** nothing is in progress. v0.3.2 is republished at `02480d0` with P8–P17, and the
+site is live with the matching text. The soft launch is Sunday 2026-12-20: the owner posts from the private
+commercial repository. The commit holding this note is local and no gate has run on it: run `make check`
+before pushing it, or let the next change carry it.
 Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
 route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
 deferrals stay dormant until the owner names them.
@@ -20,7 +19,9 @@ deferrals stay dormant until the owner names them.
 2. v0.3.2 republished at `6ce7fdf` with P14–P16 (gate EXIT=0 on that commit, 8 signed assets). A
    clean-HOME install, `task start`/`task check`, and the fresh-repo PR check (run 46288689156,
    WARRANTED 1 of 1) all passed after publishing.
-3. Launch material updated in the private commercial repository; nothing posted or uploaded.
+3. v0.3.2 republished again at `02480d0` with P17 (gate EXIT=0 on that commit, 8 signed assets). After
+   publishing: clean-HOME install, the P17 demo on the installed binary, and the PR check (WARRANTED 1 of 1)
+   passed. Launch material updated in the private repository and the site uploaded; nothing posted.
 4. **P17, the regulatory dossier** (`VD-p17-regulatory-dossier-2026-12-15`,
    `CI-regulatory-dossier-n5c8hq`, spec `docs/plans/p17-regulatory-dossier-spec.md`, CLI-INV-204..209):
    built, committed in 144ee5a. Two spec rounds and the one code round (3 HIGH, 3 MED, 7 LOW), all
