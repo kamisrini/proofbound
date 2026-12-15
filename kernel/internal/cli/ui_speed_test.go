@@ -248,6 +248,9 @@ func newFoldFixture(t *testing.T, authors []string, claims []string) *foldFixtur
 		f.t = append(f.t, sha)
 		f.rep.Commits = append(f.rep.Commits, auditCommit{Commit: sha, Subject: fmt.Sprintf("T00%d step %d", i+1, i+1), Author: author, Class: classClaimed, Agents: []string{}})
 		c1.Evidence = append(c1.Evidence, auditEvidence{Commit: sha, Text: state})
+		// As computeAudit fills it: what a review of the whole change covers is read from here.
+		word, reason, _ := strings.Cut(state, ": ")
+		f.rep.reviewStates = append(f.rep.reviewStates, checkLine{commit: sha, state: word, reason: reason})
 	}
 	f.rep.Head = f.t[len(f.t)-1]
 	f.rep.Controls = []auditControl{c1}
