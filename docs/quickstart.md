@@ -377,6 +377,21 @@ their own signing key, declared under the owner's name in the sdd profile (`proo
 page, decide each promise (Accepted, Not what I meant, Can't tell), sign, and commit the record it
 writes to the pull request's branch.
 
+### Documentation for EU software laws: the regulatory dossier (optional)
+
+If you sell software in the EU, or to customers who ask how it was built, one command puts a release's
+checks under the points of technical documentation that the EU Cyber Resilience Act and AI Act list:
+
+```bash
+proofbound dossier build <last release tag>
+```
+
+It writes a signed folder, `dossier/`. `DOSSIER.md` in it lists the points Proofbound has evidence toward,
+the points you must write yourself, and every open exception. The person who signs needs a key declared
+before that tag, and must not have reviewed any change in the range. Anyone with a clone checks the folder
+with `proofbound dossier verify <folder> --repo <clone>`. It does not say that any legal requirement is
+met. The demo and the limits are in [docs/releases/p17](releases/p17/README.md).
+
 ## Troubleshooting
 
 | You see | Do this |

@@ -38,7 +38,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | Attach signed proof to a release, and let a buyer check it in a browser | [Your first warranty §3](releases/mvp/QUICKSTART.md#3-attach-the-proof-to-a-release) |
 | Review in the browser: the Audit room, the Review bench, Issue the warranty | [Hands-on tour, step 15](releases/r3/DEMO-MANUAL.md#step-15--the-audit-room-audit-the-release-in-a-browser-and-close-the-exception) |
 | Have an agent review first, while a person decides (opt-in, costs money) | [Live agent demo: the review in the browser](releases/r3/DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional) |
-| Map controls to SOC 2, ISO 27001, NIST SSDF and the EU AI Act | [Framework map](compliance/FRAMEWORK-MAP.md) |
+| Map controls to SOC 2, ISO 27001, NIST SSDF, the EU AI Act and the EU Cyber Resilience Act | [Framework map](compliance/FRAMEWORK-MAP.md) |
 
 ## Demos and tours
 

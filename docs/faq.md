@@ -44,8 +44,7 @@ documentation it already has the record for. `proofbound dossier build <base>` p
 under the laws' own points (Annex VII of the Cyber Resilience Act, Annex IV and Art. 17(1) of the AI Act),
 names every point it has nothing for, and signs the folder. Anyone with a clone can check it with
 `proofbound dossier verify`. The AI Act's list concerns high-risk AI systems only; using a coding agent
-does not make your software one. An installed release may be older than this command; the guide says how to
-try it. See [P17: The regulatory dossier](releases/p17/README.md).
+does not make your software one. See [P17: The regulatory dossier](releases/p17/README.md).
 
 ## Does a solo lock count toward a warranty?
 

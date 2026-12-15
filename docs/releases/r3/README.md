@@ -39,7 +39,7 @@ pull-request verdict and a warranty.
 | Show whether your tests notice when each part of a change is undone (C11) | `.proofbound/tests.json`, then `review draft` | [agent demo, step 8](DEMO-AGENT.md#step-8--the-review-draft-a-line-outside-the-area-and-a-test-that-notices-nothing) |
 | See which agent sessions wrote a change's lines, and which lines no recorded agent edit wrote (C12) | `review draft`, `review seal` | [agent demo, step 8](DEMO-AGENT.md#step-8--the-review-draft-a-line-outside-the-area-and-a-test-that-notices-nothing) |
 | See how each agent's changes fared in review: outcomes, out-of-area hunks, uncaught parts, line provenance | `proofbound report agents <base>` (or the Audit room) | [agent demo, step 12](DEMO-AGENT.md#step-12--the-audit-room-what-an-auditor-sees) |
-| See what each control gives evidence toward in SOC 2, ISO 27001, NIST SSDF and the EU AI Act | the Audit room, or [FRAMEWORK-MAP.md](../../compliance/FRAMEWORK-MAP.md) | [release notes](RELEASE-NOTES.md) |
+| See what each control gives evidence toward in SOC 2, ISO 27001, NIST SSDF, the EU AI Act and the EU Cyber Resilience Act | the Audit room, or [FRAMEWORK-MAP.md](../../compliance/FRAMEWORK-MAP.md) | [release notes](RELEASE-NOTES.md) |
 | Record history: commits, specs, reviews | `proofbound sync all` | [quickstart](../mvp/QUICKSTART.md) |
 | Review a commit against its spec, signed by the reviewer's key | `proofbound review draft <commit>`, then `review seal` | [quickstart](../mvp/QUICKSTART.md) |
 | Check a pull request: is every spec-claiming commit verified by a signed, independent review (by a key declared and merged before the pull request), and does every code commit claim a spec? | `proofbound check <base>`, or the GitHub Action | [quickstart](../mvp/QUICKSTART.md) |
@@ -48,6 +48,14 @@ pull-request verdict and a warranty.
 | Attach proof to a release: signed files, a verification page, an index, a badge | `proofbound warranty bundle <base>` | [release notes](RELEASE-NOTES.md) |
 | See which verified specs have since changed | `proofbound report drift` | [R2 demo](../r2/DEMO.md) |
 | See every promise today, and which proven promises have had their code changed since the review that proved them (with the commits since, and a re-check of whether the proof's tests still notice) | `proofbound report promises [--json]`, `report promises --recheck <change>` (or the Promise map in `proofbound ui`) | [P8: living promises](../p8/README.md) |
+| Let an agent that has earned trust have its small, fully tested changes reviewed by a verifier key instead of a person (off by default) | `.proofbound/fast-lane.json`, committed by a person | [P9: the fast lane](../p9/README.md) |
+| Settle a recurring review question once, with an expiry | `proofbound precedent set`, `report precedents` | [P10: precedents](../p10/README.md) |
+| Record what happened in production, and stop counting a promise that broke there | `proofbound record outcome`, `report outcomes` | [P11: production truth](../p11/README.md) |
+| Make an agent earn trust again when its model changes | `"model_required": true` in `.proofbound/fast-lane.json` | [P12: model changes](../p12/README.md) |
+| Accept an agent's rewrite that keeps the recorded behavior, without re-reading it | a lock under `.proofbound/locks/`, then `proofbound lock run` in CI | [P13: behavior locks](../p13/README.md) |
+| Alone, with no spec or setup: see what an agent changed outside the paths you allowed, and what no test notices | `proofbound task start "<what>" --allow '<pattern>'`, then `task check [--tests '<command>']` | [P14: Scope Report](../p14/README.md), [P15: Test Notice](../p15/README.md) |
+| Alone: see whether a rewrite still prints what the code printed before | `proofbound lock add`, then `lock check` | [P16: Solo Lock](../p16/README.md) |
+| Put a release's checks under the documentation points of the EU Cyber Resilience Act and AI Act, in a signed folder (it does not say that any legal requirement is met) | `proofbound dossier build <base>`, `dossier verify` | [P17: the regulatory dossier](../p17/README.md) |
 | Audit, review and track promises in a browser: Audit room, Now, Review bench, Changes, Promise map, Agent surface | `proofbound ui` | [manual, step 15](DEMO-MANUAL.md#step-15--the-audit-room-audit-the-release-in-a-browser-and-close-the-exception) |
 | Do the whole review in the browser, with no terminal: run the tests, decide each untested part and each line outside the area, then seal and sign | `proofbound ui`, then the **Review bench** tab | [manual, try it yourself](DEMO-MANUAL.md#try-it-yourself-review-the-totals-row) |
 | Have an agent review first and answer beside each question, while you decide (on by default, runs on your click, costs money; it never counts as a review) | **Ask the agent reviewer** on the Review bench, or `proofbound review agent <commit>`; off with `{"enabled": false}` in `.proofbound/agent-review.json` or `proofbound ui --no-agent-review` | [live agent demo, the review in the browser](DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional) |
@@ -72,6 +80,8 @@ jq, Go to build the CLI (the loop demo accepts `PROOFBOUND_BIN=<installed binary
 | Shareable proof for a release | `warranty bundle`: signed files, `VERIFY.md`, `index.json`, badge, checked from a fresh clone | `bash docs/releases/mvp/demo-share.sh` |
 | A real OpenSpec repository at scale | Proofbound run over OpenSpec's own history (clones it from GitHub) | `bash docs/releases/r2/demo-openspec.sh` |
 
+Each feature from P8 to P17 has its own demo, on the page its row in section 3 links to.
+
 Walkthroughs: [the full tour](DEMO.md), and the [R2 demo](../r2/DEMO.md) for the real OpenSpec repository.
 
 ## 5. What changed, and known limits
@@ -79,8 +89,8 @@ Walkthroughs: [the full tour](DEMO.md), and the [R2 demo](../r2/DEMO.md) for the
 - [v0.3 release notes](RELEASE-NOTES.md): v0.3.0, the v0.3.1 fix (the pull-request check passes in
   CI) and v0.3.2 (the agent features: line-level scope, the write-time perimeter, tests that can fail,
   session provenance, the Audit room and framework mapping, the Review bench, the opt-in agent
-  reviewer, issuing the warranty from the browser, and `proofbound-verify.html`; unclaimed code fails
-  the check), behaviour
+  reviewer, issuing the warranty from the browser, `proofbound-verify.html`, and the additions P8 to
+  P17 in section 3; unclaimed code fails the check), behaviour
   changes, and caveats. Read the caveats before relying on a warranty.
 
 ## History: earlier releases
