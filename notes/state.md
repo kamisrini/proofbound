@@ -2,17 +2,34 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-14
+As of: 2026-12-15
 
-## Resume — 2026-12-14
+## Resume — 2026-12-15
 
-**Exact next action:** offer the owner the three demos (`docs/releases/p14/`, `p15/`, `p16/`), then
-pick the next authorized task with `/proofbound-next`. P14–P16 are pushed and green at `0651fcd`; the
-notes commits after it are pushed only if the wrap's gate read green (`git status -sb` says which; if
-ahead, run `make check` and push on a read green).
-Before starting any gate run: `golangci-lint run ./...` in kernel/ and the route-matrix pin, which cost
-two of today's four runs. OPEN deferrals stay dormant until the owner names them, including
-`DEF-CLI-TEST-RUNTIME-001` (cli timeout now 105m, third sighting).
+**Exact next action:** read the gate's EXIT line for the commit that holds this note. Green: push `main`
+(`git status -sb` says whether that happened). Red: fix, commit, gate again. Then ask the owner whether
+P17 goes into v0.3.2 before the soft launch on 2026-12-20; until then the published v0.3.2 does not have
+it. Uploading the new landing page also waits for the owner's word.
+Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
+route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
+deferrals stay dormant until the owner names them.
+
+**Done 2026-12-15** (owner: "go with all 4 above one after other"):
+1. P14, P15 and P16 demos ran here: DEMO PASSED. The owner has not tried them.
+2. v0.3.2 republished at `6ce7fdf` with P14–P16 (gate EXIT=0 on that commit, 8 signed assets). A
+   clean-HOME install, `task start`/`task check`, and the fresh-repo PR check (run 46288689156,
+   WARRANTED 1 of 1) all passed after publishing.
+3. Launch material updated in the private commercial repository; nothing posted or uploaded.
+4. **P17, the regulatory dossier** (`VD-p17-regulatory-dossier-2026-12-15`,
+   `CI-regulatory-dossier-n5c8hq`, spec `docs/plans/p17-regulatory-dossier-spec.md`, CLI-INV-204..209):
+   built, committed in 144ee5a. Two spec rounds and the one code round (3 HIGH, 3 MED, 7 LOW), all
+   non-author and all NEEDS_WORK; the findings are fixed, and no round followed the last fixes, which
+   rest on tests and nine killed mutants. Open LOWs of spec round 2: `DEF-P17-SPEC-LOWS-001`.
+   `docs/releases/p17/demo-dossier.sh` prints DEMO PASSED on Spec Kit and OpenSpec.
+   Found by reading on the way, in the published release too: `DEF-BUNDLE-PRODUCTION-001` (a bundle does
+   not apply production truth; not reproduced).
+
+**Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
 
 **Solo path P14–P16 2026-12-14** (`VD-p14-solo-path-2026-12-14` + its P16 lock-model amendment,
 `CI-solo-path-3zvmci`, BR O-1..O-3): from four outside proposals the owner asked to build all.
