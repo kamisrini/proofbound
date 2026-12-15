@@ -15,7 +15,7 @@ import (
 
 var updateFrameworkDoc = flag.Bool("update", false, "rewrite docs/compliance/FRAMEWORK-MAP.md")
 
-// CLI-INV-65: every control maps to at least one criterion of the four frameworks, each criterion in
+// CLI-INV-65: every control maps to at least one criterion of the five frameworks, each criterion in
 // its framework's ID format; nothing maps to EU AI Act Art. 12 or Art. 14; the page shows each entry
 // with its reason and the caveat, and the transcript carries maps_to.
 func TestFrameworkMap(t *testing.T) {
@@ -23,7 +23,8 @@ func TestFrameworkMap(t *testing.T) {
 		fwSOC2:  regexp.MustCompile(`^CC[1-9]\.[1-9]$`),
 		fwISO:   regexp.MustCompile(`^A\.[5-8]\.[1-9][0-9]?$`),
 		fwSSDF:  regexp.MustCompile(`^(PO|PS|PW|RV)\.[1-9]$`),
-		fwEUAIA: regexp.MustCompile(`^(Art\. (11 and Annex IV\(6\)|17\(1\)\([a-m]\))|Annex IV\(2\)\(g\))$`),
+		fwEUAIA: regexp.MustCompile(`^(Art\. (11 and Annex IV\(6\)|17\(1\)\([a-m]\))|Annex IV\(2\)\([ag]\))$`),
+		fwEUCRA: regexp.MustCompile(`^Annex VII\(2\)\(a\)$`),
 	}
 	if len(frameworkMap) != len(controlQuestions) {
 		t.Fatalf("%d mapped controls, %d controls", len(frameworkMap), len(controlQuestions))

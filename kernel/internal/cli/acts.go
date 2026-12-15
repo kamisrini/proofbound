@@ -65,6 +65,8 @@ var recordFields = map[string][]string{
 	prodAttributionSchema: {"schema", "outcome", "to", "promises", "outside_range", "reason", "by", "key", "nonce"},
 	prodDismissalSchema:   {"schema", "outcome", "suspect", "all", "reason", "by", "key", "nonce"},
 	prodWithdrawalSchema:  {"schema", "target", "reason", "by", "key", "nonce"},
+	// The regulatory dossier's manifest (CLI-INV-208): files is canonical JSON of name to sha256.
+	dossierSchema: {"schema", "base", "head", "for", "version", "files", "by", "key", "at"},
 	// Runnable behavior locks (CLI-INV-185): one LOCK record per judged commit, written once.
 	lockReviewSchema: {"schema", "commit", "tree", "seed", "sample", "locks", "runs", "workflow", "workflow_blob", "by", "key", "at"},
 }

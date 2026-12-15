@@ -185,7 +185,7 @@ func fastLaneDeclines(root, base string, waiting map[string]bool) []nowItem {
 
 // fastLaneAuditControl is control C13 (§6): reviews counted by kind and every agent key's lane, with an
 // unchecked spot check of a commit in the range as an open exception.
-func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, text string)) auditControl {
+func fastLaneAuditControl(rep *auditReport, lockAccepted map[string]bool, except func(kind, control, commit, text string)) auditControl {
 	c := auditControl{ID: fastLaneControlID, Question: fastLaneQuestion, Command: "proofbound report agents " + rep.Base[:12] + " --json",
 		Basis: "A verifier key (fl-) may seal a small, fully tested change by an agent key (ag-) whose lane is open: its last person reviews were all kept and nothing has closed it since. A person's verdict on the same commit always governs. Spot checks are chosen by the verifier's deterministic signature over the work, and each one no person has checked is an exception; two pause the lane. A fast-lane review is the verifier's, not a person's: the warranty names its kind."}
 	inRange := map[string]auditCommit{}
@@ -196,7 +196,7 @@ func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, t
 	for _, s := range laneSeals(rep.Lanes) {
 		sealed[s.Commit] = s
 	}
-	person, fast, overridden, spot, open := 0, 0, 0, 0, 0
+	person, fast, overridden, spot, locked, open := 0, 0, 0, 0, 0, 0
 	for _, ctl := range rep.Controls {
 		if ctl.ID != "C1" {
 			continue
@@ -205,9 +205,14 @@ func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, t
 			if !strings.HasPrefix(e.Text, checkPass+":") {
 				continue
 			}
-			if _, ok := sealed[e.Commit]; !ok {
-				person++
+			if _, ok := sealed[e.Commit]; ok {
+				continue
 			}
+			if lockAccepted[e.Commit] {
+				locked++ // no person read the code (P17 code review M3)
+				continue
+			}
+			person++
 		}
 	}
 	for _, s := range sealed {
@@ -244,6 +249,9 @@ func fastLaneAuditControl(rep *auditReport, except func(kind, control, commit, t
 		}
 	}
 	c.Count = fmt.Sprintf("%d by a person, %d by the fast lane, %d overridden, %d spot-checked; %d lane(s)", person, fast, overridden, spot, lanes)
+	if locked > 0 {
+		c.Count = fmt.Sprintf("%d by a behavior lock, ", locked) + c.Count
+	}
 	c.State = auditListed
 	if open > 0 {
 		c.State = auditExcepted

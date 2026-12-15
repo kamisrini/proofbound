@@ -789,6 +789,7 @@ func testsControl(ctx context.Context, root, base string, rep *auditReport, exce
 		good++
 		c.Evidence = append(c.Evidence, auditEvidence{Commit: cm.Commit, Text: fmt.Sprintf("tests caught undoing each of %d hunk(s) and the whole change, recorded by %s", len(units), fields["by"])})
 	}
+	c.good = good
 	switch {
 	case declared == 0:
 		c.State, c.Count = auditNone, fmt.Sprintf("no claimed change declares tests; %d not declared", missing)

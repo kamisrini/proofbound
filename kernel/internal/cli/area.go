@@ -797,6 +797,7 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 		c.Evidence = append(c.Evidence, auditEvidence{Commit: cm.Commit, Text: fmt.Sprintf("%d hunk(s) outside its area, %s: %s", len(open), problem, list)})
 		except("area", "C10", cm.Commit, fmt.Sprintf("%q changed lines outside its spec's area (%s): %s", subj, printableUnit(problem), list))
 	}
+	c.good = good
 	switch {
 	case declared == 0:
 		c.State, c.Count = auditNone, fmt.Sprintf("no change declares an area; %d not declared", missing)

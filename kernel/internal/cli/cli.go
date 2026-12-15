@@ -95,6 +95,8 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound warranty verify <file> [--repo <path>] [--trust-key <fingerprint>]",
 	"proofbound warranty cosign <file> [-o <file>]",
 	"proofbound warranty bundle <base> [-o <dir>]",
+	"proofbound dossier build <base> [--for cra|ai-act] [-o <dir>]   # the checks of a range under the points of the EU CRA and AI Act, signed (not a statement of compliance)",
+	"proofbound dossier verify <dir> --repo <clone> [--trust-key <fingerprint>]",
 }, "\n       ")
 
 const verifyTimeout = 15 * time.Minute
@@ -147,6 +149,8 @@ const (
 	commandCheck
 	commandWarrantyCosign
 	commandWarrantyBundle
+	commandDossierBuild
+	commandDossierVerify
 	commandTask
 	commandHook
 	commandUI
@@ -314,6 +318,15 @@ func parseCommand(args []string) command {
 		return commandWarrantyCosign
 	case args0(args, "warranty", "verify") && len(args) >= 3 && args[2] != "" && !strings.HasPrefix(args[2], "-") && flagsOK(args[3:], "--repo", "--trust-key"):
 		return commandWarrantyVerify
+	case len(args) > 0 && args[0] == "dossier":
+		a, ok := parseDossier(args)
+		switch {
+		case !ok:
+			return commandInvalid
+		case a.verify:
+			return commandDossierVerify
+		}
+		return commandDossierBuild
 	default:
 		return commandInvalid
 	}
@@ -364,6 +377,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if cmd == commandWarrantyVerify {
 		// A verifier may be anywhere: no repository root, no database (W-INV-7).
 		return warrantyVerify(ctx, args[2], flagValue(args[3:], "--repo"), flagValue(args[3:], "--trust-key"), stdout)
+	}
+	if cmd == commandDossierVerify {
+		// As warranty verify: anywhere, no ledger (CLI-INV-209).
+		a, _ := parseDossier(args)
+		return runDossierVerify(ctx, a, stdout)
 	}
 	if opts, _ := parseUI(args); cmd == commandUI && opts.bundle != "" {
 		// A bundle is read anywhere: no repository root, no store (CLI-INV-60).
@@ -1154,6 +1172,15 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		}
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
 		return warrantyBundle(ctx, root, ledger, args[2], flagValue(args[3:], "-o"), output)
+	case commandDossierBuild:
+		ledger, err := openStore(ctx, root, databaseURL)
+		if err != nil {
+			return err
+		}
+		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
+		a, _ := parseDossier(args)
+		sync := func() error { return syncOnStore(ctx, root, ledger, commandSyncAll, io.Discard) }
+		return runDossierBuild(ctx, root, ledger, a, sync, output)
 	case commandCheck:
 		plain, asJSON := checkJSONFlag(args)
 		base, markdown, requireClaims, _ := parseCheck(plain)

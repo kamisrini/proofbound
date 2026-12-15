@@ -715,6 +715,7 @@ func provControl(ctx context.Context, root string, rep *auditReport, except func
 		}
 		c.Evidence = append(c.Evidence, auditEvidence{Commit: cm.Commit, Text: provSummary(res) + ", recorded by " + fields["by"]})
 	}
+	c.good = good
 	switch {
 	case records == 0:
 		c.State, c.Count = auditNone, fmt.Sprintf("no claimed change has a provenance record; %d not traced", untraced)

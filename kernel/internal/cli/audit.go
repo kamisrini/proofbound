@@ -82,6 +82,9 @@ type auditControl struct {
 	Evidence []auditEvidence `json:"evidence"`
 	// MapsTo are the framework criteria the control gives evidence toward (CLI-INV-65).
 	MapsTo []frameworkRef `json:"maps_to"`
+	// good counts the changes of the range the control has a good answer for: what the regulatory
+	// dossier calls evidence (CLI-INV-205). It never enters the transcript.
+	good int
 }
 
 type auditException struct {
@@ -251,10 +254,12 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	// C1: readiness gates.
 	c1 := auditControl{ID: "C1", Question: controlQuestions["C1"], Command: "proofbound check " + rangeArg,
 		Basis: "The readiness gate passes only when every promise the commit claims has a sealed review in the record."}
-	passed, fixed := 0, 0
+	passed, fixed, warranted := 0, 0, 0
+	lockAccepted := map[string]bool{} // passing claims whose reason is a behavior lock's (P13 §4)
 	for _, l := range claims {
 		if l.state == checkPass {
 			passed++
+			lockAccepted[l.commit] = strings.HasPrefix(l.reason, lockLinePrefix)
 			c1.Evidence = append(c1.Evidence, auditEvidence{Commit: l.commit, Text: "PASS: " + printableUnit(l.claims)})
 			continue
 		}
@@ -312,6 +317,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 				except("warranty", "C3", l.commit, fmt.Sprintf("%q has a warranty no reviewer signed: %s", subject(l.commit), printableUnit(unreviewed.Error())))
 			default:
 				valid++
+				warranted++
 				c3.Evidence = append(c3.Evidence, auditEvidence{Commit: l.commit, Text: "VALID"})
 			}
 		}
@@ -486,7 +492,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if rep.Lanes = auditLanes(ctx, root, ledger, rep.Head); rep.Lanes != nil {
 		// P10 §4.3: a precedent a unit used that is no longer live at HEAD flags it, never voids it.
 		rep.precFlags = precedentFlags(ctx, rep.precEnvFor(root), rep.Head, laneSeals(rep.Lanes))
-		rep.Controls = append(rep.Controls, fastLaneAuditControl(&rep, except))
+		rep.Controls = append(rep.Controls, fastLaneAuditControl(&rep, lockAccepted, except))
 	}
 	if strings.TrimSpace(gitOutput(ctx, root, "ls-tree", "--name-only", rep.Head, "--", precedentsDir)) != "" {
 		rep.precNow = precedentNowItems(ctx, rep.precEnvFor(root), rep.Base, rep.Head)
@@ -504,6 +510,20 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 		rep.Controls[i].MapsTo = mapsTo(rep.Controls[i].ID)
 		if rep.Controls[i].Evidence == nil {
 			rep.Controls[i].Evidence = []auditEvidence{}
+		}
+	}
+	// C2, C4, C5 and C6 also hold for a range with no work under a spec, so alone they are no evidence
+	// about it: they count the passed claims, as C1 does (CLI-INV-205).
+	for i := range rep.Controls {
+		switch c := &rep.Controls[i]; c.ID {
+		case "C1", "C2", "C4", "C5", "C6":
+			c.good = passed
+		case "C3":
+			c.good = warranted
+		case "C7":
+			c.good = before
+		case "C8":
+			c.good = independent
 		}
 	}
 	rep.Headline = auditHeadline(rep)

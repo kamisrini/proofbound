@@ -51,18 +51,21 @@ type bundleEntry struct {
 
 // bundleVerified counts the entries that are verified: VALID, or FIXED FORWARD by VALID entries
 // whose warranties list them (CLI-INV-28 amended, fix-forward-spec §4).
-func bundleVerified(ix bundleIndex) int {
+func bundleVerified(ix bundleIndex) int { return len(bundleVerifiedCommits(ix)) }
+
+// bundleVerifiedCommits are the commits bundleVerified counts.
+func bundleVerifiedCommits(ix bundleIndex) map[string]bool {
 	valid := map[string]bundleEntry{}
 	for _, e := range ix.Entries {
 		if e.State == bundleValid && e.File != "" {
 			valid[e.File] = e
 		}
 	}
-	n := 0
+	out := map[string]bool{}
 	for _, e := range ix.Entries {
 		switch {
 		case e.State == bundleValid:
-			n++
+			out[e.Commit] = true
 		case e.State == checkFixedForward && len(e.FixedBy) > 0:
 			ok := true
 			for _, f := range e.FixedBy {
@@ -70,11 +73,11 @@ func bundleVerified(ix bundleIndex) int {
 				ok = ok && found && containsString(w.Covers, e.Commit)
 			}
 			if ok {
-				n++
+				out[e.Commit] = true
 			}
 		}
 	}
-	return n
+	return out
 }
 
 type bundleIndex struct {

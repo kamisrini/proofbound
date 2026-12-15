@@ -231,6 +231,9 @@ type acceptanceEnv struct {
 	root, base, head string
 	ledger           *store.Store
 	sr               *signedRange
+	// targetsOf, when set, gives a commit's promises and its change intent's digest instead of the
+	// ledger: from its signed warranty, for a reader who has no ledger (CLI-INV-209).
+	targetsOf func(n string) ([]accTarget, string)
 }
 
 func newAcceptanceEnv(ctx context.Context, root string, ledger *store.Store, base string) (*acceptanceEnv, error) {
@@ -311,7 +314,14 @@ func (e *acceptanceEnv) acceptanceReason(ctx context.Context, change, n string, 
 	if n == "" {
 		return "acceptance needs one newest commit of the change: claim it in a commit after the merge", nil, ""
 	}
-	targets, intentSHA, err := acceptanceTargets(ctx, e.ledger, n)
+	var targets []accTarget
+	var intentSHA string
+	var err error
+	if e.targetsOf != nil {
+		targets, intentSHA = e.targetsOf(n)
+	} else {
+		targets, intentSHA, err = acceptanceTargets(ctx, e.ledger, n)
+	}
 	if err != nil || len(targets) == 0 {
 		return "acceptance missing: a spec owner signs it on the Acceptance page", nil, ""
 	}

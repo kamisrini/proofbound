@@ -532,6 +532,25 @@ round's 2 MED are fixed (an interrupted run printed a result; a lock `.gitignore
 accepted), its LOWs fixed or in `DEF-P16-CODE-LOWS-001`. The demo prints DEMO PASSED on all three
 repositories, and P13's demo still does on Spec Kit and OpenSpec. See [the release note](docs/releases/p16/README.md).
 
+## P17 — The regulatory dossier (decided 2026-12-15; spec `docs/plans/p17-regulatory-dossier-spec.md`)
+
+**The problem:** from December 2027 the EU Cyber Resilience Act and the AI Act's high-risk rules ask
+makers for technical documentation, kept for ten years, about how their software was built. When agents
+write the code, nobody can reconstruct that afterwards. Decision:
+`VD-p17-regulatory-dossier-2026-12-15`. Intent: `CI-regulatory-dossier-n5c8hq`.
+
+**What it does:** `proofbound dossier build <base>` writes one signed folder that lists every
+documentation point of both laws, the evidence Proofbound has toward it in this range, and what the team
+must supply itself. `proofbound dossier verify` checks the folder against a clone. It never says a
+requirement is met.
+
+**DoD:**
+1. A spec, with at most two non-author rounds.
+2. Tests that every point of the two laws' lists appears once, that no output claims compliance, and
+   that each kind of alteration is refused, with calibration controls.
+3. One non-author code review, with HIGH and MED findings fixed.
+4. **Payoff (Law 11):** `docs/releases/p17/demo-dossier.sh`, on Spec Kit and OpenSpec, prints DEMO PASSED.
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
@@ -540,7 +559,7 @@ Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
 2. **Model-change awareness.** Now P12, decided 2026-12-09 (`VD-p12-model-change-awareness-2026-12-09`).
 3. **Behavior locks you can run** (vision 2 / 2b). Now P13, decided 2026-12-10
    (`VD-p13-runnable-behavior-locks-2026-12-10`).
-4. **Regulatory evidence pack.** Warranties and bundles mapped to the EU Cyber Resilience Act (fully
-   applicable 2027) and the AI Act's high-risk obligations.
+4. **Regulatory evidence pack.** Now P17, the regulatory dossier, decided 2026-12-15
+   (`VD-p17-regulatory-dossier-2026-12-15`).
 5. **Then:** the decision router (who gets which question across a fleet; agents in conflict on one
    promise) and measured verifier calibration (accuracy from spot checks).

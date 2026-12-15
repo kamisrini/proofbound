@@ -16,7 +16,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | **[Agent demo](releases/r3/DEMO-AGENT.md)** | An agent goes off-script and Proofbound catches it: about 15 minutes, you type every step. |
 | **[Live agent demo](releases/r3/DEMO-AGENT-LIVE.md)** | The same, with a real Claude Code agent on your own account (about 20 minutes, about $1 of usage). |
 | **[Promises](promises.md)** | What a change claims: how Proofbound reads a spec's promises, and how a pull request claims only some of them. |
-| **[FAQ](faq.md)** | Short answers: pull requests only?, using Proofbound without a spec, the Quick Task beside a spec task, Spec Kit and `init`, OpenSpec as well as Spec Kit, prompting a Spec Kit agent, part of a spec, working alone, why start a task when an agent codes, the three roles and how each is recognised, whether the agent reviewer counts, team setup, committed `.proofbound/` files, the browser, the two kinds of review question, where findings go, pointing the agent at a review that needs work, marking a promise unclear, re-reviews, earlier commits after a review that needs work, the first release bundle, a page that stopped working, the same review question twice. |
+| **[FAQ](faq.md)** | Short answers: pull requests only?, the EU Cyber Resilience Act and AI Act, using Proofbound without a spec, the Quick Task beside a spec task, Spec Kit and `init`, OpenSpec as well as Spec Kit, prompting a Spec Kit agent, part of a spec, working alone, why start a task when an agent codes, the three roles and how each is recognised, whether the agent reviewer counts, team setup, committed `.proofbound/` files, the browser, the two kinds of review question, where findings go, pointing the agent at a review that needs work, marking a promise unclear, re-reviews, earlier commits after a review that needs work, the first release bundle, a page that stopped working, the same review question twice. |
 
 ## Why it exists
 
@@ -32,6 +32,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | Get an agent's commits to claim their spec automatically | [Your first warranty §1](releases/mvp/QUICKSTART.md#1-start-a-task-review-it-get-a-warranty) |
 | Keep a Claude Code agent inside the spec's area, and log which session wrote each line | [Your first warranty: Claude Code](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code) |
 | Check an agent's work alone, in any git repository, with no spec or setup | [Scope Report](releases/p14/README.md), [Test Notice](releases/p15/README.md), [Solo Lock](releases/p16/README.md) |
+| Arrange a range's checks under the points the EU Cyber Resilience Act and AI Act list, signed | [The regulatory dossier](releases/p17/README.md) |
 | Find the parts of a change no test notices | [Your first warranty: tests that can fail](releases/mvp/QUICKSTART.md#tests-that-can-fail-optional) |
 | Make every pull request get a verdict | [Your first warranty §2](releases/mvp/QUICKSTART.md#2-every-pull-request-gets-a-verdict) |
 | Attach signed proof to a release, and let a buyer check it in a browser | [Your first warranty §3](releases/mvp/QUICKSTART.md#3-attach-the-proof-to-a-release) |

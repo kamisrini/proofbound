@@ -15,24 +15,25 @@ evidence toward. The same mapping is on each control card and in the audit trans
 | SOC 2 | AICPA Trust Services Criteria, 2017, with the 2022 revised points of focus | — |
 | ISO 27001 | ISO/IEC 27001:2022, Annex A | — |
 | NIST SSDF | NIST SP 800-218, Secure Software Development Framework v1.1 (February 2022) | — |
-| EU AI Act | Regulation (EU) 2024/1689 | Only for a provider of a high-risk AI system whose code agents help write. Art. 12 (record-keeping) and Art. 14 (human oversight) concern the high-risk system's own logs and oversight, not the tools used to build it, so no control maps to them. |
+| EU AI Act | Regulation (EU) 2024/1689, as amended by Regulation (EU) 2026/1744 | Only for a provider of a high-risk AI system whose code agents help write. Art. 12 (record-keeping) and Art. 14 (human oversight) concern the high-risk system's own logs and oversight, not the tools used to build it, so no control maps to them. |
+| EU CRA | Regulation (EU) 2024/2847, Cyber Resilience Act | For a manufacturer of a product with digital elements. Nothing maps to Annex VII(2)(c), which asks for the production and monitoring processes and the validation of those processes, or to Annex VII(6), which asks for tests of the cybersecurity requirements. |
 
 ## Summary
 
-| Control | Question | SOC 2 | ISO 27001 | NIST SSDF | EU AI Act |
-|---|---|---|---|---|---|
-| C1 | Every commit that claims a spec passed its readiness gate. | CC8.1 | A.8.32 | PW.7, PO.3 | Art. 17(1)(a), Art. 17(1)(d), Annex IV(2)(g) |
-| C2 | No commit changed code without claiming a spec. | CC8.1 | A.8.32 | — | Art. 17(1)(a), Art. 17(1)(c) |
-| C3 | Every passing claim carries a warranty that verifies against this repository. | CC8.1 | A.8.32 | PS.2, PS.3, PO.3 | Art. 11 and Annex IV(6), Art. 17(1)(k) |
-| C4 | Promises that changed after they were verified are disclosed. | CC8.1 | A.8.32 | — | Art. 11 and Annex IV(6) |
-| C5 | Every commit in the range is accounted for. | CC8.1 | A.8.32 | PO.3 | Art. 17(1)(k) |
-| C6 | Changes to who may sign, to waivers and to the check itself, are listed for review. | CC6.1, CC8.1 | A.5.18, A.8.9 | PO.3, PS.1 | — |
-| C7 | Each claimed spec existed before the code that claims it. | CC8.1 | A.8.32, A.8.25 | — | Art. 17(1)(b) |
-| C8 | No change was reviewed by its own author, agent or spec owner. | CC5.1, CC8.1 | A.5.3 | — | Art. 17(1)(d) |
-| C9 | Commits are signed by a key the repository declares. | CC6.1 | A.5.16, A.8.24 | PS.1 | — |
-| C10 | Each agent change stayed inside the area its spec declares. | CC8.1 | A.8.32 | PS.1 | Art. 17(1)(a) |
-| C11 | Each claimed change's tests fail when its code is undone. | CC8.1 | A.8.32 | PW.8, PO.3 | Art. 17(1)(d) |
-| C12 | Traced changes say which agent sessions wrote their lines, in records that verify. | CC8.1 | A.8.32 | PO.3 | — |
+| Control | Question | SOC 2 | ISO 27001 | NIST SSDF | EU AI Act | EU CRA |
+|---|---|---|---|---|---|---|
+| C1 | Every commit that claims a spec passed its readiness gate. | CC8.1 | A.8.32 | PW.7, PO.3 | Art. 17(1)(a), Art. 17(1)(d), Annex IV(2)(g) | Annex VII(2)(a) |
+| C2 | No commit changed code without claiming a spec. | CC8.1 | A.8.32 | — | Art. 17(1)(a), Art. 17(1)(c) | Annex VII(2)(a) |
+| C3 | Every passing claim carries a warranty that verifies against this repository. | CC8.1 | A.8.32 | PS.2, PS.3, PO.3 | Art. 11 and Annex IV(6), Art. 17(1)(k) | — |
+| C4 | Promises that changed after they were verified are disclosed. | CC8.1 | A.8.32 | — | Art. 11 and Annex IV(6) | — |
+| C5 | Every commit in the range is accounted for. | CC8.1 | A.8.32 | PO.3 | Art. 17(1)(k) | Annex VII(2)(a) |
+| C6 | Changes to who may sign, to waivers and to the check itself, are listed for review. | CC6.1, CC8.1 | A.5.18, A.8.9 | PO.3, PS.1 | — | Annex VII(2)(a) |
+| C7 | Each claimed spec existed before the code that claims it. | CC8.1 | A.8.32, A.8.25 | — | Art. 17(1)(b), Annex IV(2)(a) | Annex VII(2)(a) |
+| C8 | No change was reviewed by its own author, agent or spec owner. | CC5.1, CC8.1 | A.5.3 | — | Art. 17(1)(d) | Annex VII(2)(a) |
+| C9 | Commits are signed by a key the repository declares. | CC6.1 | A.5.16, A.8.24 | PS.1 | — | — |
+| C10 | Each agent change stayed inside the area its spec declares. | CC8.1 | A.8.32 | PS.1 | Art. 17(1)(a) | — |
+| C11 | Each claimed change's tests fail when its code is undone. | CC8.1 | A.8.32 | PW.8, PO.3 | Art. 17(1)(d), Annex IV(2)(g) | — |
+| C12 | Traced changes say which agent sessions wrote their lines, in records that verify. | CC8.1 | A.8.32 | PO.3 | Annex IV(2)(a) | — |
 
 ## Why each entry
 
@@ -45,6 +46,7 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **EU AI Act Art. 17(1)(a)**: evidence toward procedures for managing modifications: each claimed modification is reviewed against its spec.
 - **EU AI Act Art. 17(1)(d)**: evidence toward examination and validation during development: a sealed review per change.
 - **EU AI Act Annex IV(2)(g)**: evidence toward documented validation: review records signed by the reviewer's declared key.
+- **EU CRA Annex VII(2)(a)**: evidence toward development information: which claimed changes have a recorded readiness gate.
 
 ### C2: No commit changed code without claiming a spec.
 
@@ -52,6 +54,7 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **ISO 27001 A.8.32**: evidence toward change management: code changes made outside the spec process are listed.
 - **EU AI Act Art. 17(1)(a)**: evidence toward procedures for managing modifications: unspecified code changes are listed.
 - **EU AI Act Art. 17(1)(c)**: evidence toward development control: code changes trace to a specified change or a waiver.
+- **EU CRA Annex VII(2)(a)**: evidence toward development information: code changes made with no spec are listed.
 
 ### C3: Every passing claim carries a warranty that verifies against this repository.
 
@@ -75,6 +78,7 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **ISO 27001 A.8.32**: evidence toward change management: every commit git lists for the range is accounted for.
 - **NIST SSDF PO.3**: evidence toward PO.3.3: the toolchain generates a classed record of every commit in the period.
 - **EU AI Act Art. 17(1)(k)**: evidence toward record-keeping: a classed list of every commit in the period.
+- **EU CRA Annex VII(2)(a)**: evidence toward development information: every commit of the range is classed.
 
 ### C6: Changes to who may sign, to waivers and to the check itself, are listed for review.
 
@@ -84,6 +88,7 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **ISO 27001 A.8.9**: evidence toward configuration management: changes to the check's configuration are listed.
 - **NIST SSDF PO.3**: evidence toward managing the toolchain: changes to the enforcing workflow and configuration are listed.
 - **NIST SSDF PS.1**: evidence toward detecting unauthorized change: changes to signing keys, waivers and gates are made visible.
+- **EU CRA Annex VII(2)(a)**: evidence toward development information: changes to the signing keys, the workflow and the gates are listed.
 
 ### C7: Each claimed spec existed before the code that claims it.
 
@@ -91,6 +96,8 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **ISO 27001 A.8.32**: evidence toward change management: the change was specified before it was implemented.
 - **ISO 27001 A.8.25**: evidence toward a secure development life cycle: requirements are recorded before implementation.
 - **EU AI Act Art. 17(1)(b)**: evidence toward design control: what was built was specified first.
+- **EU AI Act Annex IV(2)(a)**: partial: evidence toward the steps of development: whether each claimed spec was committed before its code.
+- **EU CRA Annex VII(2)(a)**: evidence toward design information: whether each claimed spec was committed before its code.
 
 ### C8: No change was reviewed by its own author, agent or spec owner.
 
@@ -98,6 +105,7 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **SOC 2 CC8.1**: evidence toward approval of changes by someone other than their developer.
 - **ISO 27001 A.5.3**: evidence toward segregation of duties between writing and accepting a change.
 - **EU AI Act Art. 17(1)(d)**: evidence toward examination and validation: reviewers are compared with the change's author, agents and spec owner.
+- **EU CRA Annex VII(2)(a)**: evidence toward development information: each change's reviewers are compared with its author, agents and spec owner.
 
 ### C9: Commits are signed by a key the repository declares.
 
@@ -120,12 +128,14 @@ evidence toward. The same mapping is on each control card and in the audit trans
 - **NIST SSDF PW.8**: evidence toward PW.8.2, perform the testing and document the results: a signed record of which hunks the tests catch; undoing a hunk is not full mutation testing.
 - **NIST SSDF PO.3**: evidence toward PO.3.3: the toolchain generates a signed artifact of the testing practice.
 - **EU AI Act Art. 17(1)(d)**: evidence toward test procedures during development: tests are shown to depend on the change.
+- **EU AI Act Annex IV(2)(g)**: partial: a signed record of which parts of a change the tests notice; it is not a test of the system's accuracy or robustness.
 
 ### C12: Traced changes say which agent sessions wrote their lines, in records that verify.
 
 - **SOC 2 CC8.1**: evidence toward tracking changes: the reviewer signs which recorded agent sessions wrote a change's lines, and which lines no recorded edit wrote; the agent could write to its own log.
 - **ISO 27001 A.8.32**: evidence toward change management: the origin of each changed line is recorded as far as the session logs show.
 - **NIST SSDF PO.3**: evidence toward PO.3.3: the toolchain generates a signed artifact of which agent session produced which lines.
+- **EU AI Act Annex IV(2)(a)**: partial: evidence toward the steps of development and the tools used: which recorded agent sessions wrote a change's lines.
 
 ## Agents
 

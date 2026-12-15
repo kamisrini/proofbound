@@ -36,6 +36,16 @@ import (
 //go:embed uikit
 var uiKit embed.FS
 
+// controlWord is the reader's word for a control state (also the regulatory dossier's).
+func controlWord(state string) string {
+	return map[string]string{auditHeld: "Passed", auditExcepted: "Exception", auditListed: "Disclosed", auditNone: "Not assessed"}[state]
+}
+
+// outcomeWord is the reader's word for an exception's outcome.
+func outcomeWord(o string) string {
+	return map[string]string{"accepted": "Risk accepted", "fixed": "Fixed", "reverted": "Reverted", outcomeFixedForward: "Fixed forward"}[o]
+}
+
 var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"short": func(s string) string { return short(s, 12) },
 	// headline is what a collapsed section shows on its closed line (CLI-INV-126).
@@ -46,12 +56,8 @@ var uiPage = template.Must(template.New("audit.html").Funcs(template.FuncMap{
 	"inc":   func(i int) int { return i + 1 },
 	"lower": strings.ToLower,
 	// label is the reader's word for a control state; the JSON keeps the state itself.
-	"label": func(state string) string {
-		return map[string]string{auditHeld: "Passed", auditExcepted: "Exception", auditListed: "Disclosed", auditNone: "Not assessed"}[state]
-	},
-	"outcomeLabel": func(o string) string {
-		return map[string]string{"accepted": "Risk accepted", "fixed": "Fixed", "reverted": "Reverted", outcomeFixedForward: "Fixed forward"}[o]
-	},
+	"label":        controlWord,
+	"outcomeLabel": outcomeWord,
 	// kindLabel names an exception kind; a C1 ("gate") exception is titled by its cause (c1Label).
 	"kindLabel": func(k string) string {
 		return map[string]string{"gate": "Claiming commit not passing", "uncovered": "Code without a spec", "warranty": "Warranty does not verify", "trust": "Change to signing or the check", "order": "Spec written with or after its code", "self-review": "Reviewed by its own author or owner", "signature": "Signature does not verify", "area": "Change outside its declared area", "tests": "Change its tests do not catch", "provenance": "Provenance record does not verify"}[k]

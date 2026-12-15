@@ -37,6 +37,16 @@ Yes, for three things, all on your own machine and before you commit:
 Each result is a working aid, never a review or a warranty: those need the full setup, where someone
 other than the author reviews and a key the author does not hold signs.
 
+## Does Proofbound make my product compliant with the EU Cyber Resilience Act or AI Act?
+
+No, and no tool can say that for you. What Proofbound can do is hand you the part of the technical
+documentation it already has the record for. `proofbound dossier build <base>` puts the checks of a range
+under the laws' own points (Annex VII of the Cyber Resilience Act, Annex IV and Art. 17(1) of the AI Act),
+names every point it has nothing for, and signs the folder. Anyone with a clone can check it with
+`proofbound dossier verify`. The AI Act's list concerns high-risk AI systems only; using a coding agent
+does not make your software one. An installed release may be older than this command; the guide says how to
+try it. See [P17: The regulatory dossier](releases/p17/README.md).
+
 ## Does a solo lock count toward a warranty?
 
 No, not by itself. It is checked on your machine by the person who made it, against outputs that

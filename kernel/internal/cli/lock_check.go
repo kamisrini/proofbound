@@ -50,6 +50,9 @@ func (s *signedRange) lockRowReason(ctx context.Context, x string, r reviewRow) 
 	return s.lockReason(ctx, x, name)
 }
 
+// lockLinePrefix starts check's words for a commit a behavior lock accepted.
+const lockLinePrefix = "reviewed by behavior lock "
+
 // lockReason is rules 1–5 for x's lock verdicts by verifier, memoized; on success it also sets the
 // check's words for x.
 func (s *signedRange) lockReason(ctx context.Context, x, verifier string) string {
@@ -155,7 +158,7 @@ func (s *signedRange) judgeLock(ctx context.Context, x, verifier string) (string
 	if len(sealedIn) != 40 || !sealOnlyRecords(ctx, root, sealedIn, x) {
 		return "the commit that added " + rel + " holds more than review records and the readiness gate", ""
 	}
-	return "", "reviewed by behavior lock " + strings.Join(words, "), ") + "), signed " + verifier + ")"
+	return "", lockLinePrefix + strings.Join(words, "), ") + "), signed " + verifier + ")"
 }
 
 // lockAcceptedOrSeal reports whether c is a commit a lock accepts at HEAD, or the commit that sealed
