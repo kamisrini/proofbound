@@ -137,7 +137,7 @@ func (f *ffFixture) ffSeal(t *testing.T, ledger *store.Store, sha, signer string
 	ctx := context.Background()
 	fresh := func(ctx context.Context, c string) (draftFile, error) { return ledgerDraft(ctx, ledger, c) }
 	cover := func(ctx context.Context, base string) ([]checkLine, error) {
-		return classifiedRange(ctx, f.root, ledger, base)
+		return reviewedRange(ctx, f.root, ledger, base)
 	}
 	var out bytes.Buffer
 	err := reviewSealCarry(ctx, f.root, draftDir(f.root, sha), nil, fresh, cover, ledgerClarityCarry(f.root, ledger), &out)

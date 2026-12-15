@@ -6,10 +6,12 @@ As of: 2026-12-15
 
 ## Resume — 2026-12-15
 
-**Exact next action:** nothing is in progress. v0.3.2 is republished at `02480d0` with P8–P17, and the
-site is live with the matching text. The soft launch is Sunday 2026-12-20: the owner posts from the private
-commercial repository. The commit holding this note is local and no gate has run on it: run `make check`
-before pushing it, or let the next change carry it.
+**Exact next action:** read the gate's EXIT line for the commit that holds this note. Red: fix, commit,
+gate again. Green: push `main` and republish v0.3.2 at that commit (owner, 2026-12-15: yes to closing
+`DEF-BUNDLE-PRODUCTION-001` before launch); `git ls-remote --tags origin 'v0.3.2*'` says whether that
+happened (`02480d0` is the release without it). Then rerun the clean install, the P11 and P17 demos on the
+installed binary, and the PR check. The soft launch is Sunday 2026-12-20. The site film's version 2 waits
+for the owner, who renders it.
 Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
 route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
 deferrals stay dormant until the owner names them.

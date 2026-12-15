@@ -23,6 +23,13 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
   the signer's statement: a declared person can still make a false one there.
 - The Audit room and the audit transcript name the Cyber Resilience Act beside the other four
   frameworks, and C13 counts a change that a behavior lock accepted apart from those a person reviewed.
+- **A claim that failed in production is no longer VALID in a bundle.** `warranty bundle` and the Audit
+  room now give `proofbound check`'s answer: the claim is BLOCKED `not kept in production`, with no
+  warranty file, and the bundle exits 3. A commit that its review had fixed forward is blocked with it.
+- **A fix for a production failure is reviewed as that commit alone.** `review draft` used to widen it to
+  the whole change, and such a review could never be warranted.
+- v0.3.2 was published more than once before launch. A copy installed before this change
+  calls a dossier INVALID when it lists a claim as failed in production: run the installer again.
 
 ### Added before launch (2026-12-14): useful to one person, with no setup
 
@@ -503,9 +510,9 @@ and never uses `sudo`. Quickstart:
 - The repository is the trust anchor: anyone who can commit to it can declare a key. Clone from a
   source you trust and pin the exporter's fingerprint, obtained out of band.
 - A reviewer signature proves the key declared for that name signed, not who holds it.
-- `warranty bundle` can call a claim VALID although a signed record says it failed in production.
-  `proofbound check` blocks such a claim, and a dossier lists it and does not count it
-  (`DEF-BUNDLE-PRODUCTION-001`).
+- A warranty is a signed record of what was checked, not a guarantee that the code is right. A warranty
+  file keeps verifying after a later failure: `proofbound check` and a new `warranty bundle` block a
+  claim that a signed record says failed in production, but a file handed over before that does not know.
 - The embedded database downloads a PostgreSQL build from Maven Central on first use; its published
   signature did not verify when we checked (`DEF-P7-001`). Set `DATABASE_URL` to use your own.
 - Release archives are listed in `SHA256SUMS`, which is signed with the Proofbound release key

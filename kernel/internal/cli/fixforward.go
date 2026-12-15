@@ -985,7 +985,7 @@ func reviewCoverage(ctx context.Context, root, sha, base string, lines []checkLi
 }
 
 // needsBase names the commits of C's change that are ancestors of C but not in base..C (all its
-// ancestors when base is ""), and that are neither PASS nor FIXED FORWARD by `check`'s own states,
+// ancestors when base is ""), and that are neither PASS nor FIXED FORWARD by their reviews (reviewedRange),
 // computed from the oldest one's first parent (code review F2, F7): such a commit would otherwise be
 // left out of the review silently.
 func needsBase(ctx context.Context, root string, ledger *store.Store, sha, base string) ([]string, error) {
@@ -1010,7 +1010,7 @@ func needsBase(ctx context.Context, root string, ledger *store.Store, sha, base 
 	from := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", outside[len(outside)-1]+"^1"))
 	state := map[string]string{}
 	if len(from) == 40 {
-		lines, err := classifiedRange(ctx, root, ledger, from)
+		lines, err := reviewedRange(ctx, root, ledger, from)
 		if err != nil {
 			return nil, err
 		}

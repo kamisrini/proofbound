@@ -1290,7 +1290,7 @@ func TestBenchShowsPrecedents(t *testing.T) {
 	var sealOut bytes.Buffer
 	fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, f.ledger, sha) }
 	cover := func(ctx context.Context, base string) ([]checkLine, error) {
-		return classifiedRange(ctx, f.root, f.ledger, base)
+		return reviewedRange(ctx, f.root, f.ledger, base)
 	}
 	if err := reviewSealCarry(ctx, f.root, dir, nil, fresh, cover, ledgerClarityCarry(f.root, f.ledger), &sealOut); err == nil {
 		t.Error("seal without a decision did not refuse")

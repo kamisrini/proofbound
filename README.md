@@ -24,7 +24,9 @@ For every change an agent makes, Proofbound answers:
   exception, with who accepted it and why.
 
 The result is a signed warranty bound to the exact commit, which anyone can verify without your
-infrastructure, not a green check that disappears with the CI log.
+infrastructure, not a green check that disappears with the CI log. It is a record of what was asked,
+checked and approved, and by which keys; it is
+[not a guarantee that the code is right](docs/faq.md#does-a-warranty-guarantee-that-the-code-is-right).
 
 ## Try it on your own repository, with no setup
 

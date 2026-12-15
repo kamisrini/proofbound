@@ -339,6 +339,18 @@ review the earlier commit alone: the writer makes a new commit on the same chang
 promise checkable), and you review the whole change again at that commit. A sealed review is never
 redone for the same commit. Detail: [VD-needs-work-fix-forward-kkb4sf](decisions/VD-needs-work-fix-forward-kkb4sf.md).
 
+## Does a warranty guarantee that the code is right?
+
+No. It is a signed record of what was checked: which promises the change claimed, word for word, that
+someone other than the spec's owner reviewed each one, and whose declared keys signed. `warranty verify`
+proves that record against your repository. It cannot prove the reviewer was right, that the tests catch
+every bug, or who holds a key, and it carries no promise of a repair or a refund.
+
+If the change later fails in production and a person signs that with `proofbound record attribution`,
+`proofbound check` blocks the claim, and a new `warranty bundle` lists it as BLOCKED with no warranty
+file. A warranty file handed over before that keeps verifying: ask for a fresh bundle when it matters.
+Detail: [production truth](releases/p11/README.md).
+
 ## Why can't my first release bundle start from our last release tag?
 
 A bundle counts a reviewer's key only when it is declared at the bundle's starting commit and still at

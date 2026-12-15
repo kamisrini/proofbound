@@ -393,7 +393,7 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 	}
 	fresh := func(ctx context.Context, c string) (draftFile, error) { return ledgerDraft(ctx, ledger, c) }
 	cover := func(ctx context.Context, base string) ([]checkLine, error) {
-		return classifiedRange(ctx, root, ledger, base)
+		return reviewedRange(ctx, root, ledger, base)
 	}
 	unit, change, dropped, err := draftCoverage(ctx, root, ledger, sha, baseFlag, draft, cover, fresh)
 	if err != nil {

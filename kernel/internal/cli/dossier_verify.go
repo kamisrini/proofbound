@@ -125,7 +125,11 @@ func verifyDossier(ctx context.Context, a dossierArgs) (dossierChecked, error) {
 	now := declaredKeys(ctx, a.repo, top)[m["by"]]
 	v.manifest, v.keyNow = m, len(now) > 0 && pbwarranty.Fingerprint(now) == m["key"]
 	v.claims, v.broken = len(ix.Entries), len(doc.Broken)
-	v.verified = bundleVerified(ix) - v.broken
+	verified := bundleVerifiedCommits(ix)
+	for _, b := range doc.Broken {
+		delete(verified, b.Commit)
+	}
+	v.verified = len(verified)
 	return v, nil
 }
 
@@ -381,14 +385,23 @@ func checkDossierWarranties(ctx context.Context, dir, repo string, m map[string]
 		}
 	}
 	listed := map[string]bool{}
-	verified := bundleVerifiedCommits(ix)
+	known := bundleVerifiedCommits(ix)
+	blocked := map[string]bool{}
+	for _, e := range ix.Entries {
+		if blockedInProduction(e) {
+			known[e.Commit], blocked[e.Commit] = true, true
+		}
+	}
 	for _, b := range doc.Broken {
-		if !verified[b.Commit] || listed[b.Commit] {
-			return 0, nil, fmt.Errorf("dossier.json lists %s as not kept in production, but the index does not verify it", short(printableUnit(b.Commit), 12))
+		if !known[b.Commit] || listed[b.Commit] {
+			return 0, nil, fmt.Errorf("dossier.json lists %s as not kept in production, but the index neither verifies nor blocks it for that, or it is listed twice", short(printableUnit(b.Commit), 12))
 		}
 		listed[b.Commit] = true
 	}
 	for _, b := range brokenInProduction(ctx, then, nil, ix) {
+		if !listed[b.Commit] && blocked[b.Commit] {
+			return 0, nil, fmt.Errorf("index.json says %s was not kept in production, and dossier.json leaves that out", short(b.Commit, 12))
+		}
 		if !listed[b.Commit] {
 			return 0, nil, fmt.Errorf("the dossier counts %s as verified, but it was %s", short(b.Commit, 12), b.Reason)
 		}

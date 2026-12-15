@@ -499,22 +499,82 @@ func TestDossierEndToEnd(t *testing.T) {
 	if code != 3 || !strings.Contains(out, "0 of 4 claims verified") {
 		t.Fatalf("a claim that failed in production: exit %d\n%s", code, out)
 	}
+	// The bundle and the Audit room give check's answer for it (CLI-INV-173).
+	t.Setenv("PROOFBOUND_KEY", f.keyPaths["owner-a"])
+	ix, ixFiles, err := bundleCompute(ctx, r, f.ledger, f.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ix.Entries {
+		if e.Commit == f.a && (!blockedInProduction(e) || e.File != "") {
+			t.Errorf("the bundle's entry for a claim that failed in production: %+v", e)
+		}
+	}
+	if ixFiles["warranty-"+f.a[:12]+".json"] != nil {
+		t.Error("the bundle holds a warranty for a claim that failed in production")
+	}
+	rep, err := computeAudit(ctx, r, f.ledger, f.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inC1, shown := false, false
+	for _, x := range rep.Exceptions {
+		inC1 = inC1 || x.Control == "C1" && x.Commit == f.a && strings.Contains(x.Text, prodReasonPrefix)
+		if x.Control == "C3" && x.Commit == f.a {
+			t.Errorf("C3 judges a claim that C1 blocked: %+v", x)
+		}
+	}
+	for _, c := range rep.Controls {
+		shown = shown || c.ID == "C1" && strings.HasPrefix(c.Count, "0 of 4")
+	}
+	if !inC1 || !shown {
+		t.Errorf("C1 does not block a claim that failed in production: %+v", rep.Controls[0])
+	}
 	if page, _ := os.ReadFile(filepath.Join(broken, dossierPageFile)); !strings.Contains(string(page), "## Claims not kept in production") || !strings.Contains(string(page), f.a[:12]+"` "+dossierCell(prodReasonPrefix)) {
 		t.Errorf("the page does not say what failed in production:\n%s", page)
 	}
 	if out, code := dossierVerifyOut(t, broken, r, ""); code != 0 || !strings.Contains(out, "0 of 4 claims verified") || !strings.Contains(out, "1 reviewed claim(s) were not kept in production") {
 		t.Fatalf("verify of it: exit %d\n%s", code, out)
 	}
-	silent := altered(t, broken, f.keys["owner-a"], "owner-a", func(files map[string][]byte) {
+	unsaid := func(files map[string][]byte) {
 		editJSON(t, files, dossierDocFile, func(m map[string]any) { m["not_kept_in_production"] = []any{} })
-		var d dossierDoc // the page rewritten to match, so only the repository's records can refuse it
+		var d dossierDoc // the page rewritten to match, so only the index or the repository's records can refuse it
 		if err := json.Unmarshal(files[dossierDocFile], &d); err != nil {
 			t.Fatal(err)
 		}
 		files[dossierPageFile] = []byte(dossierPage(d))
+	}
+	silent := altered(t, broken, f.keys["owner-a"], "owner-a", unsaid, nil)
+	if out, code := dossierVerifyOut(t, silent, r, ""); code != 1 || !strings.Contains(out, "index.json says "+f.a[:12]+" was not kept in production") {
+		t.Errorf("a dossier silent about its own index: exit %d\n%s", code, out)
+	}
+	// The index forged too, with the genuine warranty made before the failure was recorded.
+	forged := altered(t, broken, f.keys["owner-a"], "owner-a", func(files map[string][]byte) {
+		unsaid(files)
+		var old map[string]any
+		oldIndex, err := os.ReadFile(filepath.Join(dir, "index.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(oldIndex, &old); err != nil {
+			t.Fatal(err)
+		}
+		name := "warranty-" + f.a[:12] + ".json"
+		if files[name], err = os.ReadFile(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+		editJSON(t, files, "index.json", func(m map[string]any) {
+			e := indexEntry(t, m, f.a)
+			for k := range e {
+				delete(e, k)
+			}
+			for k, v := range indexEntry(t, old, f.a) {
+				e[k] = v
+			}
+		})
 	}, nil)
-	if out, code := dossierVerifyOut(t, silent, r, ""); code != 1 || !strings.Contains(out, "counts "+f.a[:12]+" as verified") {
-		t.Errorf("a dossier silent about production: exit %d\n%s", code, out)
+	if out, code := dossierVerifyOut(t, forged, r, ""); code != 1 || !strings.Contains(out, "counts "+f.a[:12]+" as verified") {
+		t.Errorf("a dossier that counts a claim that failed in production: exit %d\n%s", code, out)
 	}
 }
 

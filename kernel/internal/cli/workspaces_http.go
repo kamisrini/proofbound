@@ -1168,20 +1168,11 @@ func (s *uiServer) serveAgentNext(w http.ResponseWriter, r *http.Request) {
 }
 
 // benchCoverage makes the bench's review of sha one of the whole change when its covered set, from
-// the period's base and the period's check states, is not empty (CLI-INV-95), exactly as `review
+// the period's base and the period's review states, is not empty (CLI-INV-95), exactly as `review
 // draft --base <period base>` would; it sets the draft's base, covers and dropped promises and
 // returns the unit with the covered commits' ledger drafts.
 func (s *uiServer) benchCoverage(ctx context.Context, v uiView, d *draftFile) (reviewUnit, map[string]draftFile, error) {
-	var lines []checkLine
-	for _, c := range v.Report.Controls {
-		if c.ID != "C1" {
-			continue
-		}
-		for _, e := range c.Evidence {
-			state, reason, _ := strings.Cut(e.Text, ": ")
-			lines = append(lines, checkLine{commit: e.Commit, state: state, reason: reason})
-		}
-	}
+	lines := v.Report.reviewStates
 	change := coveringChange(ctx, s.root, d.Commit)
 	covers := coveredSet(ctx, s.root, d.Commit, change, lines)
 	if len(covers) == 0 {
@@ -1301,16 +1292,14 @@ type queueFold struct {
 // and the other such waiting commits in L's covered set. Keyed by L; never nil.
 func queueFolds(ctx context.Context, root string, rep auditReport) map[string]queueFold {
 	out := map[string]queueFold{}
-	var lines []checkLine
+	lines := rep.reviewStates
 	waiting := map[string]bool{}
 	for _, c := range rep.Controls {
 		if c.ID != "C1" {
 			continue
 		}
 		for _, e := range c.Evidence {
-			state, reason, _ := strings.Cut(e.Text, ": ")
-			lines = append(lines, checkLine{commit: e.Commit, state: state, reason: reason})
-			if state == checkNoReview {
+			if state, _, _ := strings.Cut(e.Text, ": "); state == checkNoReview {
 				waiting[e.Commit] = true
 			}
 		}

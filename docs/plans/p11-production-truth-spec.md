@@ -350,7 +350,11 @@ It clears only when §4.4's "fixed after a failure" restores **every** promise t
 when the attribution is withdrawn. This is its own rule; CLI-INV-97's FIXFWD records do not clear it.
 
 The surfaces follow it, and this needs wiring, not just a shared reason (r2 M1):
-- the PR check, `warranty export` and the bundle use `check`'s states directly;
+- the PR check, `warranty export` and the bundle use `check`'s states directly (the bundle and C1 only
+  since 2026-12-15: `DEF-BUNDLE-PRODUCTION-001`);
+- a FIXED FORWARD commit is blocked with the commit whose review fixed it forward, and a commit blocked
+  only for production is never covered by a review of the whole change, so its fix is reviewed alone
+  (2026-12-15, code review of that change);
 - `changeCauses` (CLI-INV-87) gains its own cause kind, `production`, with a prefix matcher placed
   before `acceptanceCause` (ui_causes.go:254). An ACCEPTABLE or NEEDS_WORK review then never hides it;
 - the Audit room's C1 gets the CLI-INV-88 title "Not kept in production";

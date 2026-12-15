@@ -191,11 +191,19 @@ func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base st
 // classifiedRange is every claiming commit in base..HEAD with its CLI-INV-26 state, oldest first: a
 // gate PASS stays PASS only when its reviews are signed and independent (CLI-INV-98).
 func classifiedRange(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, error) {
-	lines, _, err := classifiedRangeFF(ctx, root, ledger, base)
+	lines, ff, err := classifiedRangeFF(ctx, root, ledger, base)
 	if err == nil {
 		// P11 (CLI-INV-173): after FIXED FORWARD, never inside classifiedRangeFF (r2 M1).
-		applyProduction(withProdOwners(ctx, ledger), root, lines)
+		applyProduction(withProdOwners(ctx, ledger), root, lines, ff)
 	}
+	return lines, err
+}
+
+// reviewedRange is the claims' states by their reviews alone: what decides the covered set of a review
+// of the whole change (CLI-INV-95). A commit that passed its review and is blocked only for production
+// or acceptance is not covered: CLI-INV-97 refuses a record that lists it.
+func reviewedRange(ctx context.Context, root string, ledger *store.Store, base string) ([]checkLine, error) {
+	lines, _, err := classifiedRangeFF(ctx, root, ledger, base)
 	return lines, err
 }
 

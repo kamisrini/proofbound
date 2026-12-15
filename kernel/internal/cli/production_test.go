@@ -205,7 +205,7 @@ func (f *prodFix) promises() []promiseChange {
 func (f *prodFix) checked(c string) checkLine {
 	f.t.Helper()
 	lines := []checkLine{{commit: c, state: checkPass}}
-	applyProduction(context.Background(), f.root, lines)
+	applyProduction(context.Background(), f.root, lines, fixedForward{})
 	return lines[0]
 }
 

@@ -380,8 +380,14 @@ func dossierContent(rep auditReport, ix bundleIndex, files map[string][]byte, la
 	return doc, nil
 }
 
-// brokenInProduction are the verified claims of ix that production truth blocks, as check does. Git's
-// records alone are judged too, so that verify, which has no ledger, can repeat the judgment.
+// blockedInProduction says that the bundle itself blocked e for production truth, as check does.
+func blockedInProduction(e bundleEntry) bool {
+	return e.State == checkBlocked && strings.HasPrefix(e.Reason, prodReasonPrefix)
+}
+
+// brokenInProduction are the claims of ix that production truth blocks: those the bundle blocked, and
+// any it counts as verified that check's rule blocks. Git's records alone are judged too, so that
+// verify, which has no ledger, can repeat the judgment.
 func brokenInProduction(ctx context.Context, root string, ledger *store.Store, ix bundleIndex) []dossierBroken {
 	verified := bundleVerifiedCommits(ix)
 	out := []dossierBroken{}
@@ -390,6 +396,10 @@ func brokenInProduction(ctx context.Context, root string, ledger *store.Store, i
 		reports = append(reports, computeProduction(withProdOwners(ctx, ledger), root, ix.Head, nil))
 	}
 	for _, e := range ix.Entries {
+		if blockedInProduction(e) {
+			out = append(out, dossierBroken{Commit: e.Commit, Reason: printableUnit(e.Reason)})
+			continue
+		}
 		for _, rep := range reports {
 			if !verified[e.Commit] {
 				break
@@ -603,7 +613,7 @@ func dossierPage(d dossierDoc) string {
 	p("")
 	p("These are Proofbound's own checks. C4 covers the whole repository, not only this range.")
 	if len(d.Broken) > 0 {
-		p("C1 and C3 judge the reviews; they do not know what happened in production, which is listed next.")
+		p("C1 counts a claim as `proofbound check` does. No claim listed next as not kept in production counts as verified in this dossier.")
 	}
 	p("")
 	p("| Check | Answer | Count |")

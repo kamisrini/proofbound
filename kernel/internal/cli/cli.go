@@ -1102,7 +1102,7 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 		defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
 		fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, ledger, sha) }
 		cover := func(ctx context.Context, base string) ([]checkLine, error) {
-			return classifiedRange(ctx, root, ledger, base)
+			return reviewedRange(ctx, root, ledger, base)
 		}
 		return reviewSealCarry(ctx, root, args[2], ran, fresh, cover, ledgerClarityCarry(root, ledger), output)
 	case commandKeysInit:

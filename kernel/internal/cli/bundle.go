@@ -278,6 +278,7 @@ func bundleCompute(ctx context.Context, root string, ledger *store.Store, base s
 	if err != nil {
 		return bundleIndex{}, nil, err
 	}
+	applyProduction(withProdOwners(ctx, ledger), root, lines, ff)              // CLI-INV-173, before acceptance as in check
 	if err := applyAcceptance(ctx, root, ledger, baseSHA, lines); err != nil { // CLI-INV-119
 		return bundleIndex{}, nil, err
 	}

@@ -133,6 +133,9 @@ type auditReport struct {
 	prec      *precEnv
 	precNow   []nowItem
 	precFlags map[string]string
+	// reviewStates are the claims' states by their reviews alone, before production truth and acceptance:
+	// what a review of the whole change covers (CLI-INV-95), as `review draft` reads them.
+	reviewStates []checkLine
 }
 
 // precEnvFor is the report's precedent judge, made once.
@@ -196,6 +199,8 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if err != nil {
 		return rep, err
 	}
+	rep.reviewStates = append([]checkLine{}, claims...)
+	applyProduction(ctx, root, claims, ff)                                       // CLI-INV-173, before acceptance as in check
 	if err := applyAcceptance(ctx, root, ledger, rep.Base, claims); err != nil { // CLI-INV-119
 		return rep, err
 	}

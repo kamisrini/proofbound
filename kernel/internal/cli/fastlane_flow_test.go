@@ -229,7 +229,7 @@ func (f *flowFix) reviewWith(x, reviewer, outcome string, decide func(draft map[
 	var out bytes.Buffer
 	fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, f.ledger, sha) }
 	cover := func(ctx context.Context, base string) ([]checkLine, error) {
-		return classifiedRange(ctx, f.root, f.ledger, base)
+		return reviewedRange(ctx, f.root, f.ledger, base)
 	}
 	if err := reviewSealCarry(ctx, f.root, dir, nil, fresh, cover, ledgerClarityCarry(f.root, f.ledger), &out); err != nil {
 		f.t.Fatalf("seal %s as %s: %v\n%s", x[:12], reviewer, err, out.String())

@@ -920,11 +920,13 @@ func fillProduction(ctx context.Context, root, head string, changes []promiseCha
 
 // applyProduction is P11's block in check (§4.5, CLI-INV-173): a PASS or FIXED FORWARD claiming
 // commit with a live attribution becomes BLOCKED with the fixed prefix `not kept in production:`,
-// unless a fix proven after the failure restored every change the attribution names; with the
+// unless a fix proven after the failure restored every change the attribution names. A FIXED FORWARD
+// commit stands on the review of the commit that fixed it, so it is BLOCKED with that one. With the
 // policy failing closed, every passing claiming commit is BLOCKED with the same prefix (r2 M2).
-// Records are read at HEAD, the point check judges. classifiedRange runs it, so the PR check,
-// warranty export, the bundle and the Audit room's C1 follow.
-func applyProduction(ctx context.Context, root string, lines []checkLine) {
+// Records are read at HEAD, the point check judges. classifiedRange runs it for check; bundleCompute
+// and computeAudit, which start from classifiedRangeFF, run it themselves. `warranty export` judges at
+// the commit (productionExportReason).
+func applyProduction(ctx context.Context, root string, lines []checkLine, ff fixedForward) {
 	rep := computeProduction(ctx, root, "HEAD", nil)
 	for i := range lines {
 		l := &lines[i]
@@ -933,6 +935,20 @@ func applyProduction(ctx context.Context, root string, lines []checkLine) {
 		}
 		if why := rep.blockReason(l.commit); why != "" {
 			l.state, l.reason = checkBlocked, why
+		}
+	}
+	for i := range lines {
+		l := &lines[i]
+		if l.state != checkFixedForward {
+			continue
+		}
+		for _, ch := range sortedKeys(ff.by[l.commit]) {
+			fixer := ff.by[l.commit][ch].commit
+			if why := rep.blockReason(fixer); why != "" {
+				l.state = checkBlocked
+				l.reason = prodReasonPrefix + " fixed forward by " + short(fixer, 12) + ", which was not kept:" + strings.TrimPrefix(why, prodReasonPrefix)
+				break
+			}
 		}
 	}
 }

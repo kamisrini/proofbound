@@ -585,7 +585,7 @@ func newUIServer(root, databaseURL, base string, port int) *uiServer {
 		}
 		fresh := func(ctx context.Context, sha string) (draftFile, error) { return ledgerDraft(ctx, ledger, sha) }
 		cover := func(ctx context.Context, base string) ([]checkLine, error) {
-			return classifiedRange(ctx, root, ledger, base)
+			return reviewedRange(ctx, root, ledger, base)
 		}
 		return errors.Join(reviewSealCarry(ctx, root, dir, ran, fresh, cover, ledgerClarityCarry(root, ledger), output), closeStore(ledger))
 	}

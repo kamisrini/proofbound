@@ -130,7 +130,8 @@ A point then reads, for a given range:
   MiB for any other) (r1 L5).
 
 **Production truth** (r2 H1). `check` blocks a reviewed claim that a signed record says failed in
-production (CLI-INV-173), but the bundle and the audit do not know it. Build judges it as `check` does,
+production (CLI-INV-173). Since 2026-12-15 (`DEF-BUNDLE-PRODUCTION-001`) the bundle and the audit do too:
+the index lists it BLOCKED and C1 as an exception. Build takes that answer, judges it again as `check` does,
 with the spec owners from the ledger and once more from git alone. A claim either judgment blocks is not
 counted as verified or as evidence, is listed on the page under "Claims not kept in production" with its
 reason, and makes build exit 3.
@@ -221,7 +222,7 @@ reader chose to trust, is the anchor; a folder inside the clone means the clone 
    needs the ledger to judge again: for it verify checks its record, signature and key at the base, and
    prints how many warranties rest on one.
 6. **Production** (r2 H1). Every claim that git's own records say was not kept in production is listed in
-   `dossier.json`.
+   `dossier.json`, and so is every claim `index.json` itself blocks for it.
 
 Then it prints `INTACT`, the signer and key, the range, the claims verified, and whether the clone's HEAD
 still declares that key for that name (r1 H1). It ends with what it checked; "Not checked: everything else
