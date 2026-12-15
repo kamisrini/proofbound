@@ -11,6 +11,22 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
 
 ## v0.3.2 (2026-11-23): a UI for compliance, reviewers, spec owners and agents; unclaimed code fails the check; agents get the claim added for them; line-level scope, signed waivers, and release evidence in a browser
 
+### Added before launch (2026-12-14): useful to one person, with no setup
+
+Three checks for one person in any git repository, before committing. They need no spec, `init`, keys
+or database, and nothing leaves your machine. They also work in a Spec Kit or OpenSpec repository.
+None of them is evidence, a review or a warranty.
+
+- **Quick Task and Scope Report** ([P14](../p14/README.md)). `proofbound task start "<what>" --allow
+  '<pattern>'` names the paths an agent may change; `proofbound task check` lists every line changed
+  outside them, committed or not, including untracked files.
+- **Test Notice** ([P15](../p15/README.md)). `proofbound task check --tests '<command>'` undoes each
+  part of the change in a throwaway copy, runs your tests, and lists the parts no test notices. A part
+  a test does notice can still hide a bug.
+- **Solo Lock** ([P16](../p16/README.md)). `proofbound lock add` records the exact output of commands
+  you name; `proofbound lock check` later says held (unverified), changed, tests edited or too weak to
+  tell. A solo lock counts toward a warranty only after a verifier who did not make it seals it.
+
 ### Added before launch (2026-12-07 to 2026-12-10): agent work that people do not have to re-read
 
 Six additions for teams whose agents write more changes than people can read. Each one is off or only

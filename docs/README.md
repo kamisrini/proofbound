@@ -31,6 +31,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 | Every command, what it is for, and where it is shown working | [What you can do](releases/r3/README.md#3-what-you-can-do) |
 | Get an agent's commits to claim their spec automatically | [Your first warranty §1](releases/mvp/QUICKSTART.md#1-start-a-task-review-it-get-a-warranty) |
 | Keep a Claude Code agent inside the spec's area, and log which session wrote each line | [Your first warranty: Claude Code](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code) |
+| Check an agent's work alone, in any git repository, with no spec or setup | [Scope Report](releases/p14/README.md), [Test Notice](releases/p15/README.md), [Solo Lock](releases/p16/README.md) |
 | Find the parts of a change no test notices | [Your first warranty: tests that can fail](releases/mvp/QUICKSTART.md#tests-that-can-fail-optional) |
 | Make every pull request get a verdict | [Your first warranty §2](releases/mvp/QUICKSTART.md#2-every-pull-request-gets-a-verdict) |
 | Attach signed proof to a release, and let a buyer check it in a browser | [Your first warranty §3](releases/mvp/QUICKSTART.md#3-attach-the-proof-to-a-release) |

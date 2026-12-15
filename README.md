@@ -26,6 +26,30 @@ For every change an agent makes, Proofbound answers:
 The result is a signed warranty bound to the exact commit, which anyone can verify without your
 infrastructure, not a green check that disappears with the CI log.
 
+## Try it on your own repository, with no setup
+
+Three checks work for one person in any git repository, before you commit. They need no spec, keys,
+`init` or database, they work with any coding agent, and they send nothing off your machine.
+[Install](#install), then:
+
+```bash
+proofbound task start "add a copy button" --allow 'src/components/**'
+# let your agent work, then:
+proofbound task check                        # every line changed outside the paths you allowed
+proofbound task check --tests 'npm test'     # also: which parts of the change no test notices
+```
+
+- **[Quick Task and Scope Report](docs/releases/p14/README.md):** what the agent changed that you did
+  not ask for, read from git rather than from the agent.
+- **[Test Notice](docs/releases/p15/README.md):** undoes each part of the change in a throwaway copy and
+  runs your tests, to show what they ignore.
+- **[Solo Lock](docs/releases/p16/README.md):** `proofbound lock add` records what your code prints
+  today; after a rewrite, `proofbound lock check` says whether it still does.
+
+These are working aids for you, never evidence for anyone else: no one but you has checked the change.
+The signed warranty below needs a spec and a second person or key, and the
+[quick start](docs/quickstart.md) sets that up.
+
 ## You don't have to trust the agent
 
 Proofbound does not make a model safe, and does not try to. It makes what an agent did **visible and
