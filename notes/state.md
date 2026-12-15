@@ -6,12 +6,9 @@ As of: 2026-12-15
 
 ## Resume — 2026-12-15
 
-**Exact next action:** read the gate's EXIT line for the commit that holds this note. Red: fix, commit,
-gate again. Green: push `main` and republish v0.3.2 at that commit (owner, 2026-12-15: yes to closing
-`DEF-BUNDLE-PRODUCTION-001` before launch); `git ls-remote --tags origin 'v0.3.2*'` says whether that
-happened (`02480d0` is the release without it). Then rerun the clean install, the P11 and P17 demos on the
-installed binary, and the PR check. The soft launch is Sunday 2026-12-20. The site film's version 2 waits
-for the owner, who renders it.
+**Exact next action:** none waits on a gate. v0.3.2 is published at `7ffb7d4`, with the bundle fix, and
+checked. The owner is choosing a shorter landing page (a private sample exists; the live site is
+unchanged) and renders version 2 of the site film. The soft launch is Sunday 2026-12-20.
 Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
 route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
 deferrals stay dormant until the owner names them.
@@ -24,6 +21,9 @@ deferrals stay dormant until the owner names them.
 3. v0.3.2 republished again at `02480d0` with P17 (gate EXIT=0 on that commit, 8 signed assets). After
    publishing: clean-HOME install, the P17 demo on the installed binary, and the PR check (WARRANTED 1 of 1)
    passed. Launch material updated in the private repository and the site uploaded; nothing posted.
+   Republished once more at `7ffb7d4` (gate EXIT=0, 18:02) with `DEF-BUNDLE-PRODUCTION-001` closed. After
+   publishing: clean-HOME install (same binary as built), the P11 and P17 demos on it, and the PR check
+   (attempt 13, WARRANTED 1 of 1) passed. The fixes after its one code round were tested, not re-reviewed.
 4. **P17, the regulatory dossier** (`VD-p17-regulatory-dossier-2026-12-15`,
    `CI-regulatory-dossier-n5c8hq`, spec `docs/plans/p17-regulatory-dossier-spec.md`, CLI-INV-204..209):
    built, committed in 144ee5a. Two spec rounds and the one code round (3 HIGH, 3 MED, 7 LOW), all
