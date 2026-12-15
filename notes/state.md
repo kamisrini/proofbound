@@ -6,11 +6,13 @@ As of: 2026-12-14
 
 ## Resume — 2026-12-14
 
-**Exact next action:** none set by the owner. P14–P16 are built, the gate is green on `0651fcd`, and
-they are pushed (`4241c9c`..`0651fcd`). Next: let the owner try the three demos
-(`docs/releases/p14/`, `p15/`, `p16/`), then pick the next authorized task with `/proofbound-next`.
-OPEN deferrals stay dormant until the owner names them, including `DEF-CLI-TEST-RUNTIME-001`, whose
-cli package timeout is now 105m (third sighting).
+**Exact next action:** offer the owner the three demos (`docs/releases/p14/`, `p15/`, `p16/`), then
+pick the next authorized task with `/proofbound-next`. P14–P16 are pushed and green at `0651fcd`; the
+notes commits after it are pushed only if the wrap's gate read green (`git status -sb` says which; if
+ahead, run `make check` and push on a read green).
+Before starting any gate run: `golangci-lint run ./...` in kernel/ and the route-matrix pin, which cost
+two of today's four runs. OPEN deferrals stay dormant until the owner names them, including
+`DEF-CLI-TEST-RUNTIME-001` (cli timeout now 105m, third sighting).
 
 **Solo path P14–P16 2026-12-14** (`VD-p14-solo-path-2026-12-14` + its P16 lock-model amendment,
 `CI-solo-path-3zvmci`, BR O-1..O-3): from four outside proposals the owner asked to build all.
