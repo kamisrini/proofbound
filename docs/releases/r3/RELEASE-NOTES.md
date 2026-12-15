@@ -11,6 +11,19 @@ its spec and code reviewed by a non-author (Law 11 budget). Published by the own
 
 ## v0.3.2 (2026-11-23): a UI for compliance, reviewers, spec owners and agents; unclaimed code fails the check; agents get the claim added for them; line-level scope, signed waivers, and release evidence in a browser
 
+### Added before launch (2026-12-15): documentation for EU software laws
+
+- **The regulatory dossier** ([P17](../p17/README.md)). `proofbound dossier build <base>` writes one
+  signed folder for a range of commits: its checks under the points of technical documentation that the
+  EU Cyber Resilience Act (Annex VII) and AI Act (Annex IV, Art. 17(1)) list, every point you must
+  supply yourself, and every open exception. `proofbound dossier verify <folder> --repo <clone>` checks
+  it with no account or database. It needs the full setup, with a declared key that reviewed none of the
+  range's changes. It does not say that any legal requirement is met; which check belongs to which point
+  is the maintainer's reading of the laws on 2026-12-15. Its answers to the checks and its exceptions are
+  the signer's statement: a declared person can still make a false one there.
+- The Audit room and the audit transcript name the Cyber Resilience Act beside the other four
+  frameworks, and C13 counts a change that a behavior lock accepted apart from those a person reviewed.
+
 ### Added before launch (2026-12-14): useful to one person, with no setup
 
 Three checks for one person in any git repository, before committing. They need no spec, `init`, keys
@@ -490,6 +503,9 @@ and never uses `sudo`. Quickstart:
 - The repository is the trust anchor: anyone who can commit to it can declare a key. Clone from a
   source you trust and pin the exporter's fingerprint, obtained out of band.
 - A reviewer signature proves the key declared for that name signed, not who holds it.
+- `warranty bundle` can call a claim VALID although a signed record says it failed in production.
+  `proofbound check` blocks such a claim, and a dossier lists it and does not count it
+  (`DEF-BUNDLE-PRODUCTION-001`).
 - The embedded database downloads a PostgreSQL build from Maven Central on first use; its published
   signature did not verify when we checked (`DEF-P7-001`). Set `DATABASE_URL` to use your own.
 - Release archives are listed in `SHA256SUMS`, which is signed with the Proofbound release key

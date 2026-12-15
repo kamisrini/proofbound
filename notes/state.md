@@ -6,10 +6,10 @@ As of: 2026-12-15
 
 ## Resume — 2026-12-15
 
-**Exact next action:** read the gate's EXIT line for the commit that holds this note. Green: push `main`
-(`git status -sb` says whether that happened). Red: fix, commit, gate again. Then ask the owner whether
-P17 goes into v0.3.2 before the soft launch on 2026-12-20; until then the published v0.3.2 does not have
-it. Uploading the new landing page also waits for the owner's word.
+**Exact next action:** read the gate's EXIT line for the commit that holds this note. Red: fix, commit,
+gate again. Green: push `main` and republish v0.3.2 at that commit with P17 (owner, 2026-12-15: "include
+it now, go ahead"); `git ls-remote --tags origin 'v0.3.2*'` says whether that happened (`6ce7fdf` is the
+release without P17). Uploading the new landing page waits for the owner's word.
 Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
 route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
 deferrals stay dormant until the owner names them.

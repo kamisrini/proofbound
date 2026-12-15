@@ -87,6 +87,14 @@ Each page and record says what it does not prove.
 - **The perimeter.** Compliance asks whether the agent acted only inside what was authorized. A commit
   log cannot answer that; Proofbound's Audit room answers it control by control.
 
+## Documentation for EU software laws
+
+`proofbound dossier build <base>` puts the checks of a release under the points of technical
+documentation that the EU Cyber Resilience Act and AI Act list, and signs the folder. It names every
+point you must still write yourself, and anyone with a clone can check it with `proofbound dossier
+verify`. It does not say that any legal requirement is met, and it is not legal advice. See
+[the regulatory dossier](docs/releases/p17/README.md).
+
 **Start here:** set up with the [quick start](docs/quickstart.md); all documentation is in the [docs home](docs/README.md).
 The [agent demo](docs/releases/r3/DEMO-AGENT.md) shows an agent going off-script, step by step; the
 [live agent demo](docs/releases/r3/DEMO-AGENT-LIVE.md) does it with a real Claude Code agent.
