@@ -7,8 +7,7 @@ As of: 2026-12-15
 ## Resume — 2026-12-15
 
 **Exact next action:** none waits on a gate. v0.3.2 is published at `7ffb7d4`, with the bundle fix, and
-checked. The owner is choosing a shorter landing page (a private sample exists; the live site is
-unchanged) and renders version 2 of the site film. The soft launch is Sunday 2026-12-20.
+checked. The shorter site page is live (2026-12-15). The owner renders version 2 of the site film. The soft launch is Sunday 2026-12-20.
 Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
 route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
 deferrals stay dormant until the owner names them.
