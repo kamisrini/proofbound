@@ -6,10 +6,11 @@ As of: 2026-12-14
 
 ## Resume — 2026-12-14
 
-**Exact next action:** `make check` on the full solo path (P14–P16, all still uncommitted), then the
-first commit (trailer `Intent: CI-solo-path-3zvmci`; stage `scripts/p6-task2-close.sh --write` in it;
-leave `docs/plans/P5-intent-provenance-plan.md` and `kernel/cmd/p6dbprobe/` alone), then
-`scripts/p6-route-matrix.sh --write` and commit that. Push only on a read green.
+**Exact next action:** none set by the owner. P14–P16 are built, the gate is green on `0651fcd`, and
+they are pushed (`4241c9c`..`0651fcd`). Next: let the owner try the three demos
+(`docs/releases/p14/`, `p15/`, `p16/`), then pick the next authorized task with `/proofbound-next`.
+OPEN deferrals stay dormant until the owner names them, including `DEF-CLI-TEST-RUNTIME-001`, whose
+cli package timeout is now 105m (third sighting).
 
 **Solo path P14–P16 2026-12-14** (`VD-p14-solo-path-2026-12-14` + its P16 lock-model amendment,
 `CI-solo-path-3zvmci`, BR O-1..O-3): from four outside proposals the owner asked to build all.
