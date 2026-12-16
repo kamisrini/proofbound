@@ -6,33 +6,40 @@ As of: 2026-12-15
 
 ## Resume — 2026-12-15
 
-**Exact next action:** none waits on a gate. v0.3.2 is published at `7ffb7d4`, with the bundle fix, and
-checked. The shorter site page is live (2026-12-15). The owner renders version 2 of the site film. The soft launch is Sunday 2026-12-20.
-Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, and the
-route-matrix pin. `make delivery-enforce` holds two more full gates: never use it as a quick check. OPEN
-deferrals stay dormant until the owner names them.
-
-**Done 2026-12-15** (owner: "go with all 4 above one after other"):
-1. P14, P15 and P16 demos ran here: DEMO PASSED. The owner has not tried them.
-2. v0.3.2 republished at `6ce7fdf` with P14–P16 (gate EXIT=0 on that commit, 8 signed assets). A
-   clean-HOME install, `task start`/`task check`, and the fresh-repo PR check (run 46288689156,
-   WARRANTED 1 of 1) all passed after publishing.
-3. v0.3.2 republished again at `02480d0` with P17 (gate EXIT=0 on that commit, 8 signed assets). After
-   publishing: clean-HOME install, the P17 demo on the installed binary, and the PR check (WARRANTED 1 of 1)
-   passed. Launch material updated in the private repository and the site uploaded; nothing posted.
-   Republished once more at `7ffb7d4` (gate EXIT=0, 18:02) with `DEF-BUNDLE-PRODUCTION-001` closed. After
-   publishing: clean-HOME install (same binary as built), the P11 and P17 demos on it, and the PR check
-   (attempt 13, WARRANTED 1 of 1) passed. The fixes after its one code round were tested, not re-reviewed.
-4. **P17, the regulatory dossier** (`VD-p17-regulatory-dossier-2026-12-15`,
-   `CI-regulatory-dossier-n5c8hq`, spec `docs/plans/p17-regulatory-dossier-spec.md`, CLI-INV-204..209):
-   built, committed in 144ee5a. Two spec rounds and the one code round (3 HIGH, 3 MED, 7 LOW), all
-   non-author and all NEEDS_WORK; the findings are fixed, and no round followed the last fixes, which
-   rest on tests and nine killed mutants. Open LOWs of spec round 2: `DEF-P17-SPEC-LOWS-001`.
-   `docs/releases/p17/demo-dossier.sh` prints DEMO PASSED on Spec Kit and OpenSpec.
-   Found by reading on the way, in the published release too: `DEF-BUNDLE-PRODUCTION-001` (a bundle does
-   not apply production truth; not reproduced).
+**Exact next action:** read the EXIT line of the gate started at the 2026-12-15 closeout, on the commit
+that holds this note. Green: push `main` (notes only since `7ffb7d4`; no republish). Red: fix, commit, gate
+again. Then ask the owner which of the open items below comes next; none of them is started.
+Before starting any gate run: `golangci-lint run ./...` in kernel/, `make invariant-table-lint`, the
+route-matrix pin, and every test that builds by hand a type you changed (`grep '<Type>{' *_test.go`): one
+missed fixture cost a 90-minute gate on 2026-12-15. `make delivery-enforce` holds two more full gates:
+never use it as a quick check. OPEN deferrals stay dormant until the owner names them.
 
 **Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
+
+**Published now:** v0.3.2 at `7ffb7d4` with P8–P17 and the bundle production fix (gate EXIT=0 on it, 18:02;
+8 signed assets). Checked after publishing: clean-HOME install (same binary as built), the P11 and P17 demos
+on it, the PR check (run 46288689156, attempt 13, WARRANTED 1 of 1). proofbound.app has a shorter home page
+and a Features page; both live pages matched the build byte for byte.
+
+**Done 2026-12-15:**
+1. P14, P15 and P16 demos ran here: DEMO PASSED.
+2. **P17, the regulatory dossier** (`VD-p17-regulatory-dossier-2026-12-15`,
+   `CI-regulatory-dossier-n5c8hq`, spec `docs/plans/p17-regulatory-dossier-spec.md`, CLI-INV-204..209),
+   144ee5a. Two spec rounds and the one code round (3 HIGH, 3 MED, 7 LOW), all non-author, all NEEDS_WORK;
+   findings fixed, no round after the last fixes. LOWs: `DEF-P17-SPEC-LOWS-001`. Its demo passes on Spec Kit
+   and OpenSpec.
+3. **`DEF-BUNDLE-PRODUCTION-001` closed** (2940748, test fixture in 7ffb7d4): `warranty bundle` and the Audit
+   room apply production truth as `check` does; a fix for a production failure is reviewed as that commit
+   alone. One code round (2 HIGH, fixed with a test each). LOWs: `DEF-BUNDLE-PRODUCTION-LOWS-001`.
+4. v0.3.2 republished three times (`6ce7fdf`, `02480d0`, `7ffb7d4`).
+
+**Open, waiting on the owner:** the film's version 2 (the owner renders it; the script is in the private
+repository); whether the launch posts should take the site's new wording; trying the P14–P17 demos. Soft
+launch Sunday 2026-12-20, main push Friday 2027-01-01.
+
+**Unverified:** the fixes made after the last review rounds of P17 and of the bundle change rest on tests
+and mutants, not on a second reader (Law 11 budget used). A warranty file handed over before a production
+failure still verifies; the release notes say so.
 
 **Solo path P14–P16 2026-12-14** (`VD-p14-solo-path-2026-12-14` + its P16 lock-model amendment,
 `CI-solo-path-3zvmci`, BR O-1..O-3): from four outside proposals the owner asked to build all.
@@ -669,8 +676,8 @@ accepts, quoted paths in `intent-applicability.sh`, `mutant-apply` comment class
 
 ## Branch status
 
-`main` = `origin/main` at the closeout commit (pushed); tags `v0.3.0`, `v0.3.1`, `v0.3.2`
-(republished at `d4f1e04`, verified: install IDENTICAL, agent demo exit 0, live Action WARRANTED).
+`main` is ahead of `origin/main` (`7ffb7d4`) by notes commits only, until the closeout gate is read green.
+Tags `v0.3.0`, `v0.3.1`, `v0.3.2` (at `7ffb7d4`).
 Local-only branch `backup/pre-scrub-20261120` must never be pushed.
 
 ## Open / deferred (`docs/deferrals.tsv`) — all dormant until the owner names them
@@ -690,6 +697,9 @@ Local-only branch `backup/pre-scrub-20261120` must never be pushed.
   ~7 s, reviewer-measured).
 
 ## Institutionalized today
+
+- 2026-12-15: before a gate, run every test that builds a changed type by hand (in the pre-gate list at the
+  top). LESSON `fixture-not-what-it-claims`, fifth sighting.
 
 - 2026-11-25: LESSON `requirement-id-ordering` (obligation ids compare as strings: O-10 < O-9; name
   the next O-9A). Live runs before release keep paying off: the agent reviewer's real Claude Code run
