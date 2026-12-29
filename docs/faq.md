@@ -21,6 +21,21 @@ The local hooks stop problems as they happen, but they live only in your clone a
 --no-verify` skips the refusal. The required pull-request check is the backstop nobody can skip, which is
 why the quick start makes it required.
 
+## Does Proofbound run on Windows, or only in WSL?
+
+Both. Each release has a native Windows build (64-bit Intel/AMD), and it needs no WSL. **WSL is the
+smoother choice today**: the installer and the guides' commands are written for Bash, and native
+Windows is tested less often than Linux.
+
+- **WSL:** follow the [quick start](quickstart.md) as on Linux. Run your coding agent inside WSL too: a
+  Windows agent started from WSL runs its hooks on the Windows side, where they won't find Proofbound.
+- **Native Windows:** download and extract the Windows archive
+  ([quick start step 1](quickstart.md)), put `proofbound.exe` on your PATH, and work in **Git Bash**
+  (part of Git for Windows). Test commands and behavior locks run through `sh`, which PowerShell and
+  Command Prompt often can't find.
+- **Known gap on native Windows:** when a test command times out, Proofbound stops the shell but not
+  always the programs it started, so a stuck one may need closing by hand.
+
 ## Can I use Proofbound without a spec, `init` or keys?
 
 Yes, for three things, all on your own machine and before you commit:
