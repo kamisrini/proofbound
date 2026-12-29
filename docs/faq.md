@@ -23,18 +23,18 @@ why the quick start makes it required.
 
 ## Does Proofbound run on Windows, or only in WSL?
 
-Both. Each release has a native Windows build (64-bit Intel/AMD), and it needs no WSL. **WSL is the
-smoother choice today**: the installer and the guides' commands are written for Bash, and native
-Windows is tested less often than Linux.
+**Use WSL.** There is a native Windows build (64-bit Intel/AMD), but in v0.3.2 it cannot sign: it
+refuses its own key file with `has mode 666; it must be 0600`, because Windows does not report Unix
+file permissions. Without a signing key you cannot seal a signed review or issue a warranty.
 
 - **WSL:** follow the [quick start](quickstart.md) as on Linux. Run your coding agent inside WSL too: a
   Windows agent started from WSL runs its hooks on the Windows side, where they won't find Proofbound.
-- **Native Windows:** download and extract the Windows archive
-  ([quick start step 1](quickstart.md)), put `proofbound.exe` on your PATH, and work in **Git Bash**
-  (part of Git for Windows). Test commands and behavior locks run through `sh`, which PowerShell and
-  Command Prompt often can't find.
-- **Known gap on native Windows:** when a test command times out, Proofbound stops the shell but not
-  always the programs it started, so a stuck one may need closing by hand.
+- **What does work natively in v0.3.2,** from Git Bash (part of Git for Windows): `init`, the commit
+  hooks, tasks, `sync`, `check`, [Quick Task](releases/p14/README.md),
+  [Test Notice](releases/p15/README.md) and [Solo Lock](releases/p16/README.md). Commands that use the
+  database are much slower than on Linux.
+- **Known gap:** when a test command times out on native Windows, Proofbound stops the shell but not
+  always the programs it started.
 
 ## Can I use Proofbound without a spec, `init` or keys?
 
