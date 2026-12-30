@@ -154,6 +154,32 @@ the work (or the agent) starts it before the first code commit, and `proofbound 
 the work and its fixes are committed: a later fix needs the task started again. `proofbound task` with
 no argument shows the active task.
 
+## How does Proofbound know which lines are outside the spec's area?
+
+Someone tells it. The area is a small text file, `scope.paths`, in the spec's folder, with one file
+pattern per line, committed **before** the code:
+
+```text
+src/export/**
+tests/export/**
+```
+
+Git says which lines a commit changed. Proofbound compares each changed file with the patterns and lists
+the changed lines of every file that matches none. The reviewer must accept each one with a reason, or
+reject it, before they can sign (control C10 in the Audit room). It is a plain comparison; no AI decides.
+
+- **It is optional.** With no `scope.paths`, the review says "area: not declared" and lists nothing as
+  outside.
+- **It works by file, not by meaning.** An unasked change inside an allowed file is not listed; the
+  reviewer has to notice it.
+- **A commit cannot widen its own area.** The file is read from the commit before it.
+- **Some files are never listed,** such as specs, docs and other Markdown (a coding agent's instructions
+  are).
+
+In Claude Code, an agent's edit outside the area is also refused as it is made. Setting it up:
+[quick start, Fence each change](quickstart.md#optional-recommended). With no spec,
+[Quick Task](releases/p14/README.md) does the same with `--allow`.
+
 ## Why does the review say "no recorded agent edit" for code my agent wrote?
 
 Proofbound's Claude Code hook logs the lines an agent adds with its Edit, Write and MultiEdit tools.
