@@ -147,7 +147,7 @@ func (f *ffFixture) ffSeal(t *testing.T, ledger *store.Store, sha, signer string
 func newFFFixture(t *testing.T) *ffFixture {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &ffFixture{root: t.TempDir(), keyPaths: map[string]string{}, keys: map[string]ed25519.PrivateKey{}}
 	r := f.root
@@ -635,7 +635,7 @@ func ffCheckMarkdown(t *testing.T, dir, base string) (string, error) {
 // makes the review NEEDS_WORK (spec §1, review F7).
 func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &ffFixture{root: t.TempDir(), keyPaths: map[string]string{}, keys: map[string]ed25519.PrivateKey{}}
 	r := f.root
@@ -743,7 +743,7 @@ func TestFixForwardNarrowBaseAndDrops(t *testing.T) {
 func ffSmall(t *testing.T) (*ffFixture, string) {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &ffFixture{root: t.TempDir(), keyPaths: map[string]string{}, keys: map[string]ed25519.PrivateKey{}}
 	r := f.root

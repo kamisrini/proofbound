@@ -28,7 +28,7 @@ import (
 // and a second identical GET opens it zero times (the real compute, through the openStore seam).
 func TestUIOneStoreSession(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	uiKey(t)
 	r := taskRepo(t)
 	if err := initKit(ctx, r, "speckit", "project-owner", io.Discard); err != nil {
@@ -85,7 +85,7 @@ type cacheFixture struct {
 
 func newCacheFixture(t *testing.T) *cacheFixture {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	uiKey(t)
 	f := &cacheFixture{root: taskRepo(t), now: time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)}
 	uiWrite(t, f.root, "README.md", "x\n")

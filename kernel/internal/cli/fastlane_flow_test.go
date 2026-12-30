@@ -85,7 +85,7 @@ func newFlowFix(t *testing.T, pct int) *flowFix {
 func newFlowFixWith(t *testing.T, pct int, before func(f *flowFix)) *flowFix {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("FL_MARKER", "")
 	f := &flowFix{laneFix: &laneFix{t: t, root: t.TempDir(), keys: map[string]ed25519.PrivateKey{}, ssh: map[string]string{}}, keyFile: map[string]string{}, model: flowFixModel}

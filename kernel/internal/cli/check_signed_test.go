@@ -134,7 +134,7 @@ func (f *signedFixture) pubLine(name string) []byte {
 func newSignedFixture(t *testing.T) *signedFixture {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	f := &signedFixture{root: t.TempDir(), keyPaths: map[string]string{}, keys: map[string]ed25519.PrivateKey{}}
 	fixtureGit(t, f.root, "init", "-q", "-b", "main")

@@ -587,7 +587,7 @@ func TestTaskCheckSpeed(t *testing.T) {
 // is outside the repository too.
 func TestQuickTaskPerimeterOutside(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	ctx := context.Background()
 	root := taskRepo(t)
 	uiWrite(t, root, "src/a.go", "a\n")

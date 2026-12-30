@@ -538,7 +538,7 @@ func TestSoloLockPromote(t *testing.T) {
 // P16 §8: the hook refuses an agent's edit to a solo lock's files and its record, only once one exists.
 func TestSoloLockPerimeter(t *testing.T) {
 	t.Setenv("CLAUDE_PROJECT_DIR", "")
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	ctx := context.Background()
 	plain := taskRepo(t)

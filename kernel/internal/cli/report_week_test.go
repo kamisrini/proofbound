@@ -39,7 +39,7 @@ func TestReportWeekReadsSealedV2Verdicts(t *testing.T) {
 func reportWeekRun(t *testing.T, signed bool) string {
 	t.Helper()
 	ctx := context.Background()
-	t.Setenv("HOME", t.TempDir())
+	emptyHome(t)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	root := t.TempDir()
 	ffGit(t, root, "owner-a", "init", "-q", "-b", "main")
