@@ -383,25 +383,35 @@ Exploratory, usability, performance, security and acceptance testing are still y
 proof does not remove them either: it covers what its contract states, not whether the contract is what
 people wanted.
 
-## How is Proofbound different from a formal verification language such as Rattle?
+## How does Proofbound compare with Claude Approvals and Rattle?
 
-They answer different questions, and one does not replace the other.
-[Rattle](https://github.com/anthropics/rattle), Anthropic's research preview, is a language in which
-code carries a mathematical proof that it meets its formal contract. Proofbound records what a change
-promised, who checked it and on what evidence.
+They answer different questions, and can be used together.
 
-| | Rattle | Proofbound |
-|---|---|---|
-| Question | Does this code meet its formal contract? | Was each promise in the spec checked by someone other than the author, and does that still hold? |
-| Works on | Programs written in Rattle, for x86-64 Linux | The git repository you already have, in any language |
-| The promise is written as | A formal contract in the code | A plain-language spec (OpenSpec or Spec Kit) |
-| Result | A machine-checked proof | A signed warranty: the reviews, the evidence and the open exceptions |
+- **[Claude Approvals](https://code.claude.com/docs/en/approvals.md)** and
+  **[Code Review](https://code.claude.com/docs/en/code-review.md)** (Anthropic) decide who must approve a
+  pull request, and look for bugs in it.
+- **[Rattle](https://github.com/anthropics/rattle)** (Anthropic, a research preview) is a language in
+  which code carries a mathematical proof that it meets its formal contract.
+- **Proofbound** records what a change promised, who checked each promise and on what evidence.
 
-A warranty is **not** a mathematical proof ([what it does not guarantee](#does-a-warranty-guarantee-that-the-code-is-right)).
-A proof, in turn, does not say whether the contract was what people wanted, or who agreed to it. They
-could be used together: a reviewer can rely on a proof when deciding whether a promise is kept.
-Proofbound has no built-in support for reading Rattle proofs today. (Rattle as described in its README,
-December 2026.)
+| | Claude Approvals + Code Review | Rattle | Proofbound |
+|---|---|---|---|
+| Question answered | Who must approve this change, and does it have bugs? | Does this code meet its formal contract? | Was each promise in the spec checked by someone other than the author, and does that still hold? |
+| Works on | GitHub pull requests, on Claude Team and Enterprise plans | Programs written in Rattle, for x86-64 Linux | Any git repository; the pull-request check runs on GitHub |
+| Looks for bugs | Yes | Rules out what the contract covers | No |
+| Checks against a written spec | No built-in check documented; you can write your own AI check of the change | Yes, a formal contract in the code | Yes, promise by promise, in plain language |
+| Names the parts no test would miss | Not documented; Code Review does not run your code | Not applicable | Yes, with a test command declared |
+| Who checks | People and Claude, by your policy; an author can fill one place unless you exclude authors | A proof checker | Someone other than the writers and the spec's owner; a verifier key or behavior lock only where you turn that on |
+| What you keep | A check and comments on the pull request | A proof anyone can check again | A signed warranty anyone with the repository can verify |
+| After release | Not documented | Not covered | A recorded production failure blocks the promise it is tied to |
+
+"Not documented" means we did not find it in the product's documentation, not that it cannot be done.
+Both products are changing; this is as of December 2026.
+
+**What Proofbound does not do:** it does not look for bugs, and a warranty is
+[not a guarantee that the code is right](#does-a-warranty-guarantee-that-the-code-is-right) or a
+mathematical proof. It does not read Rattle proofs or Claude Approvals results today; a reviewer can rely
+on either when deciding whether a promise is kept.
 
 ## Why can't my first release bundle start from our last release tag?
 
