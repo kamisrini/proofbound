@@ -231,6 +231,19 @@ recognised when the author or a `Co-Authored-By` line names one (Claude, Copilot
 for. Anyone whose key is on `main` can review, and the review counts only if they are not a writer,
 an agent's committer or the spec owner of that change.
 
+## Does Proofbound use AI to decide whether a promise is kept?
+
+Not by default. The claim on each commit is added by a git hook while a task is active, and what
+Proofbound reports comes from git, your tests and signed records, by fixed rules: who wrote and who
+reviewed, which parts no test noticed, and whether the code or the promise changed since the review.
+Whether a promise is kept is a reviewer's decision.
+
+AI comes in only where you ask for it: the [agent reviewer](quickstart.md#the-agent-reviewer-on-by-default)
+suggests answers when you click it, and the
+[fast lane](quickstart.md#the-earned-review-fast-lane-optional-off-by-default), off until a person turns
+it on, lets a verifier key answer for small, fully tested changes. The warranty names which reviews were
+the fast lane's.
+
 ## Does the agent reviewer's answer count as a review?
 
 No. **Ask the agent reviewer** on the Review bench gives a first pass, and the person decides. The
