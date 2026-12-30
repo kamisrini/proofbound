@@ -310,6 +310,9 @@ func uncoveredCommits(ctx context.Context, root, base string, claims []checkLine
 		who.signed = sigs[sha][0] == sigVerified
 		return who, nil
 	}
+	if head := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD")); head != "" {
+		ctx = withOffHistory(ctx, root, head) // one walk for the whole range
+	}
 	for _, sha := range shas {
 		if claiming[sha] {
 			continue

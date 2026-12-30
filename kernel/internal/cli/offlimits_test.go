@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -76,6 +77,8 @@ func TestOffLimitsWhichFiles(t *testing.T) {
 		{"scope.paths only", "src/\n", "", "lib/x.go"},
 		{"off limits only", "", "src/payments/**\ndocs/legal/**\n", "!docs/legal/terms.md !src/payments/pay.go"},
 		{"both, off limits wins", "src/\n", "src/payments/**\n", "!src/payments/pay.go lib/x.go"},
+		{"a byte-order mark", "", "\ufeffsrc/payments/**\n", "!src/payments/pay.go"},
+		{"a trailing slash", "", "src/payments/\n", "!src/payments/pay.go"},
 		{"letter case", "", "SRC/Payments/**\n", "!src/payments/pay.go"},
 		{"nothing matched", "", "db/**\n", ""},
 	} {
@@ -99,6 +102,16 @@ func TestOffLimitsWhichFiles(t *testing.T) {
 		sha := touch(t, root, "claude", true, "gates/g.yaml", "docs/verification/v.md", "docs/warranties/w.md", "specs/a/spec.md", "openspec/changes/cart/x.md", ".proofbound/tests.json", "README.md")
 		if got := offPaths(offArea(t, root, sha)); got != "!README.md" {
 			t.Errorf("outside = %q", got)
+		}
+	})
+	t.Run("a submodule at a folder pattern", func(t *testing.T) {
+		root := offRepo(t, "src/\n")
+		uiWrite(t, root, offLimitsPath, "vendored/pay/\nsrc/pay/\n")
+		base := uiCommit(t, root, "owner", "list")
+		uiGit(t, root, "update-index", "--add", "--cacheinfo", "160000,"+base+",src/pay")
+		uiGit(t, root, "-c", "user.name=claude", "commit", "-q", "-m", "bump\n\nIntent: sdd:cart")
+		if got := offPaths(offArea(t, root, uiGit(t, root, "rev-parse", "HEAD"))); got != "!src/pay" {
+			t.Errorf("a new submodule pointer: %q", got)
 		}
 	})
 	t.Run("the list before the commit", func(t *testing.T) {
@@ -213,10 +226,109 @@ func TestOffLimitsAgentKeySigned(t *testing.T) {
 	if o := offLimitsAt(context.Background(), f.root, "HEAD", nil); o.pattern("lib/log.sh") == "" {
 		t.Errorf("an ag- signed commit removed a pattern: %+v", o)
 	}
+	// A retired key is still an agent's, and a machine without ssh-keygen reads the same history.
+	if err := os.Remove(filepath.Join(f.root, ".proofbound/keys/ag-claude.pub")); err != nil {
+		t.Fatal(err)
+	}
+	f.commit(lanePersonA, "alice", "retire the agent's key")
+	still := func(when string) {
+		t.Helper()
+		if o := offLimitsAt(context.Background(), f.root, "HEAD", nil); o.pattern("lib/log.sh") == "" || len(o.Notices) != 1 {
+			t.Errorf("%s: an ag- signed commit removed a pattern: %+v", when, o)
+		}
+	}
+	still("key retired")
+	path := os.Getenv("PATH")
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(git, filepath.Join(bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	still("no ssh-keygen")
+	t.Setenv("PATH", path)
 	uiWrite(t, f.root, offLimitsPath, "other/**\n")
 	f.commit(lanePersonA, "alice", "shorten")
 	if o := offLimitsAt(context.Background(), f.root, "HEAD", nil); o.pattern("lib/log.sh") != "" {
 		t.Errorf("a person's signed commit did not remove it: %+v", o)
+	}
+}
+
+// CLI-INV-210: what the notice says to do works, and one shared reading of the history gives every
+// commit the answer its own reading gives.
+func TestOffLimitsNoticeAndSharedHistory(t *testing.T) {
+	ctx := context.Background()
+	root := offRepo(t, "")
+	list := func(who, body string) {
+		t.Helper()
+		uiWrite(t, root, offLimitsPath, body)
+		uiCommit(t, root, who, "list")
+	}
+	list("claude", "docs/legal/**\n")
+	uiGit(t, root, "checkout", "-q", "-b", "side", "HEAD~1")
+	touch(t, root, "claude", false, "docs/other.md")
+	list("owner", "src/payments/**\nside/**\n")
+	uiGit(t, root, "checkout", "-q", "main")
+	touch(t, root, "claude", false, "docs/other2.md")
+	o := offLimitsAt(ctx, root, "HEAD", nil)
+	if len(o.Notices) != 1 || !strings.Contains(o.Notices[0], "a comment line will do") {
+		t.Fatalf("notice: %q", o.Notices)
+	}
+	list("owner", "docs/legal/**\n# payments is open now\n")
+	if o := offLimitsAt(ctx, root, "HEAD", nil); o.pattern("src/payments/pay.go") != "" || len(o.Notices) != 0 {
+		t.Errorf("a person did what the notice says and the pattern stayed: %+v", o)
+	}
+	if err := os.Remove(filepath.Join(root, offLimitsPath)); err != nil {
+		t.Fatal(err)
+	}
+	uiCommit(t, root, "claude", "delete")
+	list("owner", "# nothing is off limits\n")
+	if o := offLimitsAt(ctx, root, "HEAD", nil); o.any() {
+		t.Errorf("recreated with a comment only: %+v", o)
+	}
+	uiGit(t, root, "merge", "-q", "--no-ff", "-X", "ours", "-m", "merge side", "side")
+	if o := offLimitsAt(ctx, root, "HEAD", nil); o.pattern("side/x") == "" {
+		t.Fatalf("the merge dropped the side branch's pattern: %+v", o)
+	}
+	touch(t, root, "claude", false, "docs/other3.md") // so the merge is not the tip
+	head := uiGit(t, root, "rev-parse", "HEAD")
+	shared := withOffHistory(ctx, root, head)
+	revs := strings.Fields(uiGit(t, root, "rev-list", "HEAD"))
+	for _, rev := range revs {
+		if a, b := offLimitsAt(shared, root, rev, nil), offLimitsAt(ctx, root, rev, nil); !reflect.DeepEqual(a, b) {
+			t.Errorf("%s: shared %+v, own %+v", rev, a, b)
+		}
+	}
+	h := shared.Value(offHistoryKey{}).(*offHistory)
+	if len(revs) < 9 || len(h.touches) != 1 || len(h.parents) != len(revs) {
+		t.Errorf("%d commits asked about: %d walks, %d in the graph", len(revs), len(h.touches), len(h.parents))
+	}
+}
+
+// CLI-INV-210: check walks the history for the lists once, however many commits it asks about.
+func TestOffLimitsCheckWalksOnce(t *testing.T) {
+	root := offRepo(t, "")
+	base := uiGit(t, root, "rev-parse", "HEAD")
+	for i := 0; i < 5; i++ {
+		touch(t, root, "claude", false, "docs/legal/terms.md")
+	}
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	log := filepath.Join(bin, "log")
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!/bin/sh\necho \"$*\" | tr '\\n' ' ' >>'"+log+"'\necho >>'"+log+"'\nexec '"+git+"' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	got, err := uncoveredCommits(context.Background(), root, base, nil)
+	raw, _ := os.ReadFile(log)
+	if n := strings.Count(string(raw), "--full-history"); err != nil || len(got) != 5 || n != 1 {
+		t.Errorf("%d uncovered, %d walks of the history (want 5 and 1): %v", len(got), n, err)
 	}
 }
 
@@ -334,7 +446,9 @@ func TestOffLimitsAudit(t *testing.T) {
 	setup := func(t *testing.T) (string, string, string) {
 		root := offRepo(t, "")
 		uiWrite(t, root, ".proofbound/keys/rita.pub", pbwarranty.PubLine(key.Public().(ed25519.PublicKey)))
-		uiWrite(t, root, ".proofbound/keys/fl-ci.pub", pbwarranty.PubLine(key.Public().(ed25519.PublicKey)))
+		for _, name := range []string{"fl-ci", "ag-claude", "ag-bot", "ops-ci"} {
+			uiWrite(t, root, ".proofbound/keys/"+name+".pub", pbwarranty.PubLine(key.Public().(ed25519.PublicKey)))
+		}
 		base := uiCommit(t, root, "owner", "keys")
 		return root, base, touch(t, root, "claude", true, "src/payments/pay.go")
 	}
@@ -348,6 +462,9 @@ func TestOffLimitsAudit(t *testing.T) {
 		{"unsigned", "rita", false, "claude", "does not verify"},
 		{"signed by the author", "rita", true, "rita", "not independent"},
 		{"signed by a fast lane key", "fl-ci", true, "claude", "always goes to a person"},
+		{"signed by an agent's key", "ag-claude", true, "claude", "never counts as a person's decision"},
+		{"signed by another agent's key", "ag-bot", true, "claude", "never counts as a person's decision"},
+		{"signed by a deploy key", "ops-ci", true, "claude", "never counts as a person's decision"},
 		{"signed and independent", "rita", true, "claude", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -498,6 +615,23 @@ func TestOffLimitsQuickTask(t *testing.T) {
 	}
 	if f, _ := fileByPath(rep, "docs/other.md"); f.Scope != pathInScope {
 		t.Errorf("spec task (neutral control): %q", f.Scope)
+	}
+}
+
+// CLI-INV-211: the bench's "read first" names an off-limits file and its pattern, and no other.
+func TestOffLimitsReadFirst(t *testing.T) {
+	ctx := context.Background()
+	root := offRepo(t, "")
+	sha := touch(t, root, "claude", true, "src/payments/pay.go", "src/cart/a.go")
+	got := triageFirst(ctx, root, reviewUnit{Commit: sha}, draftFile{Commit: sha}, nil)
+	var off []string
+	for _, e := range got.First {
+		if strings.Contains(e.Why, "off limits (src/payments/**)") {
+			off = append(off, e.Path)
+		}
+	}
+	if !reflect.DeepEqual(off, []string{"src/payments/pay.go"}) {
+		t.Errorf("read first: %+v", got.First)
 	}
 }
 

@@ -29,7 +29,7 @@ docs/legal/**
 ```
 
 Patterns are the ones `scope.paths` uses: `*` within a folder, `**` for any depth, a trailing `/` for
-everything under a folder. Upper and lower case count as the same.
+everything under a folder (and a submodule there). Upper and lower case count as the same.
 
 Only a committed list counts. If your repository was set up before this feature, git may ignore the file;
 `proofbound task start` tells you so and names the line to add to `.gitignore`.
@@ -74,7 +74,7 @@ Use either, both or neither. When both name a file, off limits wins.
   names it, whichever way it was made.
 - **Only a person's own commit removes a pattern.** An agent's commit that shortens or deletes the list
   changes nothing, and neither does a merge. If you ask an agent to remove one for you and it commits, the
-  pattern stays; commit the list yourself.
+  pattern stays. To remove it then, make any edit of your own to the list, such as a comment line, and commit it.
 - **An agent that commits under your name, with no sign it is an agent, looks like you.** That is why the
   Audit room lists every change to the list.
 - **Some folders are never off limits:** `.proofbound/`, `gates/`, `docs/verification/`, `docs/warranties/`,

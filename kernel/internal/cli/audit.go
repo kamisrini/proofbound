@@ -183,6 +183,7 @@ func computeAudit(ctx context.Context, root string, ledger *store.Store, base st
 	if rep.Head, err = resolveCommit(ctx, root, "HEAD"); err != nil {
 		return rep, err
 	}
+	ctx = withOffHistory(ctx, root, rep.Head)
 	shas, err := commitsInRange(ctx, root, rep.Base)
 	if err != nil {
 		return rep, err

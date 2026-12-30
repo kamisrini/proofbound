@@ -40,11 +40,12 @@ It does not matter who added it: a list an agent wrote for its person holds agai
 agent's commit that shortens or deletes a list changes nothing. Neither does a merge, whoever makes it, so
 the walk uses git's full history (the default walk skips a version a merge left out). Merging a branch older
 than a person's removal does not bring the pattern back. A notice names each pattern still in force that the
-list no longer holds, and says how a person removes it. (O-2's "ignored" is read so: what an agent's version
+list no longer holds, and says how a person removes it: any edit of their own to the file that leaves it out. (O-2's "ignored" is read so: what an agent's version
 leaves out is ignored.)
 
-- **A person's commit** is the fast lane's rule (`notAPersonCommit`): it names no coding agent and no `ag-`
-  or `fl-` key signed it.
+- **A person's commit** names no coding agent, and its signature holds no key that was ever declared as an
+  `ag-`, `fl-` or `ops-` key by R. The key is read from the signature itself, so retiring a key, or a machine
+  without `ssh-keygen`, changes no answer.
 - **The limit, stated plainly:** an agent that commits under the person's git identity with no trailer and no
   key looks like the person. So audit control C6 lists **every** commit that changes a list, whoever made
   it, for a person to answer for, as it does for `tests.json`.
@@ -86,7 +87,7 @@ A changed file is outside when a pattern in force matches it, or when every clai
   The AREA record's format does not change.
 - **Audit C10:** a change is judged when it has a `scope.paths` **or any off-limits entry**. An entry with no
   signed accept from someone independent (CLI-INV-55) is an exception, including when there is no
-  `scope.paths`. An `fl-` accept never counts for an off-limits entry, precedent or not.
+  `scope.paths`. An `ag-` or `ops-` key's accept never counts, for either list. An `fl-` accept never counts for an off-limits entry, precedent or not.
 - **Audit C6** lists every change to either list file.
 - **Claude Code hook:** with a task active, an edit to an off-limits file is refused, with or without a
   `scope.paths`, docs included. With no task, an off-limits doc is refused as code is (CLI-INV-99). The lists
@@ -166,3 +167,10 @@ CLI-INV-210.
 | N4 the refusal teaches the command, and "a person" did it | §4, a person's yes; test 10 |
 | R1, R4, R5 | done: `keys init` asks about this file too; `docs/warranties/`; one signature read per list commit |
 | R2, R3, R6 | recorded, left |
+| Code review: C1 an agent's key accepts | §4, Audit C10 |
+| C2 a retired key, no `ssh-keygen` | §2, a person's commit |
+| C3 long histories | one walk of the history for a command, not one for each commit |
+| C4 byte-order mark | ignored at the start of either list; anywhere else the line is bad |
+| C5 a submodule at `dir/` | off limits, a trailing `/` covers the path itself too |
+| C6 the notice could not be followed | §2, the notice |
+| L1 to L7 | recorded, left (`DEF-OFF-LIMITS-LOW-001`) |

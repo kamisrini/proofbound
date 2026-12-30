@@ -48,6 +48,13 @@ func offLimitsExempt(p string) bool {
 	return false
 }
 
+// offMatch is areaMatch, and a trailing `/` also covers the path itself: a submodule, or a file or link
+// put in the folder's place.
+func offMatch(pattern, p string) bool {
+	dir, ok := strings.CutSuffix(pattern, "/")
+	return areaMatch(pattern, p) || ok && areaMatch(dir, p)
+}
+
 // pattern is the pattern in force that matches p, without regard to letter case, or "".
 func (o offLimits) pattern(p string) string {
 	if offLimitsExempt(p) {
@@ -55,7 +62,7 @@ func (o offLimits) pattern(p string) string {
 	}
 	lower := strings.ToLower(p)
 	for _, pat := range o.Patterns {
-		if areaMatch(strings.ToLower(pat.Pattern), lower) {
+		if offMatch(strings.ToLower(pat.Pattern), lower) {
 			return pat.Pattern
 		}
 	}
@@ -120,108 +127,74 @@ func offLimitsAt(ctx context.Context, root, rev string, names []string) offLimit
 		return o
 	}
 	files := append([]string{offLimitsPath}, specFileCandidates(ctx, root, rev, names, offLimitsFile)...)
-	// One call for the usual case: no list was ever committed.
-	if len(offLimitsHistory(ctx, root, rev, files...)) == 0 {
-		return o
+	h := offHistoryFor(ctx, root, rev)
+	defer h.mu.Unlock()
+	t := h.touching(ctx, files)
+	if len(t.commits) == 0 {
+		return o // the usual case: no list was ever committed
 	}
 	for _, f := range files {
-		offLimitsFileAt(ctx, root, rev, f, &o)
+		offLimitsFileAt(ctx, h, t, rev, f, &o)
 	}
 	return o
 }
 
-// offLimitsHistory is every commit at or before rev that changed files, newest first, each with whether
-// it is a merge. The full history: git's default walk would skip a person's version a merge left out.
-func offLimitsHistory(ctx context.Context, root, rev string, files ...string) []offCommit {
-	var out []offCommit
-	args := append([]string{"--literal-pathspecs", "log", "--full-history", "--topo-order", "--format=%H %P", "--end-of-options", rev, "--"}, files...)
-	for _, line := range strings.Split(gitOutput(ctx, root, args...), "\n") {
-		if f := strings.Fields(line); len(f) > 0 {
-			out = append(out, offCommit{sha: f[0], merge: len(f) > 2})
+func offLimitsFileAt(ctx context.Context, h *offHistory, t *offTouches, rev, file string, o *offLimits) {
+	var commits []int // that changed file, at or before rev, newest first
+	for i, c := range t.commits {
+		if _, ok := c.files[file]; ok && h.atOrBefore(ctx, t, i, rev) {
+			commits = append(commits, i)
 		}
 	}
-	return out
-}
-
-type offCommit struct {
-	sha   string
-	merge bool
-}
-
-func offLimitsFileAt(ctx context.Context, root, rev, file string, o *offLimits) {
-	commits := offLimitsHistory(ctx, root, rev, file)
 	if len(commits) == 0 {
 		return
 	}
-	read := func(sha string) (patterns []string, invalid string) {
-		raw, err := gitBytes(ctx, root, "show", sha+":"+file)
-		if err != nil {
-			return nil, "" // deleted there
-		}
-		return offLines(file, raw)
-	}
-	now, invalid := read(rev)
+	now := h.list(ctx, rev, file)
 	if o.Invalid == "" {
-		o.Invalid = invalid
+		o.Invalid = now.invalid
 	}
-	for _, p := range now {
+	for _, p := range now.patterns {
 		o.add(file, p)
 	}
 	type person struct {
-		has    map[string]bool
-		before map[string]bool
+		sha string
+		has []string
 	}
-	var people []person
+	var people []person // the newest commit by a person on each line of history
 	var dropped []string
-	for _, c := range commits {
-		patterns, bad := read(c.sha)
-		// A pattern this version held is gone only when a person's later version lacks it.
-		covered := false
-		for _, p := range patterns {
-			gone := false
-			for _, who := range people {
-				gone = gone || who.before[c.sha] && !who.has[p]
+	for _, i := range commits {
+		c := t.commits[i]
+		at := h.list(ctx, c.sha, file)
+		var later []person
+		for _, who := range people {
+			if h.atOrBefore(ctx, t, i, who.sha) {
+				later = append(later, who)
 			}
-			if !gone && !containsString(now, p) && !containsString(dropped, p) {
+		}
+		// A pattern this version held is gone only when a person's later version lacks it.
+		for _, p := range at.patterns {
+			gone := false
+			for _, who := range later {
+				gone = gone || !containsString(who.has, p)
+			}
+			if !gone && !containsString(now.patterns, p) && !containsString(dropped, p) {
 				dropped = append(dropped, p)
 			}
 		}
-		for _, who := range people {
-			covered = covered || who.before[c.sha]
+		if len(later) > 0 || c.merge || h.notAPerson(ctx, rev, c.sha) {
+			continue
 		}
-		isPerson := !c.merge && !offLimitsNotAPerson(ctx, root, rev, c.sha)
-		if bad != "" && isPerson && !covered && o.Invalid == "" {
-			o.Invalid = bad // a person's bad line is a person's to fix
+		if o.Invalid == "" {
+			o.Invalid = at.invalid // a person's bad line is a person's to fix
 		}
-		if isPerson && !covered {
-			who := person{has: map[string]bool{}, before: map[string]bool{}}
-			for _, p := range patterns {
-				who.has[p] = true
-			}
-			for _, b := range offLimitsHistory(ctx, root, c.sha, file) {
-				if b.sha != c.sha {
-					who.before[b.sha] = true
-				}
-			}
-			people = append(people, who)
-		}
+		people = append(people, person{sha: c.sha, has: at.patterns})
 	}
 	for _, p := range dropped {
 		o.add(file, p)
 	}
 	if len(dropped) > 0 {
-		o.Notices = append(o.Notices, fmt.Sprintf("%s no longer lists %s, but no person's own commit removed it (last change: %s), so it stays off limits; to remove it, a person commits the list without it", file, strings.Join(dropped, " "), short(commits[0].sha, 12)))
+		o.Notices = append(o.Notices, fmt.Sprintf("%s no longer lists %s, but no person's own commit removed it (last change: %s), so it stays off limits; to remove it, a person makes any edit to that file (a comment line will do; create the file if it is gone), leaves it out, and commits", file, strings.Join(dropped, " "), short(t.commits[commits[0]].sha, 12)))
 	}
-}
-
-// offLimitsNotAPerson is the fast lane's rule for one commit (notAPersonCommit), checking only that
-// commit's signature: it names a coding agent, or an ag- or fl- key declared at rev signed it.
-func offLimitsNotAPerson(ctx context.Context, root, rev, c string) bool {
-	if commitHasAgent(ctx, root, c) {
-		return true
-	}
-	sigs, err := signaturesAt(ctx, root, rev, []string{"--no-walk", c})
-	return err == nil && machineSigned(sigs, c) != ""
 }
 
 // needsClaim reports whether a commit may not change p without a claim: code (CLI-INV-33), or a file a
@@ -335,7 +308,7 @@ func readOffLimitsAllow(ctx context.Context, root string) offLimitsAllow {
 // allowed is the person's pattern that opens p for the active task, or nil.
 func (a offLimitsAllow) allowed(p string) *quickWiden {
 	for i, w := range a.Allow {
-		if areaMatch(strings.ToLower(w.Pattern), strings.ToLower(p)) {
+		if offMatch(strings.ToLower(w.Pattern), strings.ToLower(p)) {
 			return &a.Allow[i]
 		}
 	}

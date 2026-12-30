@@ -138,13 +138,11 @@ func declaredKeys(ctx context.Context, root, rev string) map[string]ed25519.Publ
 		if err != nil {
 			continue
 		}
-		hexKey, ok := strings.CutPrefix(string(raw), "ed25519 ")
-		hexKey, ok2 := strings.CutSuffix(hexKey, "\n")
-		pub, err := hex.DecodeString(hexKey)
-		if !ok || !ok2 || err != nil || len(pub) != ed25519.PublicKeySize || hex.EncodeToString(pub) != hexKey {
+		pub := parsePubLine(raw)
+		if pub == nil {
 			continue
 		}
-		keys[name] = ed25519.PublicKey(pub)
+		keys[name] = pub
 	}
 	return keys
 }

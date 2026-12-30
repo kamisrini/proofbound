@@ -87,6 +87,7 @@ func (h areaHunk) key() string { return h.Path + "\x00" + h.Lines }
 // parseArea reads a scope.paths file: one pattern per line, blank lines and `#` comments ignored. Any
 // invalid line makes the whole file invalid (spec §1): an invalid area never allows everything.
 func parseArea(data []byte) ([]string, error) {
+	data = bytes.TrimPrefix(data, []byte("\ufeff")) // a byte-order mark is not part of the first pattern
 	if !utf8.Valid(data) {
 		return nil, errors.New("not UTF-8")
 	}
@@ -107,7 +108,7 @@ func parseArea(data []byte) ([]string, error) {
 
 func checkAreaPattern(p string) error {
 	for _, r := range p {
-		if unicode.IsControl(r) {
+		if unicode.IsControl(r) || r == '\ufeff' {
 			return errors.New("holds a control character")
 		}
 	}
@@ -844,6 +845,10 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			if ok, note := independence(cm, []string{by}, owners[cm.Commit]); !ok {
 				problem = "the decision is not independent: " + note
 			}
+			// An agent's key accepts nothing: a line outside the area is a person's to decide (CLI-INV-212).
+			if name := pbwarranty.KeyName(by); isAgentKey(name) || isOpsKey(name) {
+				problem = "decided by " + printableUnit(by) + ", an agent's or a machine's key, which never counts as a person's decision"
+			}
 			if why := unitRecordProblem(unit, fields, "area"); why != "" {
 				problem = why
 			}
@@ -855,7 +860,7 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			for _, d := range decisions {
 				if d.Decision == "accept" && checkReason(d.Reason) == nil {
 					// P10 §4.2 (CLI-INV-164): an fl- accept counts only for a named, live precedent.
-					if isVerifierKey(by) {
+					if isVerifierKey(pbwarranty.KeyName(by)) {
 						if off[areaHunk{Path: d.Path, Lines: d.Lines}.key()] {
 							flProblem = flAcceptFinding + " (an off-limits file always goes to a person)"
 							continue
