@@ -366,6 +366,23 @@ If the change later fails in production and a person signs that with `proofbound
 file. A warranty file handed over before that keeps verifying: ask for a fresh bundle when it matters.
 Detail: [production truth](releases/p11/README.md).
 
+## Does Proofbound replace QA and testing?
+
+No. It depends on them. Proofbound does not write your tests or look for bugs; it shows where testing
+is thin and records who checked what:
+
+- **It shows what the tests miss.** With a test command declared, it undoes each part of a change, runs
+  your tests, and names each part no test noticed ([Test Notice](releases/p15/README.md)). A part the
+  tests do notice can still hide a bug.
+- **It gives a tester a list to work from:** each promise in the spec to decide, and, when the change
+  declares its area, every line outside it.
+- **It records the result.** A tester who is not the spec's owner and wrote none of the code can be the
+  reviewer, and their signed answer is what makes the change warranted.
+
+Exploratory, usability, performance, security and acceptance testing are still yours to do. A formal
+proof does not remove them either: it covers what its contract states, not whether the contract is what
+people wanted.
+
 ## How is Proofbound different from a formal verification language such as Rattle?
 
 They answer different questions, and one does not replace the other.
