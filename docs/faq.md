@@ -231,6 +231,14 @@ recognised when the author or a `Co-Authored-By` line names one (Claude, Copilot
 for. Anyone whose key is on `main` can review, and the review counts only if they are not a writer,
 an agent's committer or the spec owner of that change.
 
+## Where do promises come from?
+
+From your spec, read by fixed rules; no AI interprets it. In Spec Kit, each `FR-`, `SC-` or `NFR-` line
+of `spec.md` is one promise; in OpenSpec, each requirement in a change's delta specs is one. The wording
+is kept as written, so a vague line makes a vague promise: the reviewer can mark it Ambiguous or
+Untestable. Proofbound does not read tickets, emails or documents. Details and the accepted formats:
+[Promises](promises.md#where-promises-come-from).
+
 ## Does Proofbound use AI to decide whether a promise is kept?
 
 Not by default. The claim on each commit is added by a git hook while a task is active, and what
