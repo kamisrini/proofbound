@@ -551,6 +551,27 @@ requirement is met.
 3. One non-author code review, with HIGH and MED findings fixed.
 4. **Payoff (Law 11):** `docs/releases/p17/demo-dossier.sh`, on Spec Kit and OpenSpec, prints DEMO PASSED.
 
+## P18 — Promises from Jira (decided 2026-12-30; draft spec `docs/plans/p18-jira-promises-spec.md`; not started)
+
+**The problem:** a team that writes its requirements in Jira has to write them again as a spec before
+Proofbound gives it anything. Decision: `VD-p18-jira-promises-2026-12-30`. Intent: `CI-jira-promises-ky5wc2`.
+
+**What it does:** a story's acceptance criteria become promises that a person confirms and commits before
+the code. After that nothing differs from OpenSpec or Spec Kit.
+
+**Before code:** one real ticket tried by hand (`DEF-TICKET-WARRANTY-TRIAL-001`), then the owner's approval
+of the spec. **Payoff (Law 11):** `docs/releases/p18/demo-jira.sh` prints DEMO PASSED on both formats.
+
+## P19 — Off-limits paths (decided 2026-12-30; draft spec `docs/plans/p19-off-limits-paths-spec.md`; not started)
+
+**The problem:** nobody can list in advance every file a spec will need, but most teams can say what must
+not be touched. Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-limits-paths-9k29tm`.
+
+**What it does:** one project-wide off-limits list beside `scope.paths`; both stay, and off limits wins.
+
+**Before code:** the owner's approval of the spec. **Payoff (Law 11):**
+`docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats.
+
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
 Each is re-decided when reached (`VD-p10-precedent-ledger-2026-12-08`):
