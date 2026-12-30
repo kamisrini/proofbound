@@ -366,6 +366,26 @@ If the change later fails in production and a person signs that with `proofbound
 file. A warranty file handed over before that keeps verifying: ask for a fresh bundle when it matters.
 Detail: [production truth](releases/p11/README.md).
 
+## How is Proofbound different from a formal verification language such as Rattle?
+
+They answer different questions, and one does not replace the other.
+[Rattle](https://github.com/anthropics/rattle), Anthropic's research preview, is a language in which
+code carries a mathematical proof that it meets its formal contract. Proofbound records what a change
+promised, who checked it and on what evidence.
+
+| | Rattle | Proofbound |
+|---|---|---|
+| Question | Does this code meet its formal contract? | Was each promise in the spec checked by someone other than the author, and does that still hold? |
+| Works on | Programs written in Rattle, for x86-64 Linux | The git repository you already have, in any language |
+| The promise is written as | A formal contract in the code | A plain-language spec (OpenSpec or Spec Kit) |
+| Result | A machine-checked proof | A signed warranty: the reviews, the evidence and the open exceptions |
+
+A warranty is **not** a mathematical proof ([what it does not guarantee](#does-a-warranty-guarantee-that-the-code-is-right)).
+A proof, in turn, does not say whether the contract was what people wanted, or who agreed to it. They
+could be used together: a reviewer can rely on a proof when deciding whether a promise is kept.
+Proofbound has no built-in support for reading Rattle proofs today. (Rattle as described in its README,
+December 2026.)
+
 ## Why can't my first release bundle start from our last release tag?
 
 A bundle counts a reviewer's key only when it is declared at the bundle's starting commit and still at
