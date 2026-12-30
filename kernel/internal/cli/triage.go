@@ -114,6 +114,10 @@ func triageFirst(ctx context.Context, root string, u reviewUnit, d draftFile, sp
 	}
 	patterns, _, missing, invalid := areaPatternsAt(ctx, root, parent, commitClaims(ctx, root, u.Commit))
 	areaKnown := invalid == "" && len(missing) == 0 && len(patterns) > 0
+	limits := offLimitsAt(ctx, root, parent, commitClaims(ctx, root, u.Commit))
+	if u.covering() {
+		limits.merge(offLimitsAt(ctx, root, u.Base, commitClaims(ctx, root, u.Commit)))
+	}
 	seen := map[string]int{}
 	add := func(e triageEntry) {
 		k := e.Path + "\x00" + e.Lines
@@ -142,7 +146,9 @@ func triageFirst(ctx context.Context, root string, u reviewUnit, d draftFile, sp
 		if why := alwaysFirst(p, testPaths, specDirs); why != "" {
 			add(triageEntry{Path: p, Lines: "whole file", Why: why})
 		}
-		if areaKnown && !housekeepingPath(p) && !inArea(patterns, p) {
+		if rule := limits.rule(p); rule != "" {
+			add(triageEntry{Path: p, Lines: "whole file", Why: rule})
+		} else if areaKnown && !housekeepingPath(p) && !inArea(patterns, p) {
 			add(triageEntry{Path: p, Lines: "whole file", Why: "outside the spec's area"})
 		}
 		if !t.Trusted && !housekeepingPath(p) && !isLockFile(p) {

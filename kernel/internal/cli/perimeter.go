@@ -84,6 +84,9 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 			}
 			return false, fmt.Sprintf("proofbound: %s is %s the scope of the quick task %q (%s). Do not edit it for this task. If the task truly needs it, stop and say which file and why; the person can widen the task with `proofbound task allow <pattern>`.", rel, why, q.Name, q.patternsText())
 		}
+		if rule := offLimitsAt(ctx, root, "HEAD", nil).rule(rel); rule != "" && readOffLimitsAllow(ctx, root).allowed(rel) == nil {
+			return false, offLimitsRefusal(rel, rule)
+		}
 		return true, ""
 	}
 	if trustConfigPath(rel) {
@@ -93,10 +96,18 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 		}
 		return true, ""
 	}
-	if housekeepingPath(rel) {
+	claim, err := currentTask(root)
+	if err == nil && offLimitsListPath(rel) {
+		return false, fmt.Sprintf("proofbound: %s says what is off limits. An agent may not change it while a task is active. Ask the person running the task to change it.", rel)
+	}
+	var names []string
+	if err == nil {
+		names = []string{strings.TrimPrefix(claim, "sdd:")}
+	}
+	limits := offLimitsAt(ctx, root, "HEAD", names)
+	if !needsClaim(limits, rel) {
 		return true, ""
 	}
-	claim, err := currentTask(root)
 	if errors.Is(err, errNoTask) {
 		// CLI-INV-99: no task, no code edit, in a repository `init` set up, unless the commit hook would
 		// let the file through without a claim too (agent-native-intent-spec §1.1).
@@ -108,6 +119,12 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 	if err != nil {
 		// CLI-INV-34: a task file that is not one well-formed claim is an error, never no task.
 		return false, "proofbound: " + err.Error()
+	}
+	if rule := limits.rule(rel); rule != "" {
+		if readOffLimitsAllow(ctx, root).allowed(rel) != nil {
+			return true, "" // a person's yes for this task (CLI-INV-214); the review still decides the lines
+		}
+		return false, offLimitsRefusal(rel, rule)
 	}
 	name := strings.TrimPrefix(claim, "sdd:")
 	var files, patterns []string
@@ -130,6 +147,10 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 	}
 	return false, fmt.Sprintf("proofbound: %s is outside the area the spec for %s allows (%s: %s). Do not edit it for this task. If the change truly needs it, stop and ask the spec owner to widen %s and commit that first; otherwise the reviewer must accept or reject every line outside the area (control C10).",
 		rel, claim, strings.Join(files, ", "), strings.Join(patterns, " "), areaFileName)
+}
+
+func offLimitsRefusal(rel, rule string) string {
+	return fmt.Sprintf("proofbound: %s is %s: no change touches it without a person's decision. Do not edit it. If the task truly needs it, stop and say which file and why; only they can open it for this task, and every changed line in it is still named when the work is checked.", rel, rule)
 }
 
 // trustConfigPath is Proofbound's own trust configuration in a repository (CLI-INV-84), compared
@@ -250,6 +271,9 @@ func guardRefusal(ctx context.Context, cwd, target string) (string, bool) {
 	for _, repo := range gitRepos {
 		if q := quickTaskPath(ctx, repo); same(given, q) || same(resolved, q) {
 			return "proofbound: " + q + " holds the quick task, and an agent's file tool may not write it. Ask the person running the task (`proofbound task start`, `task allow`, `task stop`).", true
+		}
+		if a := gitPathAbs(ctx, repo, offLimitsAllowRel); same(given, a) || same(resolved, a) {
+			return "proofbound: " + a + " holds what a person allowed for this task, and an agent's file tool may not write it. Ask the person running the task.", true
 		}
 		// P16 §8: while a repository has a solo lock, its files and this clone's record of lock add
 		// change only through `proofbound lock add`, whether or not a task is active.

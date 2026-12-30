@@ -110,7 +110,11 @@ func initKit(ctx context.Context, root, kit, owner string, output io.Writer) err
 			return err
 		}
 	}
-	return nil
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(offLimitsPath))); err == nil {
+		return nil
+	}
+	_, err = fmt.Fprintf(output, "tip: list what no change may touch without a person's decision in %s, one pattern a line (src/payments/**), and commit it\n", offLimitsPath)
+	return err
 }
 
 func gitOutput(ctx context.Context, root string, args ...string) string {
@@ -144,15 +148,18 @@ func writeNew(output io.Writer, dir, rel, content string, mode os.FileMode) erro
 // trackedProofbound are the .gitignore exceptions for the committed files under .proofbound/, which
 // init ignores as a whole: the profile, keys, waivers and the person-committed settings (R2-F20:
 // acceptance.json was missing, so `git add` refused it; P9 adds the fast-lane policy).
-var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath, "!" + fastLanePath}
+var trackedProofbound = []string{"!.proofbound/sdd-profile.json", "!.proofbound/keys/", "!.proofbound/waivers/", "!.proofbound/tests.json", "!" + agentConfigPath, "!" + acceptanceConfigPath, "!" + fastLanePath, "!" + offLimitsPath}
 
 // upgradeGitignore is `keys init`'s .gitignore step (CLI-INV-121): the committed files' exceptions
 // when git ignores Proofbound's files here (init's `.proofbound/*`, written by an older init or by
 // hand; asked of git, not matched as text: code review L2), else only `!.proofbound/keys/`.
 func upgradeGitignore(ctx context.Context, output io.Writer, root string) error {
 	lines := []string{"!.proofbound/keys/"}
-	if exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--no-index", "--", acceptanceConfigPath).Run() == nil {
-		lines = trackedProofbound
+	// The newest exception too: a repository set up before it was added ignores only that file.
+	for _, p := range []string{acceptanceConfigPath, offLimitsPath} {
+		if exec.CommandContext(ctx, "git", "-C", root, "check-ignore", "-q", "--no-index", "--", p).Run() == nil {
+			lines = trackedProofbound
+		}
 	}
 	return appendMissingLines(output, root, ".gitignore", lines)
 }
@@ -469,6 +476,9 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 		if _, err := fmt.Fprintln(output, "warning: "+sizeWarning(n)); err != nil {
 			return err
 		}
+	}
+	if err := writeNotInForce(ctx, root, area.Names, output); err != nil {
+		return err
 	}
 	if err := writeAreaLinesMarked(output, area, draft.Touched); err != nil {
 		return err

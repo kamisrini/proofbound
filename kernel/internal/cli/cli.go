@@ -47,6 +47,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound task start \"<what>\" --allow '<pattern>' [--allow ...] [--not '<pattern>' ...]   # a quick task: no spec needed (quote each pattern)",
 	"proofbound task start \"<what>\" --observe [--not '<pattern>' ...]   # a quick task that only lists what changes",
 	"proofbound task {allow '<pattern>'|instructions}   # widen a quick task; a paragraph for your agent",
+	"proofbound task allow --off-limits '<pattern>'   # let the agent edit an off-limits file until this task stops (.proofbound/off-limits.paths)",
 	"proofbound task check [--json] [--strict] [--base <rev>]   # what changed since the task's base, outside its scope first (--strict: exit 3)",
 	"proofbound task check {--tests '<command>'|--tests-from-repo} [--max-minutes <n>] [...]   # also: the parts of the change no test notices (a red baseline: exit 4)",
 	"proofbound ui [--base <ref>] [--port <n>] [--open] [--no-agent-review]",

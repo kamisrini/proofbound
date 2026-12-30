@@ -208,9 +208,10 @@
     {{if .Area}}<p class="muted area-note">{{.Area}}</p>{{end}}
     {{range $ai, $a := .Draft.OutOfArea}}
     <fieldset class="promise area" data-part="area" data-group="0" data-index="{{$ai}}" data-obligation="" data-path="{{$a.Path}}" data-lines="{{$a.Lines}}">
-      <legend><strong>Outside the area</strong> <code>{{$a.Path}}</code> {{$a.Lines}}{{if decidedAt $.Decided "a-%d" $ai}} <span class="tag tag-decided">decided before</span>{{end}}</legend>
-      <p class="muted">The spec does not declare this file. Was this change needed?</p>
-      <p class="hint">The spec lists the files this change may touch, and this one is not on it. Accept only if the change was needed, and say why. <a href="#the-change" class="jump" data-jump-path="{{$a.Path}}" data-jump-line="{{jumpLine $a.Lines}}">Show in the code</a></p>
+      <legend><strong>{{if $a.Rule}}Off limits{{else}}Outside the area{{end}}</strong> <code>{{$a.Path}}</code> {{$a.Lines}}{{if decidedAt $.Decided "a-%d" $ai}} <span class="tag tag-decided">decided before</span>{{end}}</legend>
+      {{if $a.Rule}}<p class="muted">The project keeps this file off limits: {{$a.Rule}}. Was this change needed?</p>
+      <p class="hint">No change may touch this file without a person's decision. Accept{{else}}<p class="muted">The spec does not declare this file. Was this change needed?</p>
+      <p class="hint">The spec lists the files this change may touch, and this one is not on it. Accept{{end}} only if the change was needed, and say why. <a href="#the-change" class="jump" data-jump-path="{{$a.Path}}" data-jump-line="{{jumpLine $a.Lines}}">Show in the code</a></p>
 {{template "decidedBefore" (decidedAt $.Decided "a-%d" $ai)}}
 {{template "agentSays" (agentAt $.AgentBy "a-%d" $ai)}}
       <label class="choice"><input type="radio" name="a-{{$ai}}" value="accept"{{if eq $a.Decision "accept"}} checked{{end}}> Accept</label>

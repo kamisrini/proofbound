@@ -35,6 +35,8 @@ const (
 type areaHunk struct {
 	Path  string `json:"path"`
 	Lines string `json:"lines"`
+	// Off says why the file is off limits ("" for a line outside scope.paths): CLI-INV-211.
+	Off string `json:"-"`
 }
 
 // areaDecision is the reviewer's decision on one areaHunk: accept (with a reason) or reject.
@@ -43,6 +45,8 @@ type areaDecision struct {
 	Lines    string `json:"lines"`
 	Decision string `json:"decision"`
 	Reason   string `json:"reason"`
+	// Rule says an off-limits entry's rule in a draft; it is never in the signed record.
+	Rule string `json:"rule,omitempty"`
 }
 
 // areaResult is a claiming commit's area and what it changed outside it.
@@ -59,7 +63,24 @@ type areaResult struct {
 	// Reconsidered are the in-area files listed only because a covered commit's review rejected a
 	// hunk in them (fix-forward-spec §11 N3).
 	Reconsidered []string
+	// Limits is what is off limits before the change (p19 spec §2); its entries come first in Hunks.
+	Limits offLimits
 }
+
+// offHunks counts the entries in off-limits files.
+func (res areaResult) offHunks() int {
+	n := 0
+	for _, h := range res.Hunks {
+		if h.Off != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// judged reports whether the change is judged against anything: a declared area, or a file it changed
+// that is off limits (CLI-INV-212).
+func (res areaResult) judged() bool { return res.Declared || res.offHunks() > 0 }
 
 func (h areaHunk) key() string { return h.Path + "\x00" + h.Lines }
 
@@ -180,6 +201,11 @@ var archivedRE = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-(.+)$`)
 // areaCandidates are every path where a claimed change's scope.paths could be at rev, whether or not
 // it exists there now: a deleted area file is a changed area too (review F5).
 func areaCandidates(ctx context.Context, root, rev string, names []string) []string {
+	return specFileCandidates(ctx, root, rev, names, areaFileName)
+}
+
+// specFileCandidates is areaCandidates for any per-spec file.
+func specFileCandidates(ctx context.Context, root, rev string, names []string, base string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, name := range names {
@@ -191,7 +217,7 @@ func areaCandidates(ctx context.Context, root, rev string, names []string) []str
 			dirs = append(dirs, specDirsAt(ctx, root, rev, name)...)
 		}
 		for _, d := range dirs {
-			if f := d + "/" + areaFileName; !seen[f] {
+			if f := d + "/" + base; !seen[f] {
 				seen[f] = true
 				out = append(out, f)
 			}
@@ -266,10 +292,8 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 		res.Invalid = invalid
 		return res, nil
 	}
-	if len(res.Missing) > 0 {
-		return res, nil
-	}
-	res.Declared = true
+	res.Declared = len(res.Missing) == 0
+	res.Limits = offLimitsAt(ctx, root, parent, res.Names)
 	var others [][]string
 	forced := map[string]bool{}
 	if u.covering() {
@@ -280,6 +304,11 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 			}
 		}
 		for _, rev := range revs {
+			// A pattern in force before any of the unit's commits counts (p19 spec §2).
+			res.Limits.merge(offLimitsAt(ctx, root, rev, res.Names))
+			if !res.Declared {
+				continue
+			}
 			ps, _, gone, bad := areaPatternsAt(ctx, root, rev, res.Names)
 			if bad != "" {
 				res.Invalid = bad
@@ -289,6 +318,11 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 				others = append(others, ps)
 			}
 		}
+	}
+	if !res.Declared && !res.Limits.any() {
+		return res, nil
+	}
+	if u.covering() {
 		var err error
 		if forced, err = rejectedPaths(ctx, root, u.Base, sha, u.Covers); err != nil {
 			return res, err
@@ -300,15 +334,28 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 		return res, fmt.Errorf("area: cannot list the paths of %s", sha)
 	}
 	parts := strings.Split(string(raw), "\x00")
+	var off [][]areaHunk
 	for i := 0; i+1 < len(parts); i += 2 {
 		status, p := parts[i], parts[i+1]
 		if status == "" {
 			break
 		}
+		if rule := res.Limits.rule(p); rule != "" {
+			// Listed in full and folded per file below, so the file is always named (CLI-INV-211).
+			hunks, err := pathHunks(ctx, root, u.From, sha, p, status, false)
+			if err != nil {
+				return res, err
+			}
+			for j := range hunks {
+				hunks[j].Off = rule
+			}
+			off = append(off, hunks)
+			continue
+		}
 		if housekeepingPath(p) {
 			continue
 		}
-		out := !inArea(patterns, p)
+		out := res.Declared && !inArea(patterns, p)
 		for _, ps := range others {
 			out = out || !inArea(ps, p)
 		}
@@ -324,15 +371,46 @@ func unitArea(ctx context.Context, root string, u reviewUnit) (areaResult, error
 		}
 		res.Hunks = append(res.Hunks, hunks...)
 	}
-	if len(res.Hunks) > areaMaxTotal {
-		if u.covering() {
+	limited := foldOffLimits(off, !u.covering())
+	if u.covering() {
+		if len(res.Hunks) > areaMaxTotal {
 			return res, fmt.Errorf("area: the review of the whole change lists %d line ranges outside the area, over the cap of %d; a review of the whole change never collapses them, so split the change or narrow --base", len(res.Hunks), areaMaxTotal)
 		}
+	} else if room := max(areaMaxTotal-len(limited), 1); len(res.Hunks) > room {
 		// One last entry stands for the rest and is decided like any other (review F4).
-		more := len(res.Hunks) - (areaMaxTotal - 1)
-		res.Hunks = append(res.Hunks[:areaMaxTotal-1], areaHunk{Path: "", Lines: fmt.Sprintf("and %d more hunks in other files", more)})
+		more := len(res.Hunks) - (room - 1)
+		res.Hunks = append(res.Hunks[:room-1], areaHunk{Path: "", Lines: fmt.Sprintf("and %d more hunks in other files", more)})
+	}
+	if len(limited) > 0 {
+		res.Hunks = append(limited, res.Hunks...)
 	}
 	return res, nil
+}
+
+// foldOffLimits is the off-limits entries, file by file: at most areaMaxPerFile and "and N more hunks"
+// for a file when capped, and one entry a file when they pass areaMaxTotal together. Every file is named.
+func foldOffLimits(files [][]areaHunk, capped bool) []areaHunk {
+	var out []areaHunk
+	for _, hunks := range files {
+		if capped && len(hunks) > areaMaxPerFile {
+			h := hunks[0]
+			h.Lines = fmt.Sprintf("and %d more hunks", len(hunks)-areaMaxPerFile)
+			hunks = append(append([]areaHunk{}, hunks[:areaMaxPerFile]...), h)
+		}
+		out = append(out, hunks...)
+	}
+	if len(out) <= areaMaxTotal {
+		return out
+	}
+	out = nil
+	for _, hunks := range files {
+		h := hunks[0]
+		if len(hunks) > 1 {
+			h.Lines = fmt.Sprintf("%d changed places", len(hunks))
+		}
+		out = append(out, h)
+	}
+	return out
 }
 
 // rejectedPaths are the files holding a hunk a covered commit's AREA or TESTS record rejected, in
@@ -521,17 +599,29 @@ func withArea(ctx context.Context, root string, d draftFile) (draftFile, areaRes
 // writeAreaLines prints what review draft found about the area.
 func writeAreaLines(w io.Writer, area areaResult) error {
 	var err error
+	for _, n := range area.Limits.Notices {
+		if _, err = fmt.Fprintf(w, "area: warning: %s\n", printableUnit(n)); err != nil {
+			return err
+		}
+	}
 	switch {
 	case len(area.Names) == 0:
 	case area.Invalid != "":
 		_, err = fmt.Fprintf(w, "area: %s; seal will refuse until it is fixed\n", printableUnit(area.Invalid))
-	case !area.Declared:
+	case !area.judged():
 		_, err = fmt.Fprintf(w, "area: not declared by %s\n", strings.Join(area.Missing, ", "))
+		if err == nil && area.Limits.any() {
+			_, err = fmt.Fprintln(w, "area: no off-limits file changed")
+		}
 	case len(area.Hunks) == 0:
 		_, err = fmt.Fprintln(w, "area: every changed line is inside the declared area")
 	default:
 		for _, h := range area.Hunks {
-			if _, err = fmt.Fprintf(w, "outside area %s %s\n", printableUnit(h.Path), h.Lines); err != nil {
+			what := "outside area"
+			if h.Off != "" {
+				what = printableUnit(h.Off)
+			}
+			if _, err = fmt.Fprintf(w, "%s %s %s\n", what, printableUnit(h.Path), h.Lines); err != nil {
 				return err
 			}
 		}
@@ -542,11 +632,26 @@ func writeAreaLines(w io.Writer, area areaResult) error {
 
 // areaNote is the Review bench's one line about the area.
 func areaNote(area areaResult) string {
+	note := areaNoteLine(area)
+	for _, n := range area.Limits.Notices {
+		note = strings.TrimSpace(note + " " + printableUnit(n) + ".")
+	}
+	return note
+}
+
+func areaNoteLine(area areaResult) string {
+	off := area.offHunks()
 	switch {
 	case len(area.Names) == 0:
 		return ""
 	case area.Invalid != "":
 		return printableUnit(area.Invalid) + "; sealing is refused until it is fixed"
+	case off > 0 && off == len(area.Hunks):
+		return fmt.Sprintf("%d line range(s) are in off-limits files: accept each with a reason, or reject it.", off)
+	case off > 0:
+		return fmt.Sprintf("%d line range(s) are in off-limits files and %d outside the area its spec declares: accept each with a reason, or reject it.", off, len(area.Hunks)-off)
+	case !area.Declared && area.Limits.any():
+		return "No off-limits file changed. Area not declared: " + strings.Join(area.Missing, ", ") + " has no scope.paths, so no other line is checked against an area."
 	case !area.Declared:
 		return "Area not declared: " + strings.Join(area.Missing, ", ") + " has no scope.paths, so no line is checked against an area."
 	case len(area.Hunks) == 0:
@@ -559,7 +664,7 @@ func areaNote(area areaResult) string {
 func areaDraft(res areaResult) []areaDecision {
 	out := []areaDecision{}
 	for _, h := range res.Hunks {
-		out = append(out, areaDecision{Path: h.Path, Lines: h.Lines})
+		out = append(out, areaDecision{Path: h.Path, Lines: h.Lines, Rule: h.Off})
 	}
 	return out
 }
@@ -580,7 +685,7 @@ func decideArea(res areaResult, edited []areaDecision) ([]areaDecision, bool, er
 	rejected := false
 	for _, h := range res.Hunks {
 		d, ok := given[h.key()]
-		d.Path, d.Lines, d.Reason = h.Path, h.Lines, strings.TrimSpace(d.Reason)
+		d.Path, d.Lines, d.Reason, d.Rule = h.Path, h.Lines, strings.TrimSpace(d.Reason), ""
 		switch {
 		case !ok:
 			undecided = append(undecided, printableUnit(h.Path)+" "+h.Lines)
@@ -673,7 +778,7 @@ var errNoAreaRecord = errors.New("no area record")
 // areaControl is audit control C10 (spec §4). owners maps a commit to its spec owners (from C8).
 func areaControl(ctx context.Context, root, base string, rep *auditReport, except func(kind, control, commit, text string)) (auditControl, error) {
 	c := auditControl{ID: "C10", Question: controlQuestions["C10"], Command: "proofbound review draft <commit>",
-		Basis: "A spec may list in scope.paths the files its change may touch, read from the commit's parent. Lines changed outside it must be accepted by a reviewer who did not write the change, in a signed record; a spec without scope.paths is counted, not flagged."}
+		Basis: "A spec may list in scope.paths the files its change may touch, read from the commit's parent. Lines changed outside it must be accepted by a reviewer who did not write the change, in a signed record; a spec without scope.paths is counted, not flagged. A line in an off-limits file (.proofbound/off-limits.paths, or the spec's own) needs the same decision, with or without a scope.paths."}
 	owners := map[string][]string{}
 	for _, r := range rep.Roles {
 		owners[r.Commit] = r.Owners
@@ -713,7 +818,7 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			except("area", "C10", cm.Commit, fmt.Sprintf("%q: %s", subj, printableUnit(res.Invalid)))
 			continue
 		}
-		if !res.Declared {
+		if !res.judged() {
 			missing++
 			c.Evidence = append(c.Evidence, auditEvidence{Commit: cm.Commit, Text: "area not declared by " + strings.Join(res.Missing, ", ")})
 			continue
@@ -742,11 +847,19 @@ func areaControl(ctx context.Context, root, base string, rep *auditReport, excep
 			if why := unitRecordProblem(unit, fields, "area"); why != "" {
 				problem = why
 			}
+			off := map[string]bool{}
+			for _, h := range res.Hunks {
+				off[h.key()] = h.Off != ""
+			}
 			flProblem := ""
 			for _, d := range decisions {
 				if d.Decision == "accept" && checkReason(d.Reason) == nil {
 					// P10 §4.2 (CLI-INV-164): an fl- accept counts only for a named, live precedent.
 					if isVerifierKey(by) {
+						if off[areaHunk{Path: d.Path, Lines: d.Lines}.key()] {
+							flProblem = flAcceptFinding + " (an off-limits file always goes to a person)"
+							continue
+						}
 						if why := flDecisionProblem(ctx, rep.precEnvFor(root), rep.Head, cm.Commit, precedentArea, d.Path, d.Lines, d.Reason); why != "" {
 							if flProblem == "" {
 								flProblem = flAcceptFinding + " (" + why + ")"

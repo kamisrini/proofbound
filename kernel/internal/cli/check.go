@@ -323,8 +323,9 @@ func uncoveredCommits(ctx context.Context, root, base string, claims []checkLine
 			return nil, fmt.Errorf("check: cannot list the paths of %s: %s", sha, strings.TrimSpace(stderr.String()))
 		}
 		var code []string
+		needs := claimList(ctx, root, sha+"^1") // an off-limits doc needs a claim too (CLI-INV-213)
 		for _, p := range strings.Split(string(raw), "\x00") {
-			if p != "" && !housekeepingPath(p) {
+			if p != "" && needs(p) {
 				code = append(code, p)
 			}
 		}

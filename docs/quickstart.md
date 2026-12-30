@@ -230,6 +230,9 @@ That's it: Proofbound is set up.
 - **Fence each change.** Add a `scope.paths` file to a change's folder (`openspec/changes/<change>/` or
   `specs/<feature>/`), one file pattern per line, before the work starts. The Claude Code hook then
   refuses agent edits outside it, and every line changed outside it is named in review.
+- **Say what is off limits.** List what no change may touch without a person's decision, such as
+  `src/payments/**`, in `.proofbound/off-limits.paths`, once for the project, and commit it yourself.
+  [How](releases/p19/README.md).
 
 ### The agent reviewer (on by default)
 

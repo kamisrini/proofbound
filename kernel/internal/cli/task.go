@@ -47,7 +47,8 @@ type taskArgs struct {
 	allow, not []string
 	observe    bool
 	quick      bool
-	pattern    string        // `task allow <pattern>`
+	pattern    string // `task allow [--off-limits] <pattern>`
+	offLimits  bool
 	check      taskCheckArgs // `task check`
 }
 
@@ -229,10 +230,22 @@ func runTaskArgs(root string, ta taskArgs, output io.Writer) error {
 // report (p14-quick-task-spec.md, CLI-INV-188..193).
 func runTaskCtx(ctx context.Context, root string, ta taskArgs, output io.Writer) error {
 	sub, name := ta.sub, ta.name
+	// A yes for an off-limits file ends with its task (p19 spec §4).
+	if sub == "start" || sub == "stop" {
+		if err := clearOffLimitsAllow(ctx, root); err != nil {
+			return err
+		}
+	}
 	path := filepath.Join(root, filepath.FromSlash(taskFile))
 	switch {
 	case sub == "start" && ta.quick:
 		return startQuickTask(ctx, root, ta, output)
+	case sub == "allow" && ta.offLimits:
+		text, err := allowOffLimits(ctx, root, ta.pattern)
+		if err == nil {
+			_, err = io.WriteString(output, text)
+		}
+		return err
 	case sub == "allow":
 		return allowQuickTask(ctx, root, ta.pattern, output)
 	case sub == "instructions":
@@ -290,7 +303,10 @@ func runTaskCtx(ctx context.Context, root string, ta taskArgs, output io.Writer)
 			return err
 		}
 		_, err := fmt.Fprintf(output, "task sdd:%s: commits that change code now end with `Intent: sdd:%s`; `proofbound task stop` when done\n", name, name)
-		return err
+		if err != nil {
+			return err
+		}
+		return writeNotInForce(ctx, root, []string{name}, output)
 	case "stop":
 		// Say what it did (CLI-INV-140): which task stopped, that none was active, or that a malformed
 		// task file (never "no task", CLI-INV-34) was removed.
@@ -370,8 +386,9 @@ func stagedCode(ctx context.Context, root string) ([]string, error) {
 		return nil, err
 	}
 	var code []string
+	needs := claimList(ctx, root, "HEAD") // an off-limits doc needs a claim too (CLI-INV-213)
 	for _, p := range strings.Split(string(raw), "\x00") {
-		if p != "" && !housekeepingPath(p) {
+		if p != "" && needs(p) {
 			code = append(code, p)
 		}
 	}

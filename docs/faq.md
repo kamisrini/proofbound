@@ -176,15 +176,18 @@ reject it, before they can sign (control C10 in the Audit room). It is a plain c
 - **Some files are never listed,** such as specs, docs and other Markdown (a coding agent's instructions
   are).
 
-**What if you can't know the files in advance?** Often you can't. Three ways to work with that:
+**What if you can't know the files in advance?** Often you can't. Ways to work with that:
 
+- **Name what must not be touched instead.** List it once for the project in `.proofbound/off-limits.paths`,
+  such as `src/payments/**`, and commit it. Every changed line in those files then needs a reviewer's
+  decision, with or without a `scope.paths`. This is newer than v0.3.2: [Off-limits
+  paths](releases/p19/README.md) says how it works.
 - **Let the agent plan first.** Ask it for the list of files it expects to change, before it writes code.
   A person reads the list, commits it as `scope.paths`, and only then does the coding start.
 - **Widen it when the work needs it.** The agent stops and asks; a person commits the wider
   `scope.paths`, then the edit is made. A review of the whole change says the area changed.
-- **Name only what must not be touched.** A Quick Task can do this today:
-  `proofbound task start "<what>" --observe --not 'src/payments/**'`. `scope.paths` cannot: it only lists
-  what is allowed.
+- **For one Quick Task,** say it on the command line:
+  `proofbound task start "<what>" --observe --not 'src/payments/**'`.
 
 Or leave the area out. The other checks still work without it.
 

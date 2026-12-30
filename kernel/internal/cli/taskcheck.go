@@ -218,6 +218,9 @@ type scopeTask struct {
 	Widened        []quickWiden `json:"widened"`
 	BaseIsAncestor bool         `json:"base_is_ancestor"`
 	Note           string       `json:"note,omitempty"`
+	// OffLimits are the patterns in force, OffLimitsAllowed the ones opened for this task.
+	OffLimits        []string     `json:"off_limits,omitempty"`
+	OffLimitsAllowed []quickWiden `json:"off_limits_allowed,omitempty"`
 }
 
 type scopeReport struct {
@@ -239,7 +242,10 @@ func taskCheckTask(ctx context.Context, root string, a taskCheckArgs) (scopeTask
 		if a.base != "" {
 			return scopeTask{}, nil, errors.New("task check: a quick task compares with its own base; --base is for a spec task")
 		}
-		return scopeTask{Kind: "quick", Name: q.Name, Base: q.Base, Allow: q.Allow, Not: q.Not, Observe: q.Observe, Widened: q.Widened}, q.scope, nil
+		limits := offLimitsAt(ctx, root, "HEAD", nil)
+		limits.merge(offLimitsAt(ctx, root, q.Base, nil))
+		t := scopeTask{Kind: "quick", Name: q.Name, Base: q.Base, Allow: q.Allow, Not: q.Not, Observe: q.Observe, Widened: q.Widened}
+		return withOffLimits(ctx, root, t, limits, q.scope)
 	case !errors.Is(err, errNoQuickTask):
 		return scopeTask{}, nil, err
 	}
@@ -307,7 +313,29 @@ func taskCheckTask(ctx context.Context, root string, a taskCheckArgs) (scopeTask
 		}
 		return pathInScope
 	}
-	return t, scope, nil
+	limits := offLimitsAt(ctx, root, head, []string{name})
+	limits.merge(offLimitsAt(ctx, root, base, []string{name}))
+	return withOffLimits(ctx, root, t, limits, scope)
+}
+
+// withOffLimits puts the off-limits lists over a task's scope (p19 spec §4, CLI-INV-215): they win, a
+// Quick Task's --observe included. A path `--not` already excludes stays excluded.
+func withOffLimits(ctx context.Context, root string, t scopeTask, limits offLimits, scope scopeOf) (scopeTask, scopeOf, error) {
+	for _, p := range limits.Patterns {
+		t.OffLimits = append(t.OffLimits, p.Pattern)
+	}
+	t.OffLimitsAllowed = readOffLimitsAllow(ctx, root).Allow
+	for _, n := range append([]string{limits.Invalid}, limits.Notices...) {
+		if n != "" {
+			t.Note = strings.TrimSpace(t.Note + "\n" + printableUnit(n))
+		}
+	}
+	return t, func(p string) string {
+		if s := scope(p); s == pathExcluded || limits.rule(p) == "" {
+			return s
+		}
+		return pathOffLimits
+	}, nil
 }
 
 // buildScopeReport computes the report (§3.1–3.4). The caller closes the snapshot.
@@ -690,6 +718,9 @@ func writeScopeReportWith(w io.Writer, rep scopeReport, extra string) error {
 		label = ""
 	}
 	fmt.Fprintf(&b, "task  %s      base %s (%s)      %s%s\n", name, baseText(t.Base), commits, label, scopeText)
+	if len(t.OffLimits) > 0 {
+		fmt.Fprintf(&b, "off limits: %s\n", printableUnit(strings.Join(t.OffLimits, ", ")))
+	}
 	if t.Note != "" {
 		fmt.Fprintf(&b, "%s\n", t.Note)
 	}
@@ -733,6 +764,8 @@ func writeScopeReportWith(w io.Writer, rep scopeReport, extra string) error {
 			return "in scope"
 		case pathExcluded:
 			return "OUTSIDE SCOPE (excluded)"
+		case pathOffLimits:
+			return "OUTSIDE SCOPE (off limits)"
 		}
 		return "OUTSIDE SCOPE"
 	}
@@ -762,6 +795,12 @@ func writeScopeReportWith(w io.Writer, rep scopeReport, extra string) error {
 			mark := ""
 			if f.Scope == pathExcluded {
 				mark = " (excluded)"
+			}
+			if f.Scope == pathOffLimits {
+				mark = " (off limits)"
+				if w := (offLimitsAllow{Allow: t.OffLimitsAllowed}).allowed(f.Path); w != nil {
+					mark = " (off limits; opened for this task with " + w.Pattern + " at " + w.At + ")"
+				}
 			}
 			printHunks(f, mark)
 		}

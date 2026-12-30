@@ -370,6 +370,8 @@ func fastLaneEligible(ctx context.Context, env flEnv, u flUnit, pts flPoints, la
 	switch {
 	case area.Invalid != "":
 		return fail("%s", area.Invalid)
+	case area.offHunks() > 0:
+		return fail("it changes %s, %s; an off-limits file always goes to a person", printableUnit(area.Hunks[0].Path), printableUnit(area.Hunks[0].Off))
 	case !area.Declared:
 		return fail("its spec declares no area (%s)", areaFileName)
 	}

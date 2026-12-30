@@ -132,6 +132,14 @@ func agentSettings(ctx context.Context, root, sha string) (cfg agentConfig, igno
 	return def, ignored, nil
 }
 
+// areaQuestion opens the question about a part outside the area, or in an off-limits file.
+func areaQuestion(rule string) string {
+	if rule != "" {
+		return "The project says no change may touch this file without a person's decision, " + rule + ": "
+	}
+	return "This part is outside the files the spec declares: "
+}
+
 // agentLookPath finds the default command's program (a variable for tests).
 var agentLookPath = exec.LookPath
 
@@ -199,7 +207,7 @@ func agentQuestions(d draftFile) []agentQuestion {
 		}
 	}
 	for i, a := range d.OutOfArea {
-		qs = append(qs, agentQuestion{fmt.Sprintf("a-%d", i), "area", "", "This part is outside the files the spec declares: " + a.Path + " " + a.Lines + ". Accept (it was needed) or reject?", agentPartOutcomes})
+		qs = append(qs, agentQuestion{fmt.Sprintf("a-%d", i), "area", "", areaQuestion(a.Rule) + a.Path + " " + a.Lines + ". Accept (it was needed) or reject?", agentPartOutcomes})
 	}
 	if d.Tests != nil {
 		for i, h := range d.Tests.Hunks {

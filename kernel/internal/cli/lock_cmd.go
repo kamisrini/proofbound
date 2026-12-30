@@ -66,7 +66,15 @@ func lockRulesGit(ctx context.Context, root, x, base string) lockJudgement {
 		j.Why = "it changes nothing"
 		return j
 	}
+	limits := offLimitsAt(ctx, root, parent, commitClaims(ctx, root, x))
+	if base != "" {
+		limits.merge(offLimitsAt(ctx, root, base, commitClaims(ctx, root, x)))
+	}
 	for _, p := range j.Changed {
+		if rule := limits.rule(p); rule != "" {
+			j.Why = "it changes " + printableUnit(p) + ", " + printableUnit(rule) + "; an off-limits file always goes to a person"
+			return j
+		}
 		in := false
 		for _, l := range locks {
 			in = in || l.Invalid == "" && l.inArea(p) || l.Invalid != "" && lockInAreaLoose(l, p)

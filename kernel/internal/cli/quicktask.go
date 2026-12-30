@@ -227,7 +227,10 @@ func startQuickTask(ctx context.Context, root string, ta taskArgs, output io.Wri
 		verb = q.patternsText()
 	}
 	_, err := fmt.Fprintf(output, "quick task %q (base %s): %s\nrun `proofbound task check` before you commit; `proofbound task instructions` for a paragraph to give your agent\n", q.Name, baseText(q.Base), verb)
-	return err
+	if err != nil {
+		return err
+	}
+	return writeNotInForce(ctx, root, nil, output)
 }
 
 // The empty tree stands for "no commit yet" as a base, in SHA-1 and SHA-256 repositories.
@@ -333,6 +336,7 @@ func stopQuickTask(ctx context.Context, root string, output io.Writer) (bool, er
 // taskInstructions is `task instructions` (§1.6): a paragraph for the agent, and the Claude Code hook.
 func taskInstructions(ctx context.Context, root string, output io.Writer) error {
 	var allow, not string
+	var names []string
 	q, err := readQuickTask(ctx, root)
 	switch {
 	case err == nil:
@@ -345,6 +349,7 @@ func taskInstructions(ctx context.Context, root string, output io.Writer) error 
 		if serr != nil {
 			return errors.New("task: no task is active; start one with `proofbound task start \"<what>\" --allow <pattern>`")
 		}
+		names = []string{strings.TrimPrefix(claim, "sdd:")}
 		head := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"))
 		patterns, _, _, invalid := areaPatternsAt(ctx, root, head, []string{strings.TrimPrefix(claim, "sdd:")})
 		if invalid != "" {
@@ -356,6 +361,12 @@ func taskInstructions(ctx context.Context, root string, output io.Writer) error 
 		}
 	default:
 		return err
+	}
+	for _, p := range offLimitsAt(ctx, root, "HEAD", names).Patterns {
+		if not != "" {
+			not += ", "
+		}
+		not += p.Pattern
 	}
 	text := "Change only these paths: " + allow + "."
 	if not != "" {
@@ -374,6 +385,9 @@ func parseQuickTaskArgs(args []string) (ta taskArgs, ok, handled bool) {
 	}
 	switch args[1] {
 	case "allow":
+		if argAt(args, 2) == "--off-limits" {
+			return taskArgs{sub: "allow", offLimits: true, pattern: argAt(args, 3)}, len(args) == 4 && args[3] != "" && !strings.HasPrefix(args[3], "-"), true
+		}
 		return taskArgs{sub: "allow", pattern: argAt(args, 2)}, len(args) == 3 && args[2] != "", true
 	case "instructions":
 		return taskArgs{sub: "instructions"}, len(args) == 2, true

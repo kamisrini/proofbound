@@ -1,7 +1,9 @@
 # Spec: off-limits paths (P19)
 
-**Status:** draft 2, 2026-12-30. Owner approved building it (2026-12-30). Review round 1:
-`docs/verification/verdicts/p19-spec-round1-141e872.md` (1 HIGH, 9 MED, all answered here; §7 maps them).
+**Status:** draft 3, 2026-12-30. Owner approved building it (2026-12-30). Both budgeted rounds are used:
+`docs/verification/verdicts/p19-spec-round1-141e872.md` (1 HIGH, 9 MED) and
+`docs/verification/verdicts/p19-spec-round2-3fe9841.md` (4 MED), all answered here (§7). The answers to
+round 2 were not reviewed as spec text; the code review judges them as built.
 Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-limits-paths-9k29tm` (implements
 `BR-off-limits-paths-k5u4p7` O-1, O-2).
 
@@ -23,20 +25,23 @@ db/migrations/**
 docs/legal/**
 ```
 
-**Never off limits, whatever a pattern says:** `.proofbound/`, `gates/`, `docs/verification/`, `openspec/`
-and `specs/`. Proofbound's reviews and specs are written there; `.proofbound/` and `gates/` have their own
-guard (CLI-INV-84).
+**Never off limits, whatever a pattern says:** `.proofbound/`, `gates/`, `docs/verification/`,
+`docs/warranties/`, `openspec/` and `specs/`. Proofbound's reviews, warranties and specs are written there;
+`.proofbound/` and `gates/` have their own guard (CLI-INV-84).
 
 ## 2. Which patterns are in force at a commit
 
-For each list file, at revision R, the patterns in force are:
+**Once a pattern is committed, only a person's own commit removes it.** At revision R, a pattern counts when
 
-- those of the version a **person** last committed at or before R, and
-- those of the version at R, whoever committed it.
+- the list at R holds it, or
+- any earlier version held it, and no person's later commit wrote the list without it.
 
-So an agent's commit can add a pattern but never remove one, and a first list an agent wrote for its
-person counts. (O-2's "ignored" is read so: what an agent's version leaves out is ignored.) A notice names
-the agent's commit and the patterns it dropped. Deleting the file is dropping all of them.
+It does not matter who added it: a list an agent wrote for its person holds against the next agent. An
+agent's commit that shortens or deletes a list changes nothing. Neither does a merge, whoever makes it, so
+the walk uses git's full history (the default walk skips a version a merge left out). Merging a branch older
+than a person's removal does not bring the pattern back. A notice names each pattern still in force that the
+list no longer holds, and says how a person removes it. (O-2's "ignored" is read so: what an agent's version
+leaves out is ignored.)
 
 - **A person's commit** is the fast lane's rule (`notAPersonCommit`): it names no coding agent and no `ag-`
   or `fl-` key signed it.
@@ -48,10 +53,11 @@ the agent's commit and the patterns it dropped. Deleting the file is dropping al
 - **R is the commit's first parent**, never the commit itself. For a review of the whole change, a pattern in
   force at the base, at any covered commit's first parent or at C's first parent counts. `scope.paths` keeps
   CLI-INV-53's rule for both kinds of review.
-- **An invalid list puts everything off limits, and can still be sealed.** If a version in force has a bad
-  line, every changed file outside the exempt folders is listed, and the reason names the file and line. A
-  reviewer can accept each, so fixing the typo later never leaves a commit that cannot be reviewed. (An
-  invalid `scope.paths` still refuses, as today.)
+- **An invalid list puts everything off limits, and can still be sealed.** When the list at R, or the one a
+  person last committed, has a bad line, every changed file outside the exempt folders is listed, and the
+  reason names the file and line. A reviewer can accept each, so fixing the typo later never leaves a commit
+  that cannot be reviewed. The valid lines keep counting, so breaking a list frees nothing. (An invalid
+  `scope.paths` still refuses, as today.)
 
 ## 3. Which files are outside
 
@@ -67,8 +73,8 @@ A changed file is outside when a pattern in force matches it, or when every clai
 
 - **Specs, docs and Markdown** need no claim today and are never outside a `scope.paths`. When an off-limits
   pattern matches one, both exemptions end: a commit that changes it with no claim is UNCOVERED in `check`,
-  is refused by the `commit-msg` hook, and may be waived as any other (CLI-INV-56..58). With an invalid list
-  they keep today's exemption from the claim.
+  is refused by the `commit-msg` hook, and may be waived as any other (CLI-INV-56..58). A bad line
+  puts no other doc under a claim, and frees none a valid pattern covers.
 - **Off-limits files are always named.** Their entries come before the `scope.paths` ones and never fold into
   "and N more hunks in other files". When they alone pass the 200 cap, each such file gets one entry,
   "N changed places", instead of one per place; a review of the whole change does the same instead of refusing.
@@ -87,12 +93,13 @@ A changed file is outside when a pattern in force matches it, or when every clai
   are read at HEAD by §2. An invalid list refuses every code edit. A spec's own list is guarded from agents'
   file tools while a task is active, as `.proofbound/` is.
 - **A person's yes:** `proofbound task allow --off-limits <pattern>` opens the hook for the active task only,
-  spec task or Quick Task. The refusal names this command. The pattern is kept with its time in the git
-  directory, guarded as the Quick Task's file is, and ends with the task. It opens the hook and nothing else:
-  the lines are still named by `task check` and still decided at review. Like `task allow` today it is
-  guidance, since an agent's shell can run it; the review is the boundary.
+  spec task or Quick Task. The refusal tells the agent to stop and ask, and does not name the command. The
+  command refuses to run inside Claude Code's shell (`CLAUDECODE` set). The pattern is kept with its time in
+  the git directory, guarded as the Quick Task's file is, and ends with the task. It opens the hook and
+  nothing else: `task check` still counts the file as outside, and a review still decides its lines. It is
+  guidance, since an agent can clear the variable, so no report says who gave the yes.
 - **Quick Task:** the project list at its base and at HEAD applies by itself, `--observe` included; `--not`
-  adds to it. `task check` names the files, spec tasks included, and says which were allowed by a person.
+  adds to it. `task check` names the files, spec tasks included, and says which were opened for this task, and when.
 - **Fast lane:** any off-limits entry sends the change to a person; no precedent stands in. **Behavior locks:**
   a commit that touches an off-limits file is never accepted by a lock.
 - **A list that is not in force is said out loud.** `init` and `keys init` add `!.proofbound/off-limits.paths`
@@ -109,10 +116,12 @@ A picker or editor for the list in the browser; suggesting patterns; a list shar
 
 1. §3's four rows; letter case; the exempt folders under a `**` pattern.
 2. A commit that edits the list and a listed file is judged by the list before it.
-3. An agent's commit that shortens or deletes the project list, and a spec's own list, changes nothing and is
-   named; an `ag-`-signed one with no agent name too. An agent's addition counts. A person's removal counts.
+3. An agent's commit that shortens or deletes a list changes nothing and is named, whether a person or an
+   agent wrote the pattern, for the project's and a spec's list; an `ag-`-signed one with no agent name too; a
+   merge that keeps an old copy too. A person's removal counts, and merging an older branch does not undo it.
 4. An archived spec folder keeps its list.
-5. Invalid list: everything is listed, the seal accepts it once decided, the hook refuses, docs need no claim.
+5. Invalid list: everything is listed, the seal accepts it once decided, the hook refuses, a doc under a
+   valid pattern still needs a claim and another does not.
 6. Whole change: a pattern added after the base counts; one a person removed after the base still counts;
    `scope.paths` narrowed after the base still counts.
 7. An unclaimed commit to a listed doc is UNCOVERED and refused by `commit-msg`; an unlisted doc is not.
@@ -121,7 +130,8 @@ A picker or editor for the list in the browser; suggesting patterns; a list shar
 9. C10 with no `scope.paths`: no record, unsigned, signed by the author, `fl-`-signed (exceptions); signed and
    independent (held). C6 lists a list change.
 10. Hook: listed file refused with no `scope.paths`, with one that allows it, for a doc, and with no task;
-    `task allow --off-limits` opens it for that task only, and the review still names the lines.
+    `task allow --off-limits` opens it for that task only, is refused in the agent's shell, and the review
+    still names the lines.
 11. Quick Task: project list with `--allow` and with `--observe`; `task check` names it.
 12. Fast lane with a matching live precedent, and a behavior lock whose area holds the file: both go to a person.
 13. `init` then `git add -A` stages the list; an older `.gitignore` is repaired by `keys init`; the
@@ -150,3 +160,9 @@ CLI-INV-210.
 | M9 missing tests | §6 |
 | L1, L2 | §2 (an agent's additions count), §1 (letter case) |
 | L3, L4 | recorded, left |
+| Round 2: N1 patterns agents added | §2, first rule; test 3 |
+| N2 breaking the list frees docs | §2, invalid list; test 5 |
+| N3 a merge drops a pattern | §2, full history; test 3 |
+| N4 the refusal teaches the command, and "a person" did it | §4, a person's yes; test 10 |
+| R1, R4, R5 | done: `keys init` asks about this file too; `docs/warranties/`; one signature read per list commit |
+| R2, R3, R6 | recorded, left |
