@@ -2,9 +2,42 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-15
+As of: 2026-12-30
 
-## Resume — 2026-12-15
+## Resume — 2026-12-30
+
+**Exact next action:** wait for the owner's one finished ticket (week of 2027-01-04, confidential details
+removed), turn it by hand into promises and a one-page warranty, and settle §10 of
+`docs/plans/p18-jira-promises-spec.md` with what it shows. Then the owner approves (or changes) the P18 and
+P19 specs; **no code before that**. Ticket text never enters this public repository.
+Before any push: the full gate (`make check`, about 90 minutes, on a fresh commit), read its EXIT line.
+
+**Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
+
+**Not pushed:** every commit since `7ffb7d4`: the 2026-12-15 notes, this session's FAQ entries, deferrals and
+decisions. No gate has run on them this session, and the 2026-12-15 closeout gate's result was not read.
+
+**Decided 2026-12-30:**
+- `VD-p18-jira-promises-2026-12-30` (`CI-jira-promises-ky5wc2`): Jira is a third source of promises. Draft 1
+  spec, no review round used yet.
+- `VD-p19-off-limits-paths-2026-12-30` (`CI-off-limits-paths-9k29tm`): an off-limits list joins `scope.paths`;
+  both stay. Draft 1 spec, no review round used yet.
+- The spec owner keeps issuing warranties, as built.
+
+**Found by a native Windows run of the published v0.3.2 (2026-12-29); nothing fixed yet:**
+- `LoadKey` (`kernel/internal/warranty/keys.go`) and `keys git-sign` require mode 0600, which Windows never
+  reports: no signed review or warranty on native Windows. With only that check changed in a throwaway
+  build, the first-warranty walkthrough passed. P14, P15 and P16 demos passed as published.
+- `keys git-sign` does not check the git version: under git older than 2.34 it leaves the repository unable
+  to run `git log`, on any system.
+- Native Windows is about 5 times slower on that walkthrough (448 s against 87 s). Not measured further.
+- Not run on Windows: the P8 to P13 and P17 demos, a live Claude Code session.
+The FAQ says to use WSL. The owner has not said to start the fixes.
+
+**Launch:** the owner keeps the plan; dates have one home, the private repository's `gtm-plan.md` (its days
+moved on 2026-12-21, so the dates in the older resume below are out of date).
+
+## Previous resume — 2026-12-15
 
 **Exact next action:** read the EXIT line of the gate started at the 2026-12-15 closeout, on the commit
 that holds this note. Green: push `main` (notes only since `7ffb7d4`; no republish). Red: fix, commit, gate
