@@ -176,6 +176,18 @@ reject it, before they can sign (control C10 in the Audit room). It is a plain c
 - **Some files are never listed,** such as specs, docs and other Markdown (a coding agent's instructions
   are).
 
+**What if you can't know the files in advance?** Often you can't. Three ways to work with that:
+
+- **Let the agent plan first.** Ask it for the list of files it expects to change, before it writes code.
+  A person reads the list, commits it as `scope.paths`, and only then does the coding start.
+- **Widen it when the work needs it.** The agent stops and asks; a person commits the wider
+  `scope.paths`, then the edit is made. A review of the whole change says the area changed.
+- **Name only what must not be touched.** A Quick Task can do this today:
+  `proofbound task start "<what>" --observe --not 'src/payments/**'`. `scope.paths` cannot: it only lists
+  what is allowed.
+
+Or leave the area out. The other checks still work without it.
+
 In Claude Code, an agent's edit outside the area is also refused as it is made. Setting it up:
 [quick start, Fence each change](quickstart.md#optional-recommended). With no spec,
 [Quick Task](releases/p14/README.md) does the same with `--allow`.
