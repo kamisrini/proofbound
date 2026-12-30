@@ -562,14 +562,14 @@ the code. After that nothing differs from OpenSpec or Spec Kit.
 **Before code:** one real ticket tried by hand (`DEF-TICKET-WARRANTY-TRIAL-001`), then the owner's approval
 of the spec. **Payoff (Law 11):** `docs/releases/p18/demo-jira.sh` prints DEMO PASSED on both formats.
 
-## P19 — Off-limits paths (decided 2026-12-30; draft spec `docs/plans/p19-off-limits-paths-spec.md`; not started)
+## P19 — Off-limits paths (decided 2026-12-30; owner approved the build the same day; spec draft 2, `docs/plans/p19-off-limits-paths-spec.md`)
 
 **The problem:** nobody can list in advance every file a spec will need, but most teams can say what must
 not be touched. Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-limits-paths-9k29tm`.
 
 **What it does:** one project-wide off-limits list beside `scope.paths`; both stay, and off limits wins.
 
-**Before code:** the owner's approval of the spec. **Payoff (Law 11):**
+**Payoff (Law 11):**
 `docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
