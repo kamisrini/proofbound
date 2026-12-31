@@ -159,6 +159,22 @@ real story by hand.
 5. Whether the promise text itself is too confidential to commit in some repositories.
 6. Who the owner is in practice: the reporter, a product owner or an analyst.
 
+### What a first backlog showed (2026-12-31)
+
+The owner supplied a small backlog (one epic, two features, nine stories, none started yet). Turned into
+promises by hand, in a private local repository; no ticket text is kept here.
+- **Loading works.** 26 criteria as Spec Kit promises were read by `sync all` and `report promises`, and
+  `task start` accepts a folder named by the ticket key alone. No engine change was needed.
+- **Point 1:** criteria were in their own field, as one line of short clauses separated by semicolons. §3's
+  "each top-level list item" would read that as one promise. A one-line value with semicolons must be
+  offered split, for a person to confirm.
+- **Point 2:** splitting without a model gave usable promises. Half of them still needed an answer (a
+  number, a definition), which a split cannot see and a model could ask about.
+- **Point 3:** two or three promises a story is a workable size for one change.
+- **New: levels above a story carry criteria of their own**, and some were in no story. §6's epic report must
+  list the parents' criteria and let a person mark which story covers each; it must not infer it.
+- **Not settled:** points 4 to 6, and the reaction of the person who asked, since no story is finished.
+
 ## 11. Later, not in this spec
 
 Writing a link or the warranty back to the ticket; Jira Data Center; OAuth; other trackers; the one-page
