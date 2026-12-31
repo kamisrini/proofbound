@@ -6,11 +6,10 @@ As of: 2026-12-30
 
 ## Resume — 2026-12-30
 
-**Exact next action:** read the EXIT of the full gate on the P19 commits (`make check`, on a fresh commit). If it
-is green, ask the owner before pushing: nothing since `7ffb7d4` is public. Then P18 waits for the owner's one
-finished ticket (week of 2027-01-04, confidential details removed): turn it by hand into promises and a
-one-page warranty, and settle §10 of `docs/plans/p18-jira-promises-spec.md`. **No P18 code before the owner
-approves that spec.** Ticket text never enters this public repository.
+**Exact next action:** P18 waits for the owner's one finished ticket (week of 2027-01-04, confidential details
+removed): turn it by hand into promises and a one-page warranty, and settle §10 of
+`docs/plans/p18-jira-promises-spec.md`. **No P18 code before the owner approves that spec.** Ticket text never
+enters this public repository. Open for the owner: a release that holds P19, and the Windows signing fixes.
 
 **P19, off-limits paths: built.** Two spec rounds and one code round used (Law 11). The code review found 0 HIGH,
 6 MED, 7 LOW (`docs/verification/verdicts/p19-code-review-3b7a205.md`); the MEDs are fixed with tests, and no
@@ -19,7 +18,7 @@ one but the author has reviewed those fixes. The LOWs are `DEF-OFF-LIMITS-LOW-00
 
 **Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
 
-**Not pushed:** every commit since `7ffb7d4`.
+**Pushed 2026-12-30:** `main` to `3d5173e`, after a full gate there (EXIT 0, 58 minutes with `TMPDIR` in memory).
 
 **Decided 2026-12-30:**
 - `VD-p18-jira-promises-2026-12-30` (`CI-jira-promises-ky5wc2`): Jira is a third source of promises. Draft 1
