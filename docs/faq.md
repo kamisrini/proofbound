@@ -317,6 +317,26 @@ and [docs/releases/p13](releases/p13/README.md).
 Settings and keys count only once they are on `main` before the pull request they apply to: a pull
 request cannot add the key that approves it, or switch off its own acceptance.
 
+## Isn't git already a ledger? What does Proofbound add?
+
+Git is the ledger of the code, and Proofbound builds on it instead of replacing it. Specs, claims
+(`Intent:` lines on commits), signed reviews and settings are all kept in your repository. The local
+database can be rebuilt; it is there to answer questions, not to be the only copy of a review.
+
+What git does not have is any idea of a promise:
+
+| Question | Git alone | Proofbound adds |
+|---|---|---|
+| What changed, when, under whose name? | Yes | Uses git's answer |
+| Which promise was this change for? | Only if someone wrote it in the message | Requires a claim on code commits, and checks it names a real spec |
+| Did someone else check each promise? | No; a signed commit shows a key signed it, not what was judged | A signed answer for each promise, bound to the exact commit |
+| Was the reviewer allowed to review it? | No | Refuses a review by the writer or the spec's owner, outside the opt-in lanes |
+| Has the code behind a proven promise changed since? | You can work it out by hand | `proofbound report promises` lists it |
+
+You could keep the same records in git by hand, with a strict convention that everyone follows. Proofbound
+is that convention, plus the checks that refuse a change which breaks it. It also inherits git's
+limits: someone who can rewrite the repository's history can remove records, so protect your main branch.
+
 ## Which files under `.proofbound/` are committed?
 
 `init` ignores `.proofbound/*` (the local database, review drafts, locks and logs, all rebuilt or
