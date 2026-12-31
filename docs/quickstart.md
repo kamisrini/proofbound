@@ -49,8 +49,9 @@ proofbound v0.3.2
   recommended.
   `PROOFBOUND_VERSION=v0.3.2` pins a release. If an older `proofbound` is earlier on your PATH, the
   installer warns you and names it.
-- **Windows:** download `proofbound_windows_amd64.tar.gz` from the
-  [releases page](https://github.com/kamisrini/proofbound/releases) and extract it with `tar -xzf`.
+- **Windows:** use WSL and the command above. There is a native build, `proofbound_windows_amd64.tar.gz` on the
+  [releases page](https://github.com/kamisrini/proofbound/releases), but in v0.3.2 it cannot sign a review or a
+  warranty ([what works](faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
 - **Database: nothing to set up.** On first use, Proofbound starts a private embedded PostgreSQL for
   the repository on port 55432. It downloads it once per machine (about 15 MB, from Maven Central).
   That download's published signature did not verify when we checked it. If that matters to you, use
@@ -232,7 +233,7 @@ That's it: Proofbound is set up.
   refuses agent edits outside it, and every line changed outside it is named in review.
 - **Say what is off limits.** List what no change may touch without a person's decision, such as
   `src/payments/**`, in `.proofbound/off-limits.paths`, once for the project, and commit it yourself.
-  [How](releases/p19/README.md).
+  Newer than v0.3.2: for now it needs a build from source. [How](releases/p19/README.md).
 
 ### The agent reviewer (on by default)
 

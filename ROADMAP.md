@@ -570,7 +570,8 @@ not be touched. Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-
 **What it does:** one project-wide off-limits list beside `scope.paths`; both stay, and off limits wins.
 
 **Payoff (Law 11):**
-`docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats.
+`docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats. Code reviewed (six MED fixed), full gate
+green, on `main` since 2026-12-30; not in a release yet.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 

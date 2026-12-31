@@ -8,6 +8,9 @@ waits for a reviewer to accept it with a reason or reject it.
 The contract is [p19-off-limits-paths-spec.md](../../plans/p19-off-limits-paths-spec.md) (CLI-INV-210..217 in
 [the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p19-off-limits-paths-2026-12-30`.
 
+**Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
+An older version ignores the list and says nothing about it.
+
 ## Try it
 
 ```bash

@@ -174,7 +174,7 @@ reject it, before they can sign (control C10 in the Audit room). It is a plain c
   reviewer has to notice it.
 - **A commit cannot widen its own area.** The file is read from the commit before it.
 - **Some files are never listed,** such as specs, docs and other Markdown (a coding agent's instructions
-  are).
+  are), unless a project puts them off limits (below).
 
 **What if you can't know the files in advance?** Often you can't. Ways to work with that:
 
