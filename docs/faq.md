@@ -337,6 +337,24 @@ You could keep the same records in git by hand, with a strict convention that ev
 is that convention, plus the checks that refuse a change which breaks it. It also inherits git's
 limits: someone who can rewrite the repository's history can remove records, so protect your main branch.
 
+## What is checked when a commit claims a spec?
+
+That the claim is real, not that the code keeps it. The checks are fixed rules, run in three places:
+
+| When | What is checked | If it fails |
+|---|---|---|
+| `proofbound task start <name>` | The spec's folder exists | The task does not start |
+| Each commit (local git hook) | A code commit has a claim, written exactly as `Intent: sdd:<name>` on its own last lines | The commit is refused |
+| `proofbound check`, and the pull request check | The claim is there and exact; the named spec exists **in that commit**, was not archived earlier, can be read in your spec tool's format, and has at least one promise. A Spec Kit feature also needs its `tasks.md` | The commit reads UNCOVERED or UNBOUND, and the range is NOT WARRANTED |
+
+The local hook does not look the name up, and `--no-verify` skips it. A well-formed claim of a spec that
+does not exist therefore gets through the commit and is caught by the check. The claim is tied to the
+spec's exact text at that commit, so a later edit to the spec shows up as drift.
+
+**What this does not tell you:** whether the commit has anything to do with the spec. A commit that claims
+the wrong, but real, spec passes these checks. Whether the code keeps each promise is what the review
+decides, and a reviewer should mark a promise Not kept when the change does not deliver it.
+
 ## Which files under `.proofbound/` are committed?
 
 `init` ignores `.proofbound/*` (the local database, review drafts, locks and logs, all rebuilt or
