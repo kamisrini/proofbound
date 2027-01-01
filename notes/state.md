@@ -27,8 +27,8 @@ product owner. The ticket trial ran on a simulated backlog; no requester of real
 and the pages made from it stay outside this public repository.
 
 **Review dates moved 2027-01-01 (owner):** the three advisory rows in `docs/gates.md` now read 2027-03-31.
-**Keeps the gate red:** three gate definitions, `gates/intent-{delivery-readiness,reference-integrity,verdict-integrity}.yaml`,
-expired on 2026-12-31. Renewing them needs the owner's yes and an intent record.
+**Keeps the gate red:** three gate definitions (`gates/intent-delivery-readiness.yaml`, `gates/intent-reference-integrity.yaml`,
+`gates/intent-verdict-integrity.yaml`) expired on 2026-12-31. Renewing them needs the owner's yes and an intent record.
 
 **Pushed 2027-01-01:** `main` to `9df114f`, at the owner's word, without a full gate: P18, its docs and the docs
 reorganization. The full gate has still not run on anything after `3d5173e`.

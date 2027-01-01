@@ -8,7 +8,7 @@ package acceptance bar: calibrated mutation evidence plus a non-author verdict. 
 capability and does not reinterpret older verdicts as current acceptance.
 
 The production package set is every package returned by `go list ./internal/...` that contains at
-least one non-test `.go` file. At the current inventory this is 19 packages. `internal/specfirst`
+least one non-test `.go` file. At the current inventory this is 20 packages. `internal/specfirst`
 is returned by `go list` but contains only `SPEC.md` and `_test.go`; it is explicitly classified as
 `not-in-production-package-set` and receives no mutation requirement.
 
@@ -21,6 +21,9 @@ and is accepted under this same bar on 2026-11-18 — see its addendum at the en
 
 The 19th package, `internal/warranty`, landed as R3 slice 1 (the portable signed warranty) and is
 accepted under this same bar on 2026-11-19 — see its addendum at the end of this SPEC.
+
+The 20th package, `internal/jira`, landed as P18 (promises from Jira). It is registered on 2027-01-01 with its
+sweep and its one non-author review; the fixes to that review are the author's — see its addendum at the end.
 
 ## Frozen package evidence
 
@@ -49,7 +52,7 @@ missing package, or missing exact non-author verdict keeps the package row open.
 
 ## Acceptance
 
-Task 8 closes only after the final code-changing commit is frozen and all 19 production rows have
+Task 8 closes only after the final code-changing commit is frozen and all 20 production rows have
 calibrated mutation results, zero undeclared survivors, exact tree-object bindings, and committed
 non-author verdict coverage. Then, and only then, the C3 census rows may cite the packet and the
 final package acceptance sweep may proceed to the Task 9 consolidation round.
@@ -141,3 +144,22 @@ under the same bar.
   subsumed by the exact `PubLine` comparison; the `.sig` length check subsumed by `ed25519.Verify`).
   Final: **148 candidates, 148 killed, 0 invalid, 0 survived**; calibration neutral survived, invalid
   invalid, lethal killed. Code review `mvp-3-code-review-20261120` ACCEPTABLE (5 LOW recorded).
+
+## Addendum — 20th production package `internal/jira` (registered 2027-01-01)
+
+This package is P18, the reader of one Jira Cloud site. It is governed by change intent
+`CI-jira-promises-build-4c7p73`, with scope set by `VD-p18-jira-promises-2026-12-30`. It was pushed at `b31d87d`
+before it was registered here; the full gate, run afterwards, found that.
+
+- **Contract:** `kernel/internal/jira/SPEC.md` (JIRA-INV-1..9), from `docs/plans/p18-jira-promises-spec.md`,
+  ACCEPTABLE at spec round 2 (`p18-spec-round2-ca3f592`).
+- **Calibrated mutation evidence** (`scripts/mutants.sh internal/jira`): 144 candidates,
+  142 killed, 0 invalid, 2 survived, run in six ranges. The controls behaved in each: neutral survived, invalid was
+  invalid, lethal was killed. Both survivors are equivalent and declared in `docs/allowed-survivors.txt`.
+  - The first sweep's 23 survivors were 21 untested branches, now covered by `sweep_test.go`, and the 2 declared
+    ones. No production code changed.
+- **Committed non-author verdict:**
+  [`p18-code-review-d5ab73b.md`](../verification/verdicts/p18-code-review-d5ab73b.md), NEEDS_WORK: 1 HIGH and 6
+  MED, fixed with tests in `8dc398c`; 7 LOW recorded (`DEF-P18-CODE-LOW-001`).
+- **Not met:** no non-author has reviewed those fixes. The one code round Law 11 allows is used, so a second is the
+  owner's call.
