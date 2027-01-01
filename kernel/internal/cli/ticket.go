@@ -340,9 +340,9 @@ func readTicketRecord(root, key string) (r ticketRecord, found bool, err error) 
 	return r, true, nil
 }
 
-// ticketRecordDigest is the digest of key's record file, or "" when there is none.
-func ticketRecordDigest(root, key string) string {
-	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ticketRecordPath(key))))
+// fileSHA is the digest of a file of the working tree, or "" when there is none.
+func fileSHA(root, path string) string {
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(path)))
 	if err != nil {
 		return ""
 	}

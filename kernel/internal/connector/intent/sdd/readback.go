@@ -39,3 +39,6 @@ func KitOf(raw []byte) (kit, root string, ok bool) {
 	}
 	return pr.Kit, pr.Root, true
 }
+
+// Fenced says which lines are in a code fence, by the rule both readers use.
+func Fenced(lines []string) []bool { return fenceMask(lines) }

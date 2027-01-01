@@ -23,43 +23,70 @@ const (
 	ticketRegionEnd   = "<!-- " + ticketRegionWord + "end -->"
 )
 
-// ticketRegion renders the promises as kit's spec lines, then what was not promised. It holds no
-// date, so importing an unchanged ticket again changes no digest (CLI-INV-226).
-func ticketRegion(kit string, rec ticketRecord, promises []draftPromise, dropped []draftDropped) string {
+// ticketRegion renders the promises as kit's spec lines, then what was not promised, with a person's own
+// text where it stood. It holds no date.
+func ticketRegion(kit string, rec ticketRecord, promises []draftPromise, dropped []draftDropped, own ticketParts) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\nPromises agreed from %s (https://%s/browse/%s). `proofbound ticket confirm` writes this part.\n\n", ticketRegionBegin, rec.Key, rec.Site, rec.Key)
+	fmt.Fprintf(&b, "%s\nPromises agreed from %s (%s). `proofbound ticket confirm` writes this part.\n\n", ticketRegionBegin, rec.Key, ticketURL(rec))
 	if kit == sdd.Kit {
 		b.WriteString("## ADDED Requirements\n")
+		if len(own.head) > 0 {
+			b.WriteString("\n" + strings.Join(own.head, "\n") + "\n")
+		}
 		for _, p := range promises {
 			fmt.Fprintf(&b, "\n### Requirement: %s promise %d\n%s\n", rec.Key, p.Number, p.Text)
+			if under := own.under[p.Number]; len(under) > 0 {
+				b.WriteString(strings.Join(under, "\n") + "\n")
+			}
 		}
 	} else {
 		b.WriteString("## Requirements\n\n")
+		if len(own.head) > 0 {
+			b.WriteString(strings.Join(own.head, "\n") + "\n\n")
+		}
 		for _, p := range promises {
 			fmt.Fprintf(&b, "- **FR-%03d**: %s\n", p.Number, p.Text)
+			if under := own.under[p.Number]; len(under) > 0 {
+				b.WriteString(strings.Join(under, "\n") + "\n\n")
+			}
 		}
 	}
-	if len(dropped) > 0 {
-		b.WriteString("\n## Not promised\n\n")
-		for _, x := range dropped {
-			fmt.Fprintf(&b, "- Left out: %s (why: %s)\n", x.Text, x.Reason)
+	heading := "\n## Not promised\n\n"
+	for _, x := range dropped {
+		if x.Text != "" { // its line was taken out of the file by hand, and stays out
+			b.WriteString(heading + droppedLine(x.Text, x.Reason) + "\n")
+			heading = ""
 		}
+	}
+	if len(own.tail) > 0 {
+		b.WriteString("\n" + strings.Join(own.tail, "\n") + "\n")
 	}
 	b.WriteString(ticketRegionEnd + "\n")
 	return b.String()
 }
 
-// ticketSpec puts the region into the spec file as it stands (old is "" for a new one).
-func ticketSpec(key, old, region string) (string, error) {
+func ticketURL(rec ticketRecord) string { return "https://" + rec.Site + "/browse/" + rec.Key }
+
+// ticketSpec is the spec file as confirm leaves it (old is "" for a new one). before is the record
+// written with old. A file that already says all of it is left byte for byte as it is.
+func ticketSpec(kit, old string, before, rec ticketRecord, promises []draftPromise, dropped []draftDropped) (string, error) {
 	if old == "" {
-		return "# " + key + "\n\n" + region, nil
+		return "# " + rec.Key + "\n\n" + ticketRegion(kit, rec, promises, dropped, ticketParts{}), nil
 	}
-	old = strings.ReplaceAll(old, "\r\n", "\n")
-	begin, end := strings.Index(old, ticketRegionBegin), strings.Index(old, ticketRegionEnd+"\n")
-	if strings.Count(old, ticketRegionBegin) != 1 || strings.Count(old, ticketRegionEnd) != 1 || end < begin || begin < 0 {
+	spec := strings.ReplaceAll(old, "\r\n", "\n")
+	begin, end, ok := ticketBounds(spec)
+	if !ok {
 		return "", fmt.Errorf("the spec no longer has the two lines that mark its imported part (%s and %s); put them back around the promises", ticketRegionBegin, ticketRegionEnd)
 	}
-	return old[:begin] + region + old[end+len(ticketRegionEnd)+1:], nil
+	same := len(dropped) == len(before.Dropped) && strings.Contains(spec[begin:end], "("+ticketURL(rec)+")") && readsBack(kit, spec, promises) == nil
+	for i := 0; same && i < len(dropped); i++ {
+		same = dropped[i].ticketDropped == before.Dropped[i]
+	}
+	if same {
+		return old, nil
+	}
+	own := splitTicketRegion(kit, spec, before.Dropped)
+	return spec[:begin] + ticketRegion(kit, rec, promises, dropped, own) + spec[end+len(ticketRegionEnd)+1:], nil
 }
 
 // readsBack checks, with the reader sync uses, that spec holds exactly these promises: same numbers,
@@ -131,7 +158,7 @@ func checkTicketDraft(kit string, d *ticketDraft) error {
 		}
 	}
 	for _, x := range d.Dropped {
-		if badPromiseText(x.Text) != "" || badPromiseText(x.Reason) != "" {
+		if x.Text != "" && badPromiseText(x.Text) != "" || badPromiseText(x.Reason) != "" {
 			return errors.New("a dropped criterion, or its reason, holds a character that cannot be written; drop it again with another reason")
 		}
 	}
@@ -153,7 +180,8 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	if err != nil {
 		return err
 	}
-	if _, err := readEarlier(root, kit, t.key); err != nil {
+	earlier, err := readEarlier(root, kit, t.key)
+	if err != nil {
 		return err
 	}
 	if cfg, err := readJiraConfig(root); err != nil {
@@ -161,14 +189,17 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	} else if cfg.Site != d.Record.Site {
 		return fmt.Errorf("the draft came from %s, and the project now uses %s; import the ticket again", d.Record.Site, cfg.Site)
 	}
-	if d.Base != ticketRecordDigest(root, t.key) {
+	if d.Base != fileSHA(root, ticketRecordPath(t.key)) {
 		return fmt.Errorf("%s changed since this draft was made; import the ticket again", ticketRecordPath(t.key))
+	}
+	if specPath := ticketSpecPath(kit, ticketChange(t.key)); d.SpecBase != fileSHA(root, specPath) {
+		return fmt.Errorf("%s changed since this draft was made; import the ticket again", specPath)
 	}
 	if d.Unanswered > 0 {
 		return checkTicketDraft(kit, d)
 	}
 	for {
-		sayConfirm(a, kit, d)
+		sayConfirm(a, kit, d, earlier.parts)
 		got, err := a.choose(fmt.Sprintf("Write these %d promise(s)? [y] yes   [n] no   [e] change the list", len(d.Promises)), "y", "n", "e")
 		if err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
@@ -194,7 +225,7 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	if err := checkTicketDraft(kit, d); err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
-	files, err := ticketFiles(root, kit, d)
+	files, err := ticketFiles(root, kit, d, earlier.record)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
@@ -230,7 +261,7 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 }
 
 // sayConfirm prints what is added, changed, retired and unchanged, then the whole list.
-func sayConfirm(a *asker, kit string, d *ticketDraft) {
+func sayConfirm(a *asker, kit string, d *ticketDraft, own ticketParts) {
 	added, changed := 0, 0
 	for _, p := range d.Promises {
 		switch {
@@ -244,9 +275,15 @@ func sayConfirm(a *asker, kit string, d *ticketDraft) {
 	sayPromises(a, kit, d)
 	for _, p := range d.RetiredNow {
 		a.say("  retired: %s  %s (its number is never used again)\n", promiseLabel(kit, p.Number), jira.Visible(p.Text))
+		if under := trimBlank(own.under[p.Number]); len(under) > 0 {
+			a.say("    what was written under it goes too; copy it first if you need it:\n")
+			for _, l := range under {
+				a.say("    | %s\n", jira.Visible(l))
+			}
+		}
 	}
 	for _, x := range d.Dropped {
-		a.say("  not promised: %s (why: %s)\n", jira.Visible(x.Text), jira.Visible(x.Reason))
+		a.say("  not promised: %s (why: %s)\n", jira.Visible(orWords(x.Text, "a criterion whose words were taken out of the spec")), jira.Visible(x.Reason))
 	}
 	if len(d.NotRead) > 0 {
 		a.say("  (%d line(s) of the ticket were not read as a criterion: [e] then [l] lists them)\n", len(d.NotRead))
@@ -256,7 +293,7 @@ func sayConfirm(a *asker, kit string, d *ticketDraft) {
 type ticketFile struct{ path, text string }
 
 // ticketFiles are the change's files as confirm will write them, already read back.
-func ticketFiles(root, kit string, d *ticketDraft) ([]ticketFile, error) {
+func ticketFiles(root, kit string, d *ticketDraft, before ticketRecord) ([]ticketFile, error) {
 	change := ticketChange(d.Record.Key)
 	promises := append([]draftPromise{}, d.Promises...)
 	sort.SliceStable(promises, func(i, j int) bool { return promises[i].Number < promises[j].Number })
@@ -265,7 +302,7 @@ func ticketFiles(root, kit string, d *ticketDraft) ([]ticketFile, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	spec, err := ticketSpec(d.Record.Key, string(old), ticketRegion(kit, d.Record, promises, d.Dropped))
+	spec, err := ticketSpec(kit, string(old), before, d.Record, promises, d.Dropped)
 	if err != nil {
 		return nil, err
 	}
@@ -273,7 +310,7 @@ func ticketFiles(root, kit string, d *ticketDraft) ([]ticketFile, error) {
 		return nil, err
 	}
 	out := []ticketFile{{specPath, spec}}
-	url := "https://" + d.Record.Site + "/browse/" + d.Record.Key
+	url := ticketURL(d.Record)
 	other := ticketFile{"specs/" + change + "/tasks.md", "# Tasks\n\n- [ ] " + d.Record.Key + " (" + url + ")\n"}
 	if kit == sdd.Kit {
 		other = ticketFile{"openspec/changes/" + change + "/proposal.md", "## Why\n\nAgreed in " + d.Record.Key + " (" + url + ").\n\n## What Changes\n\n- The promises in specs/" + change + "/spec.md\n"}

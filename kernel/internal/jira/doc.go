@@ -28,6 +28,8 @@ type block struct {
 	level int
 	text  string // may hold line breaks
 	items []item
+	// bold is a paragraph of one bold line: used as a title.
+	bold bool
 	// unread names node types this reader does not know that were inside the block.
 	unread []string
 }
@@ -40,6 +42,20 @@ type node struct {
 	Text    string          `json:"text"`
 	Attrs   json.RawMessage `json:"attrs"`
 	Content []node          `json:"content"`
+	Marks   []struct {
+		Type  string          `json:"type"`
+		Attrs json.RawMessage `json:"attrs"`
+	} `json:"marks"`
+}
+
+// mark reports whether the node has this mark, and its "type" attribute (sub or sup).
+func (n node) mark(name string) (kind string, ok bool) {
+	for _, m := range n.Marks {
+		if m.Type == name {
+			return node{Attrs: m.Attrs}.attr("type"), true
+		}
+	}
+	return "", false
 }
 
 // Parse reads a field's value: a structured document, a string, an option, or a list of these.
@@ -182,10 +198,35 @@ func isInline(t string) bool {
 func textBlock(kind blockKind, nodes []node) block {
 	b := block{kind: kind}
 	var s strings.Builder
+	struck := ""
+	words, allBold := false, true
+	endStruck := func() {
+		if t := oneLine(struck); t != "" {
+			b.unread = append(b.unread, `crossed-out text "`+t+`"`)
+		}
+		struck = ""
+	}
 	for _, n := range nodes {
+		// Crossed-out words were withdrawn: they are named, never read as part of the text.
+		if _, ok := n.mark("strike"); ok && n.Type == "text" {
+			struck += n.Text
+			continue
+		}
+		endStruck()
+		if n.Type != "text" || strings.TrimSpace(n.Text) != "" {
+			_, strong := n.mark("strong")
+			words, allBold = true, allBold && strong && n.Type == "text"
+		}
 		switch n.Type {
 		case "text":
-			s.WriteString(n.Text)
+			t := n.Text
+			if kind, ok := n.mark("subsup"); ok {
+				raised, known := raise(t, kind)
+				if t = raised; !known {
+					b.unread = append(b.unread, map[bool]string{true: "subscript", false: "superscript"}[kind == "sub"]+` "`+oneLine(t)+`"`)
+				}
+			}
+			s.WriteString(t)
 		case "hardBreak":
 			s.WriteByte('\n')
 		case "mention", "status", "placeholder":
@@ -214,9 +255,39 @@ func textBlock(kind blockKind, nodes []node) block {
 			b.unread = append(append(b.unread, n.Type), inner.unread...)
 		}
 	}
+	endStruck()
 	b.text = s.String()
+	b.bold = words && allBold && !strings.Contains(strings.TrimSpace(b.text), "\n")
 	return b
 }
+
+const plainDigits = "0123456789+-=()"
+
+var (
+	superDigits = []rune("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾")
+	subDigits   = []rune("₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+)
+
+// raise writes a superscript or subscript number with the characters that mean it, so that ten to the
+// sixth does not become 106; known is false, and s unchanged, when s holds anything else.
+func raise(s, kind string) (out string, known bool) {
+	to := superDigits
+	if kind == "sub" {
+		to = subDigits
+	}
+	var b strings.Builder
+	for _, r := range s {
+		i := strings.IndexRune(plainDigits, r)
+		if i < 0 {
+			return s, false
+		}
+		b.WriteRune(to[i])
+	}
+	return b.String(), true
+}
+
+// plainBoldRE is a line that is one bold run in Jira's old markup or Markdown.
+var plainBoldRE = regexp.MustCompile(`^\s*(?:\*[^*\s][^*]*\*|\*\*[^*\s][^*]*\*\*):?\s*$`)
 
 var plainItemRE = regexp.MustCompile(`^([ \t]*)(?:[-*+•]+|[0-9]+[.)]|#+)[ \t]+(.*)$`)
 
@@ -228,7 +299,7 @@ func parsePlain(s string) Doc {
 	var para []string
 	flush := func() {
 		if t := strings.Join(para, "\n"); strings.TrimSpace(t) != "" {
-			out = append(out, block{kind: kindText, text: t})
+			out = append(out, block{kind: kindText, text: t, bold: plainBoldRE.MatchString(t)})
 		}
 		para = nil
 	}
@@ -347,8 +418,59 @@ var (
 	gherkinStartRE = regexp.MustCompile(`(?i)^(scenario( outline)?\s*:|given\b)`)
 	gherkinGivenRE = regexp.MustCompile(`(?i)^(\*\*)?given\b`)
 	gherkinStepRE  = regexp.MustCompile(`(?i)^(given|when|then|and|but|examples?\s*:|\|)`)
-	gherkinThenRE  = regexp.MustCompile(`(?i)(^|[\n;,.]\s*|\s)then\b`)
+	// An item that is one step of several, and no more: see stepRun.
+	stepItemRE = regexp.MustCompile(`(?i)^(scenario|given|when|then|and|but)(?: outline)?(?:\s*:|\s|$)`)
+	whenRE     = regexp.MustCompile(`(?i)\bwhen\b`)
+
+	gherkinThenRE = regexp.MustCompile(`(?i)(^|[\n;,.]\s*|\s)then\b`)
 )
+
+// stepRun is the end of the run of items from i that together are one Given/When/Then, or i when there
+// is none. Only items that are each one step count, and only with a Then of its own: "Given names are
+// shown" and "When it fails, then the cart is kept" are criteria by themselves. started says the
+// paragraphs above left a Given or a Scenario open.
+func stepRun(items []item, i int, started bool) int {
+	end, sawWhen := i, false
+	for j := i; j < len(items); j++ {
+		text := itemLine(items[j])
+		m := stepItemRE.FindStringSubmatch(text)
+		if m == nil {
+			break
+		}
+		word, whole := strings.ToLower(m[1]), gherkinThenRE.MatchString(text[len(m[1]):])
+		switch word {
+		case "scenario":
+			if j > i {
+				return end
+			}
+			started = true
+			continue
+		case "given":
+			if whole || end > i || j > i && !started {
+				return end
+			}
+			started, sawWhen = true, whenRE.MatchString(text)
+			continue
+		}
+		if !started {
+			return end
+		}
+		switch word {
+		case "when":
+			if whole || sawWhen && end == i {
+				return end
+			}
+			sawWhen = true
+		case "then":
+			end = j + 1
+		default: // and, but: part of what came before
+			if end == j {
+				end = j + 1
+			}
+		}
+	}
+	return end
+}
 
 // Criteria splits the document (SPEC JIRA-INV-6, JIRA-INV-7).
 func (d Doc) Criteria() Criteria {
@@ -372,6 +494,16 @@ func (d Doc) Criteria() Criteria {
 			return out
 		}
 	}
+	// aside says a bold title was passed: what is under it may be "Out of scope" as well as more
+	// criteria, and only a person can tell, so its lines are shown and can be picked.
+	aside := false
+	addItem := func(c Criterion) {
+		if aside {
+			out.NotRead = append(append(out.NotRead, c.Text), unreadNotes(c.Unread)...)
+			return
+		}
+		out.Items = append(out.Items, c)
+	}
 	var open []string // the lines of the Given/When/Then block being read
 	var openUnread []string
 	hasStep := false // it is past its first Given or Scenario
@@ -381,7 +513,7 @@ func (d Doc) Criteria() Criteria {
 		}
 		text := oneLine(strings.Join(open, "\n"))
 		if gherkinThenRE.MatchString(text) {
-			out.Items = append(out.Items, Criterion{Text: text, Unread: openUnread})
+			addItem(Criterion{Text: text, Unread: openUnread})
 		} else {
 			out.NotRead = append(out.NotRead, text)
 			out.NotRead = append(out.NotRead, unreadNotes(openUnread)...)
@@ -422,26 +554,35 @@ func (d Doc) Criteria() Criteria {
 	for _, b := range d.blocks {
 		switch b.kind {
 		case kindList:
-			for i, it := range b.items {
-				text, unread := itemLine(it), Doc(it).unread()
-				// Given, When and Then written as three items are one criterion.
-				split := gherkinStartRE.MatchString(text) && !gherkinThenRE.MatchString(text) && i+1 < len(b.items) && gherkinStepRE.MatchString(itemLine(b.items[i+1]))
-				if split || len(open) > 0 && gherkinStepRE.MatchString(text) && !gherkinStartRE.MatchString(text) {
-					lines(text, unread)
+			for i := 0; i < len(b.items); {
+				if end := stepRun(b.items, i, len(open) > 0 && !hasStep); end > i {
+					for ; i < end; i++ {
+						lines(itemLine(b.items[i]), Doc(b.items[i]).unread())
+					}
+					closeBlock()
 					continue
 				}
 				closeBlock()
+				text, unread := itemLine(b.items[i]), Doc(b.items[i]).unread()
+				i++
 				if text == "" {
 					out.NotRead = append(out.NotRead, unreadNotes(unread)...)
 					continue
 				}
-				out.Items = append(out.Items, Criterion{Text: text, Unread: unread})
+				addItem(Criterion{Text: text, Unread: unread})
 			}
 			closeBlock()
 		case kindText:
+			if t := strings.TrimSpace(strings.Trim(b.text, "* ")); b.bold && !gherkinStepRE.MatchString(t) && !gherkinStartRE.MatchString(t) {
+				closeBlock()
+				aside = !strings.Contains(strings.ToLower(t), "criteria")
+			}
 			lines(b.text, b.unread)
 		default:
 			closeBlock()
+			if b.kind == kindHeading {
+				aside = false
+			}
 			for _, l := range strings.Split(b.text, "\n") {
 				if l = strings.TrimSpace(l); l != "" {
 					out.NotRead = append(out.NotRead, l)

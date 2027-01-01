@@ -37,6 +37,7 @@ func Hidden(string) bool
 | JIRA-INV-6 | Every word of a criteria value is in an item or in `NotRead`; an unknown node is named there and its text kept | criteria_test.go::TestNothingIsLost |
 | JIRA-INV-7 | An item is a top-level list item with everything nested in it, a Given/When/Then block, or a clause of a one-line value; each is one line, its words unchanged | criteria_test.go::TestItems |
 | JIRA-INV-8 | `Visible` shows control characters and the marks that reorder or hide text as escapes, and changes nothing else | criteria_test.go::TestVisible |
+| JIRA-INV-9 | Nothing withdrawn or set apart is an item: crossed-out words, and a list under a bold title that does not say "criteria", are named in `Unread` or `NotRead`; items are joined as Given/When/Then only when each is one step and one is the Then | criteria_test.go::TestSectionWithBoldTitles |
 
 ## 3. Non-goals
 

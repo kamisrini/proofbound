@@ -6,13 +6,18 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** have a non-author review the P18 code (the one code round Law 11 allows), fix HIGH and MED
-findings, record LOW ones. Then the owner tries one real story by hand.
+**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). The expired
+rows below are the only known block on a push.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
 `bash docs/releases/p18/demo-jira.sh` (DEMO PASSED on both formats; `--ask` lets you answer). Tested only against a
 fake Jira, never a live site.
+
+**P18 code review: used (1 of 1, Law 11).** 1 HIGH, 6 MED, 7 LOW (`docs/verification/verdicts/p18-code-review-d5ab73b.md`).
+The HIGH and MED are fixed with tests; no one but the author has reviewed those fixes. The LOW are
+`DEF-P18-CODE-LOW-001`, with one case the M2 fix leaves: a list under a real lower heading "Out of scope" is still
+read as criteria.
 
 **P18, decided by the owner 2027-01-01:** criteria become promises as worded; a model suggests promises from
 comments and a person answers each, or adds one by hand; an agent-made promise commit warns; the owner is the

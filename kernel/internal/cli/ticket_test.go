@@ -332,7 +332,7 @@ func TestTicketReadsBack(t *testing.T) {
 			t.Errorf("only %d of %d shapes can be imported", good, len(hard))
 		}
 		raw := []draftPromise{{ticketPromise: ticketPromise{Number: 1}, Text: "Given a cart\nWhen it is paid\n\nThen a receipt is sent"}}
-		if readsBack(kit, ticketRegion(kit, ticketRecord{Key: "SHOP-1", Site: "x"}, raw, nil), raw) == nil {
+		if readsBack(kit, ticketRegion(kit, ticketRecord{Key: "SHOP-1", Site: "x"}, raw, nil, ticketParts{}), raw) == nil {
 			t.Error("the control, unflattened text, reads back whole: this test proves nothing")
 		}
 	})
@@ -605,6 +605,119 @@ func TestTicketImportAgain(t *testing.T) {
 	}
 }
 
+// CLI-INV-233: what a person writes among the promises stays with its promise, whatever the next import
+// changes, and what goes with a retired promise is shown before the one question.
+func TestTicketKeepsOwnText(t *testing.T) {
+	bothKits(t, func(t *testing.T, kit string) {
+		f := newTicketFix(t, kit)
+		f.jira.tickets["SHOP-1"] = story("The app SHALL show tax", "The app SHALL refuse zero", "Dropped one")
+		f.ok("import SHOP-1")
+		f.ok("confirm SHOP-1", "e", "d 3", "later", "done", "y")
+		spec := ticketSpecPath(kit, "shop-1")
+		text := f.read(spec)
+		under := func(statement, own string) {
+			if !strings.Contains(text, statement+"\n") {
+				t.Fatalf("no %q in %s", statement, text)
+			}
+			text = strings.Replace(text, statement+"\n", statement+"\n"+own, 1)
+		}
+		under("The app SHALL show tax", "\n#### Scenario: tax shown\n- WHEN a cart opens\n- THEN tax is shown\n\n```\n## not a section\n```\n")
+		under("The app SHALL refuse zero", "\n#### Scenario: zero\n- WHEN zero\n- THEN refused\n")
+		under("(why: later)", "\n## Our notes\n\nAsk Ana.\n")
+		uiWrite(t, f.root, spec, text)
+		f.commit("dana", "scenarios")
+
+		// Unchanged: not a byte moves.
+		f.ok("import SHOP-1")
+		f.ok("confirm SHOP-1", "y")
+		if got := f.read(spec); got != text {
+			t.Fatalf("an unchanged ticket rewrote the spec:\n%s", got)
+		}
+
+		f.jira.tickets["SHOP-1"].criteria = append(f.jira.tickets["SHOP-1"].criteria, "The app SHALL log")
+		f.ok("import SHOP-1")
+		f.ok("confirm SHOP-1", "y")
+		got := f.read(spec)
+		wants(t, got, "The app SHALL show tax\n\n#### Scenario: tax shown\n- WHEN a cart opens\n- THEN tax is shown\n\n```\n## not a section\n```\n",
+			"The app SHALL refuse zero\n\n#### Scenario: zero\n- WHEN zero\n- THEN refused\n", "Left out: Dropped one (why: later)", "## Our notes\n\nAsk Ana.\n", "The app SHALL log\n")
+		if n := strings.Count(got, "Scenario:") + strings.Count(got, "Ask Ana."); n != 3 {
+			t.Fatalf("own text is there %d times, not 3:\n%s", n, got)
+		}
+
+		// Its promise goes: the person sees the text that goes with it before the question.
+		f.jira.tickets["SHOP-1"].criteria = []string{"The app SHALL show tax", "Dropped one", "The app SHALL log"}
+		f.ok("import SHOP-1")
+		out := f.ok("confirm SHOP-1", "y")
+		wants(t, out, "goes too", "| #### Scenario: zero")
+		lacks(t, f.read(spec), "Scenario: zero")
+		wants(t, f.read(spec), "Scenario: tax shown", "Ask Ana.")
+
+		// An edit made between import and confirm is not written over.
+		f.ok("import SHOP-1")
+		edited := strings.Replace(f.read(spec), "SHALL show tax\n", "SHALL show tax and fees\n", 1)
+		uiWrite(t, f.root, spec, edited)
+		if out, err := f.do("confirm SHOP-1", "y"); err == nil || f.read(spec) != edited {
+			t.Fatalf("an edited spec was written over: %s", out)
+		}
+		f.ok("import SHOP-1")
+		f.ok("confirm SHOP-1", "y")
+		wants(t, f.promises("shop-1"), "1 The app SHALL show tax and fees")
+	})
+}
+
+// CLI-INV-234: drops keep their order, their reason and the words the person gave them.
+func TestTicketDropsStay(t *testing.T) {
+	again := func(f *ticketFix) {
+		t.Helper()
+		spec := f.read("specs/shop-1/spec.md")
+		for range 2 {
+			f.ok("import SHOP-1")
+			f.ok("confirm SHOP-1", "y")
+			if got := f.read("specs/shop-1/spec.md"); got != spec {
+				t.Fatalf("an unchanged ticket changed the spec from\n%s\nto\n%s", spec, got)
+			}
+		}
+	}
+	// Dropped last to first, one with other words than the ticket's.
+	f := newTicketFix(t, sdd.KitSpecKit)
+	f.jira.tickets["SHOP-1"] = story("A", "Acme Corp gets 40 percent off", "C", "D")
+	f.ok("import SHOP-1")
+	f.ok("confirm SHOP-1", "e", "d 4", "why4", "r 2", "A discount rule", "d 2", "why2", "done", "y")
+	wants(t, f.read("specs/shop-1/spec.md"), "Left out: D (why: why4)\n- Left out: A discount rule (why: why2)\n")
+	again(f)
+	// A change elsewhere rewrites the file, and still does not bring the ticket's words back.
+	f.jira.tickets["SHOP-1"].criteria = append(f.jira.tickets["SHOP-1"].criteria, "E")
+	f.ok("import SHOP-1")
+	f.ok("confirm SHOP-1", "y")
+	wants(t, f.read("specs/shop-1/spec.md"), "FR-005**: E", "Left out: D (why: why4)\n- Left out: A discount rule (why: why2)\n")
+	lacks(t, f.read("specs/shop-1/spec.md"), "Acme")
+	// A line taken out by hand stays out.
+	uiWrite(t, f.root, "specs/shop-1/spec.md", strings.Replace(f.read("specs/shop-1/spec.md"), "- Left out: A discount rule (why: why2)\n", "", 1))
+	f.jira.tickets["SHOP-1"].criteria = append(f.jira.tickets["SHOP-1"].criteria, "F")
+	f.ok("import SHOP-1")
+	f.ok("confirm SHOP-1", "y")
+	wants(t, f.read("specs/shop-1/spec.md"), "FR-006**: F", "Left out: D")
+	lacks(t, f.read("specs/shop-1/spec.md"), "Acme", "why2")
+
+	// A promise reworded after it was committed, then dropped: the last words, not the ticket's.
+	h := newTicketFix(t, sdd.KitSpecKit)
+	h.jira.tickets["SHOP-1"] = story("A", "B")
+	h.ok("import SHOP-1")
+	h.ok("confirm SHOP-1", "e", "r 2", "B, plainly", "d 2", "no", "done", "y")
+	wants(t, h.read("specs/shop-1/spec.md"), "Left out: B, plainly (why: no)")
+
+	// A line that was not read as a criterion, picked, then dropped.
+	g := newTicketFix(t, sdd.KitSpecKit)
+	g.jira.tickets["SHOP-1"] = &fakeTicket{kind: "Story", description: `{"type":"doc","content":[{"type":"heading","attrs":{"level":2},"content":[` + text("Acceptance criteria") + `]},` +
+		para("Intro line") + `,{"type":"bulletList","content":[{"type":"listItem","content":[` + para("A") + `]}]}]}`}
+	g.ok("import SHOP-1")
+	g.ok("confirm SHOP-1", "e", "p 1", "done", "y")
+	g.ok("import SHOP-1")
+	g.ok("confirm SHOP-1", "e", "d 2", "no", "done", "y")
+	wants(t, g.read("specs/shop-1/spec.md"), "Left out: Intro line (why: no)")
+	again(g)
+}
+
 // §9.7 (CLI-INV-227): diff reports criteria and comments apart, and writes nothing.
 func TestTicketDiff(t *testing.T) {
 	f := newTicketFix(t, sdd.KitSpecKit)
@@ -676,9 +789,24 @@ func TestTicketAgentWarning(t *testing.T) {
 		later := f.commit("Claude", "edit")
 		appendFile(t, f.root, ticketSpecPath(kit, "shop-1"), "\nnote\n")
 		person := f.commit("dana", "edit")
-		uiWrite(t, f.root, "src/a.go", "a\n")
+		uiWrite(t, f.root, "docs/a.md", "a\n")
 		uiWrite(t, f.root, "specs/other/notes.md", "a\n")
 		elsewhere := f.commit("Claude", "code")
+		// What `check` itself prints, in each form, and that the warning is not its verdict.
+		ledger := openFixtureLedger(t)
+		defer func() { _ = ledger.Close() }()
+		for _, form := range []struct{ md, json bool }{{}, {md: true}, {json: true}} {
+			var all, quiet bytes.Buffer
+			if err := checkRangeAs(ctx, f.root, ledger, first+"^", form.md, false, form.json, &all); err != nil {
+				t.Fatalf("a warning changed the verdict: %v\n%s", err, all.String())
+			}
+			wants(t, all.String(), first[:12]+" was made by an agent", later[:12]+" was made by an agent")
+			lacks(t, all.String(), person[:12]+" was made", elsewhere[:12]+" was made")
+			if err := checkRangeAs(ctx, f.root, ledger, later, form.md, false, form.json, &quiet); err != nil {
+				t.Fatal(err)
+			}
+			lacks(t, quiet.String(), "was made by an agent")
+		}
 		w := agentTicketWarnings(ctx, f.root, []string{first, later, person, elsewhere})
 		if len(w) != 2 || !strings.HasPrefix(w[1], later[:12]) {
 			t.Fatalf("warnings = %q", w)
@@ -795,6 +923,17 @@ func TestTicketBreaks(t *testing.T) {
 	f.commit("dana", "promises")
 	if got := brokenByTickets(context.Background(), f.root, "HEAD"); got["shop-1/O-FR-001"] != "SHOP-2" {
 		t.Errorf("broken by = %v", got)
+	}
+	// The Promise map itself says it, on that promise only, and the state stays.
+	head := uiGit(t, f.root, "rev-parse", "HEAD")
+	rep := auditReport{Schema: auditSchema, Base: head, Head: head, Controls: []auditControl{}, Exceptions: []auditException{}}
+	s := testUIServer(t, f.root, rep)
+	s.compute = func(context.Context, string) (ledgerView, string, error) {
+		return ledgerView{Report: rep, Promises: []promiseChange{{Change: "shop-1", IntentID: "CI-a", Owners: []string{}, Promises: []promiseView{{ID: "O-FR-001", State: promiseUnclaimed}, {ID: "O-FR-002", State: promiseUnclaimed}}}}}, "", nil
+	}
+	page := uiRequest(s, "GET", "/promises", "127.0.0.1:4242", "", s.token, "").Body.String()
+	if strings.Count(page, "A bug ticket says it broke this promise: SHOP-2.") != 1 {
+		t.Errorf("the Promise map does not name the bug once:\n%s", page)
 	}
 }
 

@@ -28,6 +28,20 @@ func ul(items ...string) string {
 	return `{"type":"bulletList","content":[` + strings.Join(items, ",") + `]}`
 }
 
+// marked is a paragraph of plain words, then words with a mark.
+func marked(plain, words, mark string) string {
+	a, _ := json.Marshal(plain)
+	b, _ := json.Marshal(words)
+	first := ""
+	if plain != "" {
+		first = `{"type":"text","text":` + string(a) + `},`
+	}
+	return `{"type":"paragraph","content":[` + first + `{"type":"text","text":` + string(b) + `,"marks":[` + mark + `]}]}`
+}
+
+func struck(plain, words string) string { return marked(plain, words, `{"type":"strike"}`) }
+func strong(words string) string        { return marked("", words, `{"type":"strong"}`) }
+
 func h(level, text string) string {
 	return `{"type":"heading","attrs":{"level":` + level + `},"content":[{"type":"text","text":"` + text + `"}]}`
 }
@@ -70,6 +84,17 @@ func TestItems(t *testing.T) {
 		{"plain list", str("Intro\n- A\n  more\n  - a1\n\n* B\n# C"), []string{"A more; a1", "B", "C"}, []string{"Intro"}},
 		{"old markup nesting", str("* A\n** a1\n* B"), []string{"A; a1", "B"}, nil},
 		{"options", json.RawMessage(`[{"value":"A"},{"value":"B; C"}]`), []string{"A", "B; C"}, nil},
+		{"Given items that are whole criteria", adf(ul(li(p("Given a guest, when they pay, a receipt is sent")), li(p("When the card fails, then the cart is kept")))), []string{"Given a guest, when they pay, a receipt is sent", "When the card fails, then the cart is kept"}, nil},
+		{"step words that start ordinary items", adf(ul(li(p("Given names are shown in title case")), li(p("When the list is empty a hint is shown")), li(p("And-style search works")))), []string{"Given names are shown in title case", "When the list is empty a hint is shown", "And-style search works"}, nil},
+		{"a criterion after steps as items", adf(ul(li(p("Given a")), li(p("And b")), li(p("When c")), li(p("Then d")), li(p("But e")), li(p("When the list is empty a hint is shown")))), []string{"Given a And b When c Then d But e", "When the list is empty a hint is shown"}, nil},
+		{"steps as items under a scenario line", adf(p("Scenario: one"), ul(li(p("Given a")), li(p("When b")), li(p("Then c")))), []string{"Scenario: one Given a When b Then c"}, nil},
+		{"whole criteria under a Given line", adf(p("Given a cart"), ul(li(p("When A, then B")), li(p("When C, then D")))), []string{"When A, then B", "When C, then D"}, []string{"Given a cart"}},
+		{"crossed out", adf(ul(li(p("A")), li(struck("", "Guests can pay")), li(struck("Totals show tax", " and fees")))), []string{"A", "Totals show tax"}, []string{`[not read: crossed-out text "Guests can pay"]`}},
+		{"superscript", adf(ul(li(marked("Handles 10", "6", `{"type":"subsup","attrs":{"type":"sup"}}`)), li(marked("H", "2", `{"type":"subsup","attrs":{"type":"sub"}}`)))), []string{"Handles 10⁶", "H₂"}, nil},
+		{"a list under a later bold title", adf(ul(li(p("A"))), strong("Out of scope"), ul(li(p("B")))), []string{"A"}, []string{"Out of scope", "B"}},
+		{"a bold title for the criteria", adf(strong("Notes"), ul(li(p("B"))), strong("Acceptance criteria:"), ul(li(p("A")))), []string{"A"}, []string{"Notes", "B", "Acceptance criteria:"}},
+		{"bold, in old markup", str("- A\n\n*Out of scope*\n- B"), []string{"A"}, []string{"*Out of scope*", "B"}},
+		{"bold words in a criterion", adf(ul(li(strong("A")), li(p("B")))), []string{"A", "B"}, nil},
 		{"nothing", json.RawMessage(`null`), nil, nil},
 	} {
 		got := Parse(c.raw).Criteria()
@@ -128,6 +153,25 @@ func TestSection(t *testing.T) {
 	bold := Parse(adf(p("Acceptance criteria"), ul(li(p("A")))))
 	if s, ok := bold.Section("Acceptance criteria"); !ok || len(s.Criteria().Items) != 1 {
 		t.Fatal("a bold line used as a heading is not read")
+	}
+}
+
+// A bold title inside the section, whatever opened it: its list is shown, not promised.
+func TestSectionWithBoldTitles(t *testing.T) {
+	for _, opening := range []string{h("2", "Acceptance criteria"), strong("Acceptance criteria")} {
+		s, ok := Parse(adf(opening, ul(li(p("A"))), strong("Out of scope"), ul(li(p("B"))))).Section("Acceptance criteria")
+		if c := s.Criteria(); !ok || !reflect.DeepEqual(texts(c), []string{"A"}) || !reflect.DeepEqual(c.NotRead, []string{"Out of scope", "B"}) {
+			t.Errorf("%s: %v %+v", opening, ok, c)
+		}
+	}
+	j := Parse(adf(ul(li(p("Given a guest, when they pay, a receipt is sent")), li(p("When the card fails, then the cart is kept"))))).Criteria()
+	if len(j.Items) != 2 {
+		t.Errorf("two criteria were joined: %+v", j.Items)
+	}
+	// What is crossed out, and a mark with no character of its own, are named on the item.
+	c := Parse(adf(ul(li(struck("Totals show tax", " and fees")), li(marked("The 1", "st", `{"type":"subsup","attrs":{"type":"sup"}}`))))).Criteria()
+	if len(c.Items) != 2 || !reflect.DeepEqual(c.Items[0].Unread, []string{`crossed-out text "and fees"`}) || !reflect.DeepEqual(c.Items[1].Unread, []string{`superscript "st"`}) {
+		t.Errorf("unread = %+v", c.Items)
 	}
 }
 

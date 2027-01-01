@@ -68,7 +68,11 @@ ignored. If nothing is found, the import says so and offers the description's te
 
 **The criteria, without a model.** One item is: a top-level list item together with everything nested under
 it, a Given/When/Then block, or a clause of a one-line value separated by semicolons. Text that is none of
-these is shown as "not read as a criterion", never dropped.
+these is shown as "not read as a criterion", never dropped. Three cases the code review added (2027-01-01):
+- **Steps written as separate items** are joined only when each is one step and one of them is the Then.
+- **A bold title** ("Out of scope") may end the criteria or only group them. The import can't tell, so a list
+  under one is shown as not read, and the person can pick from it. A bold title that says "criteria" is read on.
+- **Crossed-out words** were withdrawn: they are named as not read and are in no promise.
 
 **One promise, one line.** The readers of both formats can cut a longer text short, so each item is written on
 a single line: line breaks become spaces, and nested items are joined with "; ". Nothing else in the words
@@ -179,6 +183,10 @@ The old ticket text was not kept, so it cannot show what the ticket said before,
 - **Promises from comments or written by hand, rewordings and drops are carried forward** and listed as such.
   A suggestion already answered is not asked again unless its comment changed.
 - `confirm` prints what is added, changed, retired and unchanged before its one question.
+- **A person's own text stays** (code review, 2027-01-01): what stands under a promise, such as an OpenSpec scenario, moves
+  with it. If the promise is retired, `confirm` shows that text before it asks. A dropped criterion keeps the
+  words the spec has. An unchanged ticket leaves the files byte for byte as they are, and a spec edited after
+  `import` stops `confirm`.
 
 `check` never contacts Jira.
 

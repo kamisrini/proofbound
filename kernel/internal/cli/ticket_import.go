@@ -23,8 +23,9 @@ const ticketDraftShape = "proofbound.ticket-draft.v1"
 // not look (CLI-INV-220).
 type ticketDraft struct {
 	Schema     string         `json:"schema"`
-	Base       string         `json:"base"`   // the digest of the record the import started from
-	Record     ticketRecord   `json:"record"` // what confirm will commit, but for the promises
+	Base       string         `json:"base"`                // the digest of the record the import started from
+	SpecBase   string         `json:"spec_base,omitempty"` // and of the spec file it read
+	Record     ticketRecord   `json:"record"`              // what confirm will commit, but for the promises
 	Promises   []draftPromise `json:"promises"`
 	Dropped    []draftDropped `json:"dropped,omitempty"`
 	RetiredNow []draftPromise `json:"retired_now,omitempty"`
@@ -123,10 +124,12 @@ func promiseLabel(kit string, n int) string {
 	return fmt.Sprintf("FR-%03d", n)
 }
 
-// earlierImport is what an import before this one left: its record and today's wording by number.
+// earlierImport is what an import before this one left: its record, today's wording by number, and
+// what a person wrote in the imported part of the spec.
 type earlierImport struct {
 	record ticketRecord
 	words  map[int]string
+	parts  ticketParts
 }
 
 // readEarlier reads it, and refuses a folder the import did not write (spec §8).
@@ -166,6 +169,11 @@ func readEarlier(root, kit, key string) (earlierImport, error) {
 		}
 		e.words[n] = p.Statement
 	}
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(ticketSpecPath(kit, change))))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return e, err
+	}
+	e.parts = splitTicketRegion(kit, string(raw), rec.Dropped)
 	return e, nil
 }
 
@@ -293,7 +301,7 @@ func ticketImport(ctx context.Context, root string, t ticketArgs, output io.Writ
 		a.say("%s\n", line)
 	}
 
-	d := &ticketDraft{Schema: ticketDraftShape, Base: ticketRecordDigest(root, t.key), NotRead: criteria.NotRead, Record: ticketRecord{
+	d := &ticketDraft{Schema: ticketDraftShape, Base: fileSHA(root, ticketRecordPath(t.key)), SpecBase: fileSHA(root, ticketSpecPath(kit, change)), NotRead: criteria.NotRead, Record: ticketRecord{
 		Schema: ticketShape, Key: t.key, Site: cfg.Site, Type: is.Type, Parent: is.Parent,
 		ReadAt: time.Now().UTC().Format(time.RFC3339), Updated: is.Updated, CriteriaFrom: from,
 		Criteria: criteriaDigests(criteria), Breaks: breaks, Links: earlier.record.Links, RefusedSuggestions: earlier.record.RefusedSuggestions,
@@ -430,28 +438,37 @@ func matchCriteria(a *asker, kit string, d *ticketDraft, c jira.Criteria, earlie
 		}
 		return false
 	}
-	dropped := append([]ticketDropped{}, rec.Dropped...)
-	var news []string
-	for _, item := range c.Items {
-		sha := textSHA(item.Text)
-		if take(sha) {
-			continue
-		}
-		again := false
-		for i, x := range dropped {
-			if x.Criterion == sha {
-				d.Dropped = append(d.Dropped, draftDropped{ticketDropped: x, Text: item.Text})
-				dropped = append(dropped[:i], dropped[i+1:]...)
-				again = true
-				break
+	// A dropped criterion stays dropped, in the order and the words the spec has: a person may have
+	// reworded it to keep the ticket's own words out of git.
+	stays := make([]bool, len(rec.Dropped))
+	wasDropped := func(sha string) bool {
+		for i, x := range rec.Dropped {
+			if !stays[i] && x.Criterion == sha {
+				stays[i] = true
+				return true
 			}
 		}
-		if !again {
+		return false
+	}
+	var news []string
+	for _, item := range c.Items {
+		if sha := textSHA(item.Text); !take(sha) && !wasDropped(sha) {
 			news = append(news, item.Text)
 		}
 	}
 	for _, l := range c.NotRead {
-		take(textSHA(l))
+		if sha := textSHA(l); !take(sha) {
+			wasDropped(sha)
+		}
+	}
+	for i, x := range rec.Dropped {
+		if stays[i] {
+			text := ""
+			if i < len(earlier.parts.dropped) {
+				text = earlier.parts.dropped[i]
+			}
+			d.Dropped = append(d.Dropped, draftDropped{ticketDropped: x, Text: text})
+		}
 	}
 	for _, text := range news {
 		var open []int // earlier promises whose criterion is gone or changed
@@ -505,7 +522,7 @@ func matchCriteria(a *asker, kit string, d *ticketDraft, c jira.Criteria, earlie
 // noCriteria says where it looked, and which field may hold them; nothing is invented.
 func noCriteria(ctx context.Context, a *asker, client *jira.Client, cfg jiraConfig, from string) {
 	if from != fromDescription {
-		a.say("\nThe criteria (%s) hold no list, clause or Given/When/Then, so none of their lines is a promise by itself.\n", jira.Visible(from))
+		a.say("\nThe criteria (%s) hold no list, clause or Given/When/Then that is read as one, so none of their lines is a promise by itself.\n", jira.Visible(from))
 		return
 	}
 	var places []string
@@ -543,7 +560,7 @@ func sayNotRead(a *asker, d *ticketDraft) {
 	for i, l := range d.NotRead {
 		a.say("  %d: %s\n", i+1, jira.Visible(l))
 	}
-	a.say("If one is a promise, pick it with [p] at `ticket confirm`.\n")
+	a.say("A list under a bold title, such as \"Out of scope\", is never read as criteria. If one is a promise, pick it with [p] at `ticket confirm`.\n")
 }
 
 // editPromises lets the person add, reword, drop or pick until they are done.
@@ -574,6 +591,12 @@ func editPromises(a *asker, kit string, d *ticketDraft) error {
 				a.say("%s\n", why)
 				continue
 			}
+			for j, x := range d.Dropped {
+				if x.Criterion == textSHA(line) { // picked again after it was dropped
+					d.Dropped = append(d.Dropped[:j], d.Dropped[j+1:]...)
+					break
+				}
+			}
 			d.add(line, fromTicketPicked, textSHA(line), "")
 			a.say("Added: %s\n", jira.Visible(line))
 		case cmd == "r" && i >= 0:
@@ -590,11 +613,7 @@ func editPromises(a *asker, kit string, d *ticketDraft) error {
 				if err != nil {
 					return err
 				}
-				text := p.Text
-				if p.Was != "" {
-					text = p.Was
-				}
-				d.Dropped = append(d.Dropped, draftDropped{ticketDropped: ticketDropped{Criterion: p.Criterion, Reason: reason}, Text: text})
+				d.Dropped = append(d.Dropped, draftDropped{ticketDropped: ticketDropped{Criterion: p.Criterion, Reason: reason}, Text: p.Text})
 			}
 			d.Promises = append(d.Promises[:i], d.Promises[i+1:]...)
 			d.Record.Retired = append(d.Record.Retired, p.Number)

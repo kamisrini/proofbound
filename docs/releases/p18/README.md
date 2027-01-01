@@ -5,7 +5,7 @@ one story and turns its acceptance criteria into promises, in their own words. I
 people agreed to only in the comments, and you decide on each. You commit the result before the code. From
 there, tasks, reviews and warranties work as for any spec.
 
-The contract is [p18-jira-promises-spec.md](../../plans/p18-jira-promises-spec.md) (CLI-INV-218..232 in
+The contract is [p18-jira-promises-spec.md](../../plans/p18-jira-promises-spec.md) (CLI-INV-218..234 in
 [the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p18-jira-promises-2026-12-30`.
 
 **Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
@@ -76,6 +76,9 @@ proofbound ticket diff SHOP-123
 To agree to the new version, run `import` and `confirm` again. Each promise keeps its number. A changed
 promise needs a new review, as with any spec.
 
+What you wrote under a promise, such as a scenario, stays with it. If its criterion is gone from the ticket,
+`confirm` shows your text before you say yes, because it goes with the promise.
+
 ## Epics and bugs
 
 - Import stories, not epics. `proofbound ticket report SHOP-100` lists an epic's stories with the state of
@@ -89,10 +92,13 @@ promise needs a new review, as with any spec.
 - **It doesn't judge the ticket.** A vague criterion becomes a vague promise. Reword it at `confirm`, or the
   reviewer can mark it unclear.
 - **It doesn't write to Jira,** and nothing keeps the two in step. `check` never contacts Jira.
+- **It doesn't guess about bold titles or crossed-out text.** A list under a bold title, such as "Out of scope",
+  is shown but not promised, unless the title says "criteria". If it does hold promises, pick them at `confirm`.
+  Crossed-out words are in no promise.
 - **The model can miss a promise.** The import says how many comments gave no suggestion and offers to show them.
 - **A terminal isn't proof of a person.** An agent can answer the questions too. `check` warns when an agent's
   commit changes imported promises. An agent that commits under your name, with no sign it is an agent, looks like you.
 - **The criteria's words go into git,** and so does anything you drop, with your reason. Reword what is
   confidential before you write the files.
 - **OpenSpec's own `validate` may want SHALL or MUST, or a scenario.** The import adds no words nobody agreed
-  to, so add them yourself if you use it.
+  to, so add them yourself under the promise if you use it. They stay when you import again.
