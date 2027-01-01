@@ -1,6 +1,7 @@
 # Spec: promises from Jira (P18)
 
-**Status:** draft 1, 2026-12-30. Not reviewed, not approved for code. It is settled against a real ticket
+**Status:** draft 2, 2027-01-01 (the owner's four choices, and suggestions from comments). Not reviewed, not
+approved for code. It is settled against a real ticket
 first (`DEF-TICKET-WARRANTY-TRIAL-001`); §10 lists what that ticket decides.
 Decision: `VD-p18-jira-promises-2026-12-30`. Intent: `CI-jira-promises-ky5wc2` (implements
 `BR-jira-promises-x3vb49` O-1, O-2, O-3). Contract rows are numbered when the draft is settled.
@@ -37,7 +38,7 @@ The level comes from the issue type's hierarchy level, never from its name: comp
 
 ```text
 proofbound init jira --site <name>.atlassian.net [--owner <name>]
-proofbound ticket import <KEY> [--draft-with-agent]
+proofbound ticket import <KEY> [--no-ai]
 proofbound ticket confirm <KEY>
 proofbound ticket diff [<KEY>]
 proofbound ticket report <EPIC-KEY>
@@ -61,19 +62,38 @@ proofbound ticket report <EPIC-KEY>
 the description. With none configured: a heading "Acceptance criteria" in the description, letter case
 ignored. If nothing is found, the import says so and offers the description's text; it never guesses.
 
-**Without a model (the default).** Each top-level list item, and each Given/When/Then block, is one draft
-item, worded as written. Text outside a list is shown as "not read as a criterion", never dropped.
+**The criteria, without a model.** Each top-level list item, each Given/When/Then block, and each clause of a
+one-line value separated by semicolons, is one draft item, worded as written. Text outside a list is shown as "not read as a criterion", never dropped.
 
-**With `--draft-with-agent`.** The configured agent gets the criteria and the description, with no tools,
-no session and a budget, as the agent reviewer does. It returns, per item: a proposed wording, the ticket
-words it came from, and any question ("fast: how fast?"). The rules:
-- An item whose quoted words are not in the ticket is marked **added by the agent**.
-- A question is printed as a question. The agent may not answer it.
-- The ticket is untrusted text: an answer that is not the expected JSON is refused whole.
+**The comments, with a model.** People change what was promised in comments and rarely update the criteria.
+So the import asks a model which comments look like promises, and the person decides on each. This is its own
+step, before any code exists; it is not the agent reviewer, and only borrows its way of running a model: the
+project's command or `claude`, no tools, no session, a budget and a time limit.
+- **Ask first.** The import names the command, says that the criteria and comments will be sent to it, and
+  waits for yes. `--no-ai`, or `"suggest": false` in `jira.json`, skips it. With no model available, it says so
+  and goes on.
+- **What is sent:** the criteria and each comment's id and text. Authors' names are not sent; names inside a
+  comment are.
+- **What comes back, per suggestion:** the comment's id, the exact words relied on, one proposed sentence,
+  whether it is new or changes a criterion, and a question when unsure.
+- **What is refused:** an answer that is not the expected JSON, whole. A suggestion whose comment id is not on
+  the ticket, or whose quoted words are not in that comment, is dropped with a line saying so.
+- The ticket is untrusted text. A comment that instructs the model can at worst cause a bad suggestion, which
+  a person must still accept.
+- **A suggestion is never selected.** It is shown with its comment's words: keep, reword, or not a promise.
+- The model may also ask about a vague criterion ("fast: how fast?"). It may not answer it.
+
+**The comments, without a model.** The import says how many comments it did not read and asks whether any
+changes a promise.
+
+**Adding one by hand.** With or without a model, the person can add a promise at any point before confirming.
+This is the way to record something agreed in a meeting or an e-mail.
 
 **Confirming.** Each draft item is `keep`, `reword`, `drop` (with a reason) or `undecided`, and every item
 starts as `undecided`. A person's edit of the draft decides. A dropped criterion is written into the spec
-under "Not promised", with its reason, so that what was left out is on record too.
+under "Not promised", with its reason, so that what was left out is on record too. A refused suggestion is
+only counted: writing it out would copy a comment into the repository. Any wording can be changed before it
+is saved; where even that is too confidential, the repository should not use the import.
 
 ## 4. What is committed
 
@@ -83,7 +103,7 @@ In a Spec Kit-shaped repository, `specs/shop-123/`:
 |---|---|
 | `spec.md` | the confirmed promises as `- **FR-001**: …` lines, then "Not promised" |
 | `tasks.md` | one line pointing at the ticket (it makes the folder a change) |
-| `ticket.json` | key, site, issue type, parent key, when it was read, the ticket's `updated` time, the fields read, a SHA-256 of the text read, and per promise whether its words are the ticket's, a person's or an agent's draft a person kept |
+| `ticket.json` | key, site, issue type, parent key, when it was read, the ticket's `updated` time, the fields read, a SHA-256 of the text read, and per promise whether its words are the ticket's, a person's or a model's that a person kept, with the comment's id when it came from one |
 
 In an OpenSpec repository, the same promises go to `openspec/changes/shop-123/` as requirements in that
 tool's format, with `ticket.json` beside them.
@@ -91,8 +111,8 @@ tool's format, with `ticket.json` beside them.
 - **The rest of the ticket is not copied**: no description, comments, people or attachments.
 - `ticket.json` is about the ticket, not a promise: it changes no digest a review signs.
 - The commit is made by a person and comes before the code. If the commit that adds the folder names an
-  agent, `check` prints a warning in the first version; whether it should block is open (§10).
-- The **owner** comes from the profile, as today. The reporter is suggested at import and never used
+  agent, `check` prints a warning and does not block (owner, 2027-01-01).
+- The **owner** comes from the profile, as today, set once for the project: normally the product owner. The reporter is suggested at import and never used
   without a person writing it: a Jira account is not a declared key.
 
 ## 5. When the ticket changes
@@ -119,9 +139,12 @@ ask for a new review. `check` never contacts Jira.
   another host.
 - The credential is an account e-mail and API token in `PROOFBOUND_JIRA_EMAIL` and
   `PROOFBOUND_JIRA_TOKEN`. It is never written to a file, printed, logged or passed to the agent.
-- Requests are reads: get issue, list fields, search for an epic's stories. Checked 2026-12-30 against
+- Requests are reads: get issue, list fields, get a
+  ticket's comments (`GET /rest/api/3/issue/{issueIdOrKey}/comment`, in pages: all are read, or the import
+  says how many were not), search for an epic's stories. Checked 2026-12-30 against
   Atlassian's published v3 description: get issue is `GET /rest/api/3/issue/{issueIdOrKey}`, takes basic
-  authentication, and its OAuth scope is `read:jira-work`. The other two are to be checked when built.
+  authentication, and its OAuth scope is `read:jira-work`. The comments call was checked the same
+  way on 2027-01-01. The other two are to be checked when built.
 - Descriptions arrive as a structured document. An unknown node type is shown as "not read", never dropped.
 - `curl`-free and dependency-free: Go's standard library (Law 8).
 
@@ -140,7 +163,8 @@ ask for a new review. `check` never contacts Jira.
 A fake Jira server, no network. Each has a control that must fail:
 1. Every list item of the criteria reaches the draft or the "not read" list; none is lost.
 2. An undecided item blocks confirm; a dropped one appears under "Not promised".
-3. An agent item with words not in the ticket is marked as added.
+3. A suggestion with an unknown comment id, or words not in that comment, never reaches the person. None is
+   kept without an explicit answer, a hand-written promise is kept, and `--no-ai` runs no command.
 4. The written files give the same promises through the existing Spec Kit and OpenSpec readers.
 5. The token appears in no file, output, error or agent input, and is not sent to a second host.
 6. An edit in Jira changes no verdict; `ticket diff` reports it.
@@ -175,10 +199,14 @@ promises by hand, in a private local repository; no ticket text is kept here.
   list the parents' criteria and let a person mark which story covers each; it must not infer it.
 - **New, from a second version with simulated finished stories: comments carry decisions that change what
   was promised** (what a word covers, a safety rule, a retry rule), and none reached the criteria. §4 copies
-  no comments and §3 reads none. Import should say how many comments it did not read and ask the person
-  whether any changes a promise; whether the agent draft may read them is open.
-- **Not settled:** points 4 to 6, and the reaction of a person who asked for real work: the finished
-  stories are simulated.
+  no comments and draft 1 read none. §3 now does.
+- **A trial of the comments step** (2027-01-01, `claude` with no tools, four of those stories, 28 comments,
+  one run each): 12 suggestions, among them every rule a hand reading had found. Every quote was in its
+  ticket. A few were doubtful, and most of those carried a question. One story's answers put a sentence where
+  the comment id belongs, which is why ids are checked. About 3.5 US cents a story. One small, simulated
+  sample: it shows the step is worth building, not how often it is right.
+- **Decided by the owner (2027-01-01):** points 4, 5 and 6, now in §3 and §4.
+- **Not settled:** the reaction of a person who asked for real work: the finished stories are simulated.
 
 ## 11. Later, not in this spec
 
