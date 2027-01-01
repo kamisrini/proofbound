@@ -7,7 +7,7 @@ As of: 2027-01-01
 ## Resume — 2027-01-01
 
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). The full gate
-has not run on what was pushed; the expired gate definitions below keep it red.
+has not run on what was pushed; see below.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
@@ -27,8 +27,8 @@ product owner. The ticket trial ran on a simulated backlog; no requester of real
 and the pages made from it stay outside this public repository.
 
 **Review dates moved 2027-01-01 (owner):** the three advisory rows in `docs/gates.md` now read 2027-03-31.
-**Keeps the gate red:** three gate definitions (`gates/intent-delivery-readiness.yaml`, `gates/intent-reference-integrity.yaml`,
-`gates/intent-verdict-integrity.yaml`) expired on 2026-12-31. Renewing them needs the owner's yes and an intent record.
+**Gate definitions renewed 2027-01-01 (owner):** the three `gates/intent-*.yaml` files, to 2027-03-31
+(`CI-intent-gates-renew-br9rjd`). The owner said to push once the full `make check` passes.
 
 **Pushed 2027-01-01:** `main` to `9df114f`, at the owner's word, without a full gate: P18, its docs and the docs
 reorganization. The full gate has still not run on anything after `3d5173e`.
@@ -41,7 +41,7 @@ pages join the public docs.
 one but the author has reviewed those fixes. The LOWs are `DEF-OFF-LIMITS-LOW-001`. Try it:
 `bash docs/releases/p19/demo-off-limits.sh`. It is not in the published v0.3.2.
 
-**Immediate blockers:** the expired gate definitions above, for a green gate. Never run a demo or cli tests while `make check` runs (port 55432).
+**Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
 
 **Pushed 2026-12-30:** `main` to `3d5173e`, after a full gate there (EXIT 0, 58 minutes with `TMPDIR` in memory).
 
