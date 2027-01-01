@@ -9,6 +9,10 @@ As of: 2027-01-01
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
 else blocks it.
 
+**P20, a promise in plain words: draft 1 spec, waits for the owner** (`docs/plans/p20-plain-promise-spec.md`).
+`proofbound promise "<sentence>"` would write, commit and start a change for teams with no spec tool. Two
+questions in its §7. No code, decision record or intent until approved; no review round used.
+
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
 `bash docs/releases/p18/demo-jira.sh` (DEMO PASSED on both formats; `--ask` lets you answer). Tested only against a
