@@ -6,8 +6,8 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). The full gate
-has not run on what was pushed; see below.
+**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
+else blocks it.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
@@ -28,10 +28,11 @@ and the pages made from it stay outside this public repository.
 
 **Review dates moved 2027-01-01 (owner):** the three advisory rows in `docs/gates.md` now read 2027-03-31.
 **Gate definitions renewed 2027-01-01 (owner):** the three `gates/intent-*.yaml` files, to 2027-03-31
-(`CI-intent-gates-renew-br9rjd`). The owner said to push once the full `make check` passes.
+(`CI-intent-gates-renew-br9rjd`). The full `make check` then passed on `fe158b8` (EXIT 0, 58 minutes) and
+`main` was pushed there.
 
 **Pushed 2027-01-01:** `main` to `9df114f`, at the owner's word, without a full gate: P18, its docs and the docs
-reorganization. The full gate has still not run on anything after `3d5173e`.
+reorganization. The full gate ran later that day, on `fe158b8`; see below.
 
 **Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
 pages join the public docs.
