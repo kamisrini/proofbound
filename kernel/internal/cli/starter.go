@@ -480,6 +480,11 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 	if err := writeNotInForce(ctx, root, area.Names, output); err != nil {
 		return err
 	}
+	for _, l := range offLimitsSaid(ctx, root, unit) {
+		if _, err := fmt.Fprintln(output, l); err != nil {
+			return err
+		}
+	}
 	if err := writeAreaLinesMarked(output, area, draft.Touched); err != nil {
 		return err
 	}

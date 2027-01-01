@@ -121,24 +121,21 @@ other than the author reviews and a key the author does not hold signs.
 ### Can a team use Proofbound without a spec tool?
 
 Yes, but not without written promises: a reviewer needs something to judge the change against. You don't
-need Spec Kit or OpenSpec installed. Run `proofbound init speckit --owner <name>` once, then write two
-small files for each piece of work:
+need Spec Kit, OpenSpec or Jira. Run `proofbound init speckit --owner <name>` once, then write each promise as a
+sentence:
 
-```markdown
-<!-- specs/bulk-discount/spec.md -->
-# Bulk discount
-
-- **FR-001**: An order of 100 items or more MUST cost 10% less.
+```bash
+proofbound promise "An order of 100 items or more costs 10% less"
 ```
 
-```markdown
-<!-- specs/bulk-discount/tasks.md -->
-- [ ] Add the discount
-```
+It asks what the agent must not touch ("none" is an answer), commits the promise before the code and starts the
+task. Reviews and warranties then work as for any spec; they still need keys and a reviewer who is not the author.
+It is newer than v0.3.2: [A promise in plain words](releases/p20/README.md).
 
-Commit them before the code and run `proofbound task start bulk-discount`. Reviews and warranties then
-work as for any spec; they still need keys and a reviewer who is not the author
-([quick start](quickstart.md)). A spec without `tasks.md` is not read.
+**In v0.3.2**, write two small files by hand instead, for example `specs/bulk-discount/spec.md` with the line
+`- **FR-001**: An order of 100 items or more MUST cost 10% less.`, and `specs/bulk-discount/tasks.md` with
+`- [ ] Add the discount`. Commit both before the code, then run `proofbound task start bulk-discount`. A spec without
+`tasks.md` is not read.
 
 With no written promise at all, each person can still run the checks in
 [the answer above](#can-i-use-proofbound-without-a-spec-init-or-keys), but those are for that person only

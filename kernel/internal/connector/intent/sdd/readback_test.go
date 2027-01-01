@@ -39,3 +39,18 @@ func TestReadPromisesIsWhatSyncReads(t *testing.T) {
 		t.Error("an invalid profile has a kit")
 	}
 }
+
+// SDD-INV-78: the rule whose absence would skip a change, named before it is written.
+func TestUncovered(t *testing.T) {
+	prof := func(owners, sponsors string) []byte {
+		return []byte(`{"schema":"proofbound.sdd-profile.v1","kit":"speckit","requirements":{"paths":["specs/*/spec.md"]},"changes":{"mode":"feature-sibling","root":"specs","sibling":"tasks.md","status":"accepted"},"owners":[{"pattern":"` + owners + `","owner":"dana"}],"sponsors":[{"pattern":"` + sponsors + `","sponsor":"dana"}]}`)
+	}
+	for _, c := range []struct {
+		raw  []byte
+		want string
+	}{{prof("specs/**", "specs/**"), ""}, {prof("specs/b/**", "specs/**"), "owner"}, {prof("specs/**", "specs/b/**"), "sponsor"}, {[]byte("{}"), "owner"}} {
+		if got := Uncovered(c.raw, "specs/a", "specs/a/spec.md"); got != c.want {
+			t.Errorf("%s: %q, want %q", c.raw, got, c.want)
+		}
+	}
+}

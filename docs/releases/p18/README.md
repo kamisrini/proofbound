@@ -110,7 +110,9 @@ It may be a new promise:
 `"suggest": false` in `.proofbound/jira.json`. The model is the one your project uses for the
 [agent reviewer](../../quickstart.md#the-agent-reviewer-on-by-default).
 
-**2. `confirm`** shows the whole list and asks once before it writes:
+**2. `confirm`** first asks what the agent must not touch for this story. Type paths, then `done`, or `none`. The
+answer is saved with the promises: [how it works](../p20/README.md#what-the-agent-must-not-touch). Then it shows the
+whole list and asks once before it writes:
 
 ```text
 Write these 3 promise(s)? [y] yes   [n] no   [e] change the list
@@ -234,7 +236,7 @@ Nothing is written to your spec in any of these cases.
 |---|---|
 | `proofbound init jira --site <name>.atlassian.net [--owner <name>]` | sets the repository up |
 | `proofbound ticket import <KEY> [--no-ai] [--breaks <change>/<promise>]` | reads a story and asks about its comments |
-| `proofbound ticket confirm <KEY>` | shows the list, asks once, writes the spec |
+| `proofbound ticket confirm <KEY>` | asks what is off limits, shows the list, asks once, writes the spec |
 | `proofbound ticket diff [<KEY>]` | says what changed in Jira since the import |
 | `proofbound ticket report <EPIC-KEY>` | lists an epic's stories, and its criteria no promise covers |
 | `proofbound ticket cover <EPIC-KEY> <number> <change>/<promise>` | records that a promise covers an epic's criterion |

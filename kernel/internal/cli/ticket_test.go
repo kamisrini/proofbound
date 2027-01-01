@@ -122,7 +122,8 @@ type ticketFix struct {
 	root   string
 	jira   *fakeJira
 	tty    bool
-	typed  *strings.Reader
+	typed  io.Reader
+	off    bool   // this test types its own answers to the off-limits question; otherwise they are `none`
 	agent  string // the model's answer; "" means no model is installed
 	argv   []string
 	prompt string
@@ -175,11 +176,8 @@ func (f *ticketFix) do(cmd string, typed ...string) (string, error) {
 	if !ok {
 		f.t.Fatalf("not a command: %s", cmd)
 	}
-	f.typed = strings.NewReader("")
-	if len(typed) > 0 {
-		f.typed = strings.NewReader(strings.Join(typed, "\n") + "\n")
-	}
 	var out bytes.Buffer
+	f.typed = &typist{lines: typed, out: &out, own: f.off}
 	err := runTicket(context.Background(), f.root, "", args, &out)
 	shown := out.String()
 	if err != nil {
@@ -191,6 +189,25 @@ func (f *ticketFix) do(cmd string, typed ...string) (string, error) {
 	return shown, err
 }
 
+// typist types one line at a time, as a person does after reading the prompt.
+type typist struct {
+	lines []string
+	out   *bytes.Buffer
+	own   bool
+}
+
+func (p *typist) Read(b []byte) (int, error) {
+	if !p.own && p.out != nil && strings.HasSuffix(strings.TrimSpace(p.out.String()), offPrompt) {
+		return copy(b, "none\n"), nil
+	}
+	if len(p.lines) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(b, p.lines[0]+"\n")
+	p.lines = p.lines[1:]
+	return n, nil
+}
+
 // ok is do for a command that must work with exactly these answers.
 func (f *ticketFix) ok(cmd string, typed ...string) string {
 	f.t.Helper()
@@ -198,7 +215,7 @@ func (f *ticketFix) ok(cmd string, typed ...string) string {
 	if err != nil {
 		f.t.Fatalf("%s: %v\n%s", cmd, err, out)
 	}
-	if left, _ := io.ReadAll(f.typed); len(left) > 0 {
+	if left := f.typed.(*typist).lines; len(left) > 0 {
 		f.t.Fatalf("%s did not ask for %q:\n%s", cmd, left, out)
 	}
 	return out

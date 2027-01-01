@@ -440,7 +440,7 @@ func TestPerimeterNoTaskRefusesCode(t *testing.T) {
 		none := taskRepo(t)
 		uiWrite(t, none, profilePath, "{}\n")
 		uiCommit(t, none, "owner", "setup")
-		noTask(t, call(none, "Write", filepath.Join(none, "src/a.sh")), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then edit again.")
+		noTask(t, call(none, "Write", filepath.Join(none, "src/a.sh")), "No change has a spec yet. Ask the person to run `proofbound promise \"<what must be true>\"` in their own terminal, or write the spec first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then edit again.")
 	})
 	t.Run("housekeeping, a review draft, unparseable input", func(t *testing.T) {
 		for _, f := range []string{"specs/001-a/spec.md", "docs/x.md", ".proofbound/drafts/abc/draft.json"} {

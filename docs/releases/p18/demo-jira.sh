@@ -105,7 +105,7 @@ run() {
   has "$(cat "$DEMO_SENT")" "a retry must never charge twice"
   hasnt "$(cat "$DEMO_SENT")" Priya
   hasnt "$(cat "$DEMO_SENT")" demo-token
-  types y -- ticket confirm SHOP-123
+  types none y -- ticket confirm SHOP-123
   out=$(git status --porcelain -uall); hasnt "$out" drafts; has "$out" .proofbound/tickets/shop-123.json
   git add -A; person -m "Promises from SHOP-123"
   base=$(git rev-parse HEAD)

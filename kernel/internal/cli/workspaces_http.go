@@ -449,6 +449,9 @@ func (s *uiServer) serveReview(w http.ResponseWriter, r *http.Request) {
 			p.Clarity = append(p.Clarity, clarityLine(c))
 		}
 		p.Area = areaNote(area)
+		for _, l := range offLimitsSaid(r.Context(), s.root, unit) {
+			p.Area = strings.TrimSpace(p.Area + " " + strings.ToUpper(l[:1]) + l[1:] + ".")
+		}
 		p.Covers = coverNote(unit, area)
 		p.Declared = declaredModelNotes(r.Context(), s.root, sha)
 		if saved, has := localDraft(s.root, sha); has {

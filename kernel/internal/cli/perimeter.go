@@ -410,7 +410,7 @@ func taskHint(root, again string) string {
 		}
 		return fmt.Sprintf("Changes with a spec: %s%s. Ask the person which change this work is for, then run `proofbound task start <name>`, then %s.", strings.Join(shown, ", "), more, again)
 	}
-	return "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then " + again + "."
+	return "No change has a spec yet. Ask the person to run `proofbound promise \"<what must be true>\"` in their own terminal, or write the spec first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then " + again + "."
 }
 
 // windowsName drops what Win32 ignores at the end of a name: an alternate data stream (`:$DATA`) and

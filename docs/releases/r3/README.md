@@ -47,6 +47,7 @@ pull-request verdict and a warranty.
 |---|---|---|
 | Tell the hooks which spec an agent is working on, so its code commits claim it | `proofbound task start <change>`, `task stop`, `task` | [tour, chapter 13](DEMO.md#13-agents-the-claim-is-added-for-them-and-unclaimed-code-fails-the-check) |
 | Turn a Jira Cloud story's acceptance criteria into promises instead of writing a spec (not in v0.3.2: needs a build from source) | `proofbound init jira`, then `proofbound ticket import <KEY>` and `ticket confirm <KEY>` | [P18: promises from Jira](../p18/README.md) |
+| Write a promise as one sentence, with no spec tool; it always asks what the agent must not touch (not in v0.3.2: needs a build from source) | `proofbound promise "<sentence>"`, `--add`, `--off-limits` | [P20: a promise in plain words](../p20/README.md) |
 | Claim only the promises a pull request delivers (one user story of a larger spec) | `proofbound task start <change> --promises <ids> --as <slice>` | [Promises](../../promises.md) |
 
 ### Keep an agent inside its task

@@ -573,7 +573,7 @@ not be touched. Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-
 `docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats. Code reviewed (six MED fixed), full gate
 green, on `main` since 2026-12-30; not in a release yet.
 
-## P20 — A promise in plain words (decided 2027-01-01; owner approved the build the same day; spec draft 4, both reviews used, `docs/plans/p20-plain-promise-spec.md`)
+## P20 — A promise in plain words (decided 2027-01-01; owner approved the build the same day; built, spec draft 4, `docs/plans/p20-plain-promise-spec.md`)
 
 **The problem:** a team with no spec tool has to write spec files by hand before Proofbound gives it a warranty.
 Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq`.
@@ -581,7 +581,7 @@ Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq`.
 **What it does:** `proofbound promise "<sentence>"` writes, commits and starts a change. It always asks what the
 agent must not touch; "none" is an answer, and it is kept in git.
 
-**Payoff (Law 11):** `docs/releases/p20/demo-promise.sh`, on both formats. Not built yet.
+**Payoff (Law 11):** `docs/releases/p20/demo-promise.sh`, prints DEMO PASSED on both formats. Code review next; not in a release.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 

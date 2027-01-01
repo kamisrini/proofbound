@@ -228,7 +228,7 @@ func TestTaskHint(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "openspec", "changes", "002-b")); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := taskHint(t.TempDir(), "commit again"), "No change has a spec yet. Write it first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then commit again."; got != want {
+	if got, want := taskHint(t.TempDir(), "commit again"), "No change has a spec yet. Ask the person to run `proofbound promise \"<what must be true>\"` in their own terminal, or write the spec first (openspec/changes/<name>/ or specs/<name>/), then `proofbound task start <name>`, then commit again."; got != want {
 		t.Errorf("hint = %q, want %q", got, want)
 	}
 	if got, want := taskHint(root, "commit again"), "Run `proofbound task start 001-a`, then commit again; commits that change code then claim it for you."; got != want {

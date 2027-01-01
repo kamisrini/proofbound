@@ -5,8 +5,8 @@ the agent must not touch is asked every time, and "none" is an answer (§3). Bot
 `docs/verification/verdicts/p20-spec-round1-1c389bb.md` (2 HIGH, 7 MED) and
 `docs/verification/verdicts/p20-spec-round2-db4ee08.md` (2 MED), all answered here (§9). The answers to
 round 2 were not reviewed as spec text; the code review judges them as built. The LOW are `DEF-P20-SPEC-LOW-001`,
-to be read before building. Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3). Contract rows are numbered when the
-draft is settled.
+to be read before building. Contract rows: CLI-INV-235..243.
+Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3).
 
 **Builds on:** the promise formats ([promises.md](../promises.md)), the sdd profile and its owners, tasks
 (CLI-INV-34), off-limits paths ([P19](p19-off-limits-paths-spec.md)), and what P18 already has for writing a promise and reading it back (CLI-INV-225, 231).
@@ -183,7 +183,7 @@ Each writes nothing and says what to run instead.
 | When | It says |
 |---|---|
 | no profile at HEAD | run `proofbound init speckit --owner <name>` or `init openspec`, and commit |
-| a quick task, or another change's task, is active | `proofbound task stop` first |
+| a quick task, or another change's task, is active (not for `--off-limits`, which starts none) | `proofbound task stop` first |
 | a merge or rebase is in progress, or HEAD is detached | finish it, or switch to a branch |
 | the profile reads specs from another folder, or names no owner or sponsor for this one | what the profile says, and that a change there could never be warranted |
 | a name that cannot be claimed (§2) | the rule, and a name that would do |

@@ -34,7 +34,7 @@ paths you gave it ([P14](releases/p14/README.md)). `task check --tests '<command
 test notices ([P15](releases/p15/README.md)), and `proofbound lock add` / `lock check` tell you
 whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
 
-**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira](#jira).
+**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira](#jira) · [no spec tool](#no-spec-tool).
 Every other step is the same.
 
 ## Before you start
@@ -78,7 +78,7 @@ proofbound v0.3.2
 
 ## 2. Set up your repository
 
-Run this once, at the root of your repository. Pick one: OpenSpec, Spec Kit or Jira.
+Run this once, at the root of your repository. Pick one: OpenSpec, Spec Kit, Jira, or no spec tool.
 
 ### OpenSpec
 
@@ -119,6 +119,23 @@ in that tool's format, beside your own specs, and the owner stays as it was.
 Each person who imports stories also needs a Jira token:
 [Once per person](releases/p18/README.md#once-per-person). After step 6,
 [import your first story](releases/p18/README.md#import-a-story).
+
+### No spec tool
+
+Newer than v0.3.2: install Proofbound [from source](../README.md#quick-start-from-source) instead of step 1.
+
+```bash
+proofbound init speckit --owner maya
+```
+
+You write each promise as a sentence, and Proofbound keeps it in Spec Kit's format. You don't need Spec Kit
+installed. After step 6, [make your first promise](releases/p20/README.md#make-a-promise):
+
+```bash
+proofbound promise "An order of 100 items or more costs 10% less"
+```
+
+It asks what the agent must not touch, commits the promise and starts the task.
 
 <a id="what-init-writes-both-tools"></a>
 

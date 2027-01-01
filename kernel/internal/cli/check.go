@@ -168,7 +168,7 @@ func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base st
 	}
 	var warnings []string
 	if commits, err := commitsInRange(ctx, root, baseSHA); err == nil {
-		warnings = agentTicketWarnings(ctx, root, commits)
+		warnings = append(agentTicketWarnings(ctx, root, commits), agentPromiseWarnings(ctx, root, commits)...)
 	}
 	switch {
 	case asJSON:

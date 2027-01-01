@@ -42,3 +42,20 @@ func KitOf(raw []byte) (kit, root string, ok bool) {
 
 // Fenced says which lines are in a code fence, by the rule both readers use.
 func Fenced(lines []string) []bool { return fenceMask(lines) }
+
+// Uncovered says which rule of a profile keeps a change at changePath, with its promises in specPath, from
+// ever being read: "owner" or "sponsor", or "" when both are named (the causes owner-uncovered and
+// sponsor-uncovered). An invalid profile names neither.
+func Uncovered(raw []byte, changePath, specPath string) string {
+	pr, err := parseProfile(raw)
+	if err != nil {
+		return "owner"
+	}
+	if _, ok := firstMatch(pr.Owners, specPath); !ok {
+		return "owner"
+	}
+	if _, ok := firstMatch(pr.Sponsors, changePath); !ok {
+		return "sponsor"
+	}
+	return ""
+}

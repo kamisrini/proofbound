@@ -21,6 +21,9 @@ story, one promise for each acceptance criterion: `FR-001`, `FR-002` for Spec Ki
 `SHOP-123 promise 1`, `SHOP-123 promise 2` for OpenSpec. A promise keeps its number when the ticket is imported
 again. Newer than v0.3.2: [Promises from Jira](releases/p18/README.md).
 
+No spec tool? `proofbound promise "<sentence>"` writes either format from a sentence, and asks what the agent must
+not touch. Newer than v0.3.2: [A promise in plain words](releases/p20/README.md).
+
 ### How Proofbound reads a Spec Kit promise
 
 A promise line is a top-level bullet whose bold part is the id:

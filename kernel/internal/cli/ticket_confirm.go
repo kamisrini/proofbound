@@ -167,7 +167,7 @@ func checkTicketDraft(kit string, d *ticketDraft) error {
 
 // ticketConfirm shows the whole list again, so an edit made to the draft in between is seen, asks
 // once, and writes (CLI-INV-225).
-func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Writer) error {
+func ticketConfirm(ctx context.Context, root string, t ticketArgs, output io.Writer) error {
 	a, err := newAsker(output)
 	if err != nil {
 		return err
@@ -198,7 +198,18 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	if d.Unanswered > 0 {
 		return checkTicketDraft(kit, d)
 	}
+	change := ticketChange(t.key)
+	asked := false
+	var off []string
 	for {
+		// What the agent must not touch is asked once, when the change is new or its files will differ: an
+		// unchanged ticket changes no file of the change (CLI-INV-226, CLI-INV-242).
+		if !asked && ticketMoves(root, kit, d, earlier.record) {
+			if off, err = askOffLimits(ctx, a, root, change, nil); err != nil {
+				return fmt.Errorf("%w; nothing was written", err)
+			}
+			asked = true
+		}
 		sayConfirm(a, kit, d, earlier.parts)
 		got, err := a.choose(fmt.Sprintf("Write these %d promise(s)? [y] yes   [n] no   [e] change the list", len(d.Promises)), "y", "n", "e")
 		if err != nil {
@@ -229,6 +240,15 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
+	if asked {
+		list, now, text, err := offListNow(ctx, root, change, strings.TrimSuffix(strings.TrimSuffix(ticketSpecPath(kit, change), "/spec.md"), "/specs/"+change), off)
+		if err != nil {
+			return fmt.Errorf("%w; nothing was written", err)
+		}
+		if text != now {
+			files = append(files, ticketFile{list, text})
+		}
+	}
 	for _, f := range files {
 		path := filepath.Join(root, filepath.FromSlash(f.path))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -255,7 +275,11 @@ func ticketConfirm(_ context.Context, root string, t ticketArgs, output io.Write
 	if err := os.Remove(filepath.Join(root, filepath.FromSlash(ticketDraftPath(t.key)))); err != nil {
 		return err
 	}
-	change := ticketChange(t.key)
+	if !asked {
+		if line := offUnsaid(ctx, root, change); line != "" {
+			a.say("%s\n", line)
+		}
+	}
 	a.say("\nYou agree to these promises by committing them, before the code:\n  git add %s %s %s\n  git commit -m \"Promises from %s\"\nthen: proofbound task start %s\n", changeDir(root, change), ticketRecordPath(t.key), jiraConfigPath, t.key, change)
 	return a.err
 }
@@ -288,6 +312,21 @@ func sayConfirm(a *asker, kit string, d *ticketDraft, own ticketParts) {
 	if len(d.NotRead) > 0 {
 		a.say("  (%d line(s) of the ticket were not read as a criterion: [e] then [l] lists them)\n", len(d.NotRead))
 	}
+}
+
+// ticketMoves reports whether confirm will change a file of the change: a first import, or a list that is
+// not the spec's.
+func ticketMoves(root, kit string, d *ticketDraft, before ticketRecord) bool {
+	files, err := ticketFiles(root, kit, d, before)
+	if err != nil {
+		return false // confirm says why before it writes anything
+	}
+	for _, f := range files {
+		if raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(f.path))); err != nil || string(raw) != f.text {
+			return true
+		}
+	}
+	return false
 }
 
 type ticketFile struct{ path, text string }

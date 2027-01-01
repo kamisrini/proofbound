@@ -306,6 +306,11 @@ func runTaskCtx(ctx context.Context, root string, ta taskArgs, output io.Writer)
 		if err != nil {
 			return err
 		}
+		if line := offUnsaid(ctx, root, name); line != "" {
+			if _, err := fmt.Fprintln(output, line); err != nil {
+				return err
+			}
+		}
 		return writeNotInForce(ctx, root, []string{name}, output)
 	case "stop":
 		// Say what it did (CLI-INV-140): which task stopped, that none was active, or that a malformed

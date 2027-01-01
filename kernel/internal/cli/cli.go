@@ -70,6 +70,9 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
 	"proofbound init {openspec|speckit} [--owner <name>]",
 	"proofbound init jira --site <name>.atlassian.net [--owner <name>]   # promises from Jira tickets",
+	"proofbound promise \"<sentence>\" [\"<sentence>\" ...] [--name <change>] [--allow '<pattern>' ...] [--not '<pattern>' ...]   # a promise with no spec tool: asks what is off limits, writes, commits, starts the task",
+	"proofbound promise --add <change> \"<sentence>\" [\"<sentence>\" ...] [--not '<pattern>' ...]   # one more promise in a change made this way",
+	"proofbound promise --off-limits <change> [--not '<pattern>' ...]   # say what the agent must not touch, for any change with a spec",
 	"proofbound ticket import <KEY> [--no-ai] [--breaks <change>/<promise>]   # a story's criteria become promises; asks about its comments",
 	"proofbound ticket confirm <KEY>   # write the promises, after one question",
 	"proofbound ticket diff [<KEY>]   # what changed in Jira since the import",
@@ -176,6 +179,7 @@ const (
 	commandSoloLock
 	commandInitJira
 	commandTicket
+	commandPromise
 )
 
 func parseCommand(args []string) command {
@@ -190,6 +194,11 @@ func parseCommand(args []string) command {
 	case len(args) >= 1 && args[0] == "ticket":
 		if _, ok := parseTicket(args); ok {
 			return commandTicket
+		}
+		return commandInvalid
+	case len(args) >= 1 && args[0] == "promise":
+		if _, ok := parsePromise(args); ok {
+			return commandPromise
 		}
 		return commandInvalid
 	case args0(args, "init", "jira"):
@@ -1099,6 +1108,9 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 	case commandTicket:
 		t, _ := parseTicket(args)
 		return runTicket(ctx, root, databaseURL, t, output)
+	case commandPromise:
+		p, _ := parsePromise(args)
+		return runPromise(ctx, root, p, output)
 	case commandReviewSeal:
 		// The tests run before the record is opened (ui-reviewer-spec §1.1, review F2).
 		var ran *sealTestsRun
