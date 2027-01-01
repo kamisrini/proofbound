@@ -73,6 +73,8 @@ type checkJSON struct {
 	Warranted bool            `json:"warranted"`
 	Commits   []checkJSONLine `json:"commits"`
 	Lanes     *laneReport     `json:"lanes,omitempty"`
+	// Warnings change no verdict (CLI-INV-230).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 type checkJSONLine struct {
@@ -164,9 +166,13 @@ func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base st
 			return err
 		}
 	}
+	var warnings []string
+	if commits, err := commitsInRange(ctx, root, baseSHA); err == nil {
+		warnings = agentTicketWarnings(ctx, root, commits)
+	}
 	switch {
 	case asJSON:
-		out := checkJSON{Schema: "proofbound.check.v1", Headline: headline, Warranted: warranted, Commits: []checkJSONLine{}, Lanes: auditLanes(ctx, root, ledger, "HEAD")}
+		out := checkJSON{Warnings: warnings, Schema: "proofbound.check.v1", Headline: headline, Warranted: warranted, Commits: []checkJSONLine{}, Lanes: auditLanes(ctx, root, ledger, "HEAD")}
 		for _, l := range lines {
 			out.Commits = append(out.Commits, checkJSONLine{Commit: l.commit, Claims: l.claims, State: l.state, Reason: l.reason})
 		}
@@ -176,8 +182,18 @@ func checkRangeAs(ctx context.Context, root string, ledger *store.Store, base st
 		}
 	case markdown:
 		err = writeCheckMarkdown(output, headline, lines, drift.String())
+		for _, w := range warnings {
+			if err == nil {
+				_, err = fmt.Fprintf(output, "\n**Warning:** %s\n", mdCell(w))
+			}
+		}
 	default:
 		err = writeCheckPlain(output, headline, lines, drift.String())
+		for _, w := range warnings {
+			if err == nil {
+				_, err = fmt.Fprintf(output, "Warning: %s\n", w)
+			}
+		}
 	}
 	if err != nil {
 		return err

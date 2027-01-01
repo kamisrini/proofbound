@@ -80,6 +80,8 @@ type promiseNote struct {
 	Blocked string `json:"blocked,omitempty"`
 	Change  string `json:"change_link,omitempty"`
 	Review  string `json:"review_link,omitempty"`
+	// BrokenBy are the bug tickets that name this promise (`ticket import --breaks`); it is no state.
+	BrokenBy string `json:"broken_by,omitempty"`
 }
 
 // promiseNotes are the Promise map's notes: a PROVEN promise whose claiming commit does not pass says
@@ -145,6 +147,11 @@ func (s *uiServer) servePromises(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p.Notes = promiseNotes(v, p.Changes)
+	for ref, keys := range brokenByTickets(r.Context(), s.root, v.Report.Head) {
+		n := p.Notes[ref]
+		n.BrokenBy = keys
+		p.Notes[ref] = n
+	}
 	s.renderPage(w, r, "promises.html", p, p)
 }
 

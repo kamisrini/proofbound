@@ -239,8 +239,13 @@ an agent's committer or the spec owner of that change.
 From your spec, read by fixed rules; no AI interprets it. In Spec Kit, each `FR-`, `SC-` or `NFR-` line
 of `spec.md` is one promise; in OpenSpec, each requirement in a change's delta specs is one. The wording
 is kept as written, so a vague line makes a vague promise: the reviewer can mark it Ambiguous or
-Untestable. Proofbound does not read tickets, emails or documents. Details and the accepted formats:
+Untestable. Details and the accepted formats:
 [Promises](promises.md#where-promises-come-from).
+
+Requirements in Jira? `proofbound ticket import` turns a story's acceptance criteria into such a spec, in
+their own words. A promise found only in a comment is added only when you say yes to it. Nothing reads the
+ticket after that: the committed spec is what counts. It is not in v0.3.2.
+[How](releases/p18/README.md). Proofbound reads no other tracker, no emails and no documents.
 
 ## Does Proofbound use AI to decide whether a promise is kept?
 
@@ -250,7 +255,8 @@ reviewed, which parts no test noticed, and whether the code or the promise chang
 Whether a promise is kept is a reviewer's decision.
 
 AI comes in only where you ask for it: the [agent reviewer](quickstart.md#the-agent-reviewer-on-by-default)
-suggests answers when you click it, and the
+suggests answers when you click it, `ticket import` can ask a model which Jira comments hold a promise (it
+asks you first, and you answer each one), and the
 [fast lane](quickstart.md#the-earned-review-fast-lane-optional-off-by-default), off until a person turns
 it on, lets a verifier key answer for small, fully tested changes. The warranty names which reviews were
 the fast lane's.

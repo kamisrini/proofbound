@@ -69,6 +69,12 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound gates {canary|enforce}",
 	"proofbound twin replay [--through <seq>] [--candidate <file>]",
 	"proofbound init {openspec|speckit} [--owner <name>]",
+	"proofbound init jira --site <name>.atlassian.net [--owner <name>]   # promises from Jira tickets",
+	"proofbound ticket import <KEY> [--no-ai] [--breaks <change>/<promise>]   # a story's criteria become promises; asks about its comments",
+	"proofbound ticket confirm <KEY>   # write the promises, after one question",
+	"proofbound ticket diff [<KEY>]   # what changed in Jira since the import",
+	"proofbound ticket report <EPIC-KEY>   # an epic's stories, and which of its own criteria no promise covers",
+	"proofbound ticket cover <EPIC-KEY> <number> <change>/<promise>   # say that a promise covers an epic's criterion",
 	"proofbound review {draft <commit> [--base <ref>]|seal <draft-dir>}   # base: merge-base with origin/HEAD",
 	"proofbound review agent <commit> [--yes]",
 	"proofbound review fast-lane <commit> --sweep-out <file>   # the sweep job: runs the change's tests (sandbox it)",
@@ -168,6 +174,8 @@ const (
 	commandLock
 	commandReportLocks
 	commandSoloLock
+	commandInitJira
+	commandTicket
 )
 
 func parseCommand(args []string) command {
@@ -177,6 +185,16 @@ func parseCommand(args []string) command {
 	case len(args) >= 1 && args[0] == "task":
 		if _, _, ok := parseTask(args); ok {
 			return commandTask
+		}
+		return commandInvalid
+	case len(args) >= 1 && args[0] == "ticket":
+		if _, ok := parseTicket(args); ok {
+			return commandTicket
+		}
+		return commandInvalid
+	case args0(args, "init", "jira"):
+		if _, _, ok := parseInitJira(args); ok {
+			return commandInitJira
 		}
 		return commandInvalid
 	case len(args) >= 1 && args[0] == "hook":
@@ -1075,6 +1093,12 @@ func runCommand(ctx context.Context, cmd command, args []string, root, databaseU
 			owner = args[3]
 		}
 		return initKit(ctx, root, args[1], owner, output)
+	case commandInitJira:
+		site, owner, _ := parseInitJira(args)
+		return initJira(ctx, root, site, owner, output)
+	case commandTicket:
+		t, _ := parseTicket(args)
+		return runTicket(ctx, root, databaseURL, t, output)
 	case commandReviewSeal:
 		// The tests run before the record is opened (ui-reviewer-spec §1.1, review F2).
 		var ran *sealTestsRun

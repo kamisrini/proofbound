@@ -104,13 +104,20 @@ func readAgentConfigAt(ctx context.Context, root, c string) (agentConfig, bool, 
 // it. So an agent can neither change what runs nor turn the reviewer on or off. err is a person's
 // invalid file.
 func agentSettings(ctx context.Context, root, sha string) (cfg agentConfig, ignored string, err error) {
+	cfg, _, ignored, err = agentSettingsFrom(ctx, root, strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1")))
+	return cfg, ignored, err
+}
+
+// agentSettingsFrom is agentSettings' rule over the history that ends at from, itself included, and
+// the commit that set the config ("" when the default applies). `ticket import` asks at HEAD, where
+// there is no reviewed commit to leave out (P18, spec review L1).
+func agentSettingsFrom(ctx context.Context, root, from string) (cfg agentConfig, setBy, ignored string, err error) {
 	def := agentConfig{Enabled: true, BudgetUSD: agentDefaultBudget, TimeoutSeconds: agentDefaultTimeout}
-	parent := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", sha+"^1"))
-	if len(parent) != 40 {
-		return def, "", nil
+	if len(from) != 40 {
+		return def, "", "", nil
 	}
-	// Every commit before sha that added, changed or deleted the file, newest first.
-	for i, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", parent, "--", agentConfigPath)) {
+	// Every commit up to from that added, changed or deleted the file, newest first.
+	for i, c := range strings.Fields(gitOutput(ctx, root, "--literal-pathspecs", "log", "--format=%H", "--end-of-options", from, "--", agentConfigPath)) {
 		if commitHasAgent(ctx, root, c) {
 			if i == 0 {
 				ignored = agentConfigPath + " was last changed by " + c[:12] + ", a commit made by an agent, so it is ignored"
@@ -122,14 +129,14 @@ func agentSettings(ctx context.Context, root, sha string) (cfg agentConfig, igno
 		}
 		cfg, found, err := readAgentConfigAt(ctx, root, c)
 		if !found {
-			return def, ignored, nil // a person deleted it
+			return def, "", ignored, nil // a person deleted it
 		}
-		return cfg, ignored, err
+		return cfg, c, ignored, err
 	}
 	if ignored != "" {
 		ignored += "; no person ever committed one, so the default applies"
 	}
-	return def, ignored, nil
+	return def, "", ignored, nil
 }
 
 // areaQuestion opens the question about a part outside the area, or in an off-limits file.
@@ -172,12 +179,15 @@ func agentProblem(ctx context.Context, root, sha string, on bool) string {
 const agentAnswerJSONSchema = `{"type":"object","additionalProperties":false,"required":["summary","overall","answers"],"properties":{"summary":{"type":"string"},"overall":{"type":"string","enum":["ready","needs_work"]},"answers":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["question","outcome","reason"],"properties":{"question":{"type":"string"},"outcome":{"type":"string"},"reason":{"type":"string"},"plain":{"type":"string"},"see_it":{"type":"object","additionalProperties":false,"required":["start","steps"],"properties":{"start":{"type":"string","maxLength":200},"steps":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object","additionalProperties":false,"required":["do","expect"],"properties":{"do":{"type":"string","maxLength":200},"expect":{"type":"string","maxLength":200}}}}}},"lines":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["path","line"],"properties":{"path":{"type":"string"},"line":{"type":"integer"}}}}}}}}}`
 
 // agentArgv is the command to run: the project's own, or Claude Code headless with no tools.
-func agentArgv(cfg agentConfig) []string {
+func agentArgv(cfg agentConfig) []string { return agentArgvFor(cfg, agentAnswerJSONSchema) }
+
+// agentArgvFor is agentArgv with another answer schema for the default command.
+func agentArgvFor(cfg agentConfig, schema string) []string {
 	if len(cfg.Command) > 0 {
 		return append([]string{}, cfg.Command...)
 	}
 	return []string{"claude", "-p", "--safe-mode", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config",
-		"--json-schema", agentAnswerJSONSchema, "--max-budget-usd", strconv.FormatFloat(cfg.BudgetUSD, 'f', 2, 64)}
+		"--json-schema", schema, "--max-budget-usd", strconv.FormatFloat(cfg.BudgetUSD, 'f', 2, 64)}
 }
 
 // agentQuestion is one question the person answers on the bench, keyed as the form names it.
@@ -390,12 +400,23 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 	return l.Buffer.Write(p)
 }
 
-// parseAgentOutput reads the answer from the agent's stdout: Claude Code's JSON envelope (its
-// structured_output, or its result text), or the answer object itself from any other command.
+// parseAgentOutput reads the answer from the agent's stdout.
 func parseAgentOutput(out []byte) (agentReply, string, float64, error) {
+	var a agentReply
+	model, cost, err := decodeAgentAnswer(out, &a)
+	if err != nil {
+		return agentReply{}, model, cost, err
+	}
+	return a, model, cost, nil
+}
+
+// decodeAgentAnswer decodes the answer object into answer, unknown fields refused, from Claude Code's
+// JSON envelope (its structured_output, or its result text) or from the object itself, as any other
+// command prints it. It returns the model and the cost the envelope names.
+func decodeAgentAnswer(out []byte, answer any) (string, float64, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(bytes.TrimSpace(out), &top); err != nil {
-		return agentReply{}, "", 0, errAgentRun{errors.New("the agent did not answer with a JSON object")}
+		return "", 0, errAgentRun{errors.New("the agent did not answer with a JSON object")}
 	}
 	body, model, cost := out, "", 0.0
 	if t, ok := top["type"]; ok && string(t) == `"result"` {
@@ -408,13 +429,13 @@ func parseAgentOutput(out []byte) (agentReply, string, float64, error) {
 			ModelUsage map[string]json.RawMessage `json:"modelUsage"`
 		}
 		if err := json.Unmarshal(out, &env); err != nil {
-			return agentReply{}, "", 0, errAgentRun{errors.New("the agent's answer is unreadable")}
+			return "", 0, errAgentRun{errors.New("the agent's answer is unreadable")}
 		}
 		if env.IsError || (env.Subtype != "" && env.Subtype != "success") {
 			if env.Result == "" {
 				env.Result = env.Subtype
 			}
-			return agentReply{}, "", env.Cost, errAgentRun{fmt.Errorf("the agent stopped with an error: %s", printableUnit(short(env.Result, 300)))}
+			return "", env.Cost, errAgentRun{fmt.Errorf("the agent stopped with an error: %s", printableUnit(short(env.Result, 300)))}
 		}
 		var models []string
 		for m := range env.ModelUsage {
@@ -430,13 +451,12 @@ func parseAgentOutput(out []byte) (agentReply, string, float64, error) {
 			body = []byte(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(text), "```")))
 		}
 	}
-	var a agentReply
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&a); err != nil {
-		return agentReply{}, model, cost, errAgentRun{fmt.Errorf("the agent's answer is not the expected JSON: %v", err)}
+	if err := dec.Decode(answer); err != nil {
+		return model, cost, errAgentRun{fmt.Errorf("the agent's answer is not the expected JSON: %v", err)}
 	}
-	return a, model, cost, nil
+	return model, cost, nil
 }
 
 // changeAddedLines is every added line of the change view, by path and new line number.

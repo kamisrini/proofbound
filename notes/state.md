@@ -6,9 +6,13 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** ask the owner to approve `docs/plans/p18-jira-promises-spec.md` (draft 3) for code. Both spec
-rounds are used; round 2 is ACCEPTABLE. **No P18 code before that.** When approved: record the approval in
-`CI-jira-promises-build-4c7p73` with its real date (round 2, L11), read `DEF-P18-SPEC-LOW-001`, then build.
+**Exact next action:** have a non-author review the P18 code (the one code round Law 11 allows), fix HIGH and MED
+findings, record LOW ones. Then the owner tries one real story by hand.
+
+**P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
+`proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
+`bash docs/releases/p18/demo-jira.sh` (DEMO PASSED on both formats; `--ask` lets you answer). Tested only against a
+fake Jira, never a live site.
 
 **P18, decided by the owner 2027-01-01:** criteria become promises as worded; a model suggests promises from
 comments and a person answers each, or adds one by hand; an agent-made promise commit warns; the owner is the
@@ -18,7 +22,7 @@ and the pages made from it stay outside this public repository.
 **Blocks any push:** three advisory rows in `docs/gates.md` (lines 45, 48, 49) expired on 2026-12-31, so `make check`
 fails. The owner was asked on 2027-01-01 to move their review dates to 2027-03-31 and has not answered.
 
-**Not pushed:** everything after `3d5173e` (docs, FAQ, P18 drafts); no kernel code among it.
+**Not pushed:** everything after `3d5173e` (docs, FAQ, the P18 spec and its code).
 
 **Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
 pages join the public docs.

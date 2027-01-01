@@ -33,33 +33,17 @@ func parseReportPromises(args []string) (asJSON bool, recheck string, ok bool) {
 // runReportPromises syncs first, as `report agents` does (a failed sync is a printed note, not
 // fatal), computes the promise rule and the code post-pass at HEAD, then prints the report or runs
 // the re-check. The report exits 0 whatever it finds: it is a report, not a gate.
-func runReportPromises(ctx context.Context, root, databaseURL string, args []string, output io.Writer) (resultErr error) {
+func runReportPromises(ctx context.Context, root, databaseURL string, args []string, output io.Writer) error {
 	asJSON, recheck, _ := parseReportPromises(args)
-	var syncErr bytes.Buffer
-	if code := run(ctx, []string{"sync", "all"}, io.Discard, &syncErr); code != 0 {
+	note := output
+	if asJSON {
 		// With --json the note goes nowhere a JSON reader would parse; the report itself is complete.
-		if !asJSON {
-			if _, err := fmt.Fprintf(output, "note: sync failed, so the record may be behind git: %s\n", printableUnit(strings.TrimSpace(syncErr.String()))); err != nil {
-				return err
-			}
-		}
+		note = io.Discard
 	}
-	ledger, err := openStore(ctx, root, databaseURL)
+	head, changes, err := promisesAtHead(ctx, root, databaseURL, note)
 	if err != nil {
 		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
-	events, err := readPromiseEvents(ctx, ledger)
-	if err != nil {
-		return err
-	}
-	head := strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"))
-	if head == "" {
-		return errors.New("report promises: the repository has no commit yet")
-	}
-	changes := computePromises(events)
-	fillWhy(ctx, root, head, changes)
-	fillCodeSince(ctx, root, head, changes)
 	switch {
 	case recheck != "":
 		return recheckPromises(ctx, root, head, changes, recheck, output)
@@ -69,6 +53,34 @@ func runReportPromises(ctx context.Context, root, databaseURL string, args []str
 		return enc.Encode(changes)
 	}
 	return writePromisesReport(output, head, changes)
+}
+
+// promisesAtHead syncs, then computes every promise of the record at HEAD, with why and the code signal.
+// A failed sync is a line on note, not an error.
+func promisesAtHead(ctx context.Context, root, databaseURL string, note io.Writer) (head string, changes []promiseChange, resultErr error) {
+	var syncErr bytes.Buffer
+	if code := run(ctx, []string{"sync", "all"}, io.Discard, &syncErr); code != 0 {
+		if _, err := fmt.Fprintf(note, "note: sync failed, so the record may be behind git: %s\n", printableUnit(strings.TrimSpace(syncErr.String()))); err != nil {
+			return "", nil, err
+		}
+	}
+	ledger, err := openStore(ctx, root, databaseURL)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { resultErr = errors.Join(resultErr, closeStore(ledger)) }()
+	events, err := readPromiseEvents(ctx, ledger)
+	if err != nil {
+		return "", nil, err
+	}
+	head = strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"))
+	if head == "" {
+		return "", nil, errors.New("the repository has no commit yet")
+	}
+	changes = computePromises(events)
+	fillWhy(ctx, root, head, changes)
+	fillCodeSince(ctx, root, head, changes)
+	return head, changes, nil
 }
 
 // promiseStateOrder is the order the count line lists the states in.

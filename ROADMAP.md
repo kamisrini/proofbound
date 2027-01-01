@@ -551,16 +551,16 @@ requirement is met.
 3. One non-author code review, with HIGH and MED findings fixed.
 4. **Payoff (Law 11):** `docs/releases/p17/demo-dossier.sh`, on Spec Kit and OpenSpec, prints DEMO PASSED.
 
-## P18 — Promises from Jira (decided 2026-12-30; draft spec `docs/plans/p18-jira-promises-spec.md`; not started)
+## P18 — Promises from Jira (decided 2026-12-30; owner approved the build 2027-01-01; built, spec draft 3, `docs/plans/p18-jira-promises-spec.md`)
 
 **The problem:** a team that writes its requirements in Jira has to write them again as a spec before
-Proofbound gives it anything. Decision: `VD-p18-jira-promises-2026-12-30`. Intent: `CI-jira-promises-ky5wc2`.
+Proofbound gives it anything. Decision: `VD-p18-jira-promises-2026-12-30`. Intents: `CI-jira-promises-ky5wc2`
+(decision and spec), `CI-jira-promises-build-4c7p73` (build).
 
-**What it does:** a story's acceptance criteria become promises that a person confirms and commits before
-the code. After that nothing differs from OpenSpec or Spec Kit.
+**What it does:** a story's acceptance criteria become promises as worded, a promise found in a comment needs
+a person's yes, and a person commits them before the code. After that nothing differs from OpenSpec or Spec Kit.
 
-**Before code:** one real ticket tried by hand (`DEF-TICKET-WARRANTY-TRIAL-001`), then the owner's approval
-of the spec. **Payoff (Law 11):** `docs/releases/p18/demo-jira.sh` prints DEMO PASSED on both formats.
+Still to come: the reaction of someone who asked for real work (`DEF-TICKET-WARRANTY-TRIAL-001`). **Payoff (Law 11):** `docs/releases/p18/demo-jira.sh` prints DEMO PASSED on both formats.
 
 ## P19 — Off-limits paths (decided 2026-12-30; owner approved the build the same day; built, spec draft 3, `docs/plans/p19-off-limits-paths-spec.md`)
 
