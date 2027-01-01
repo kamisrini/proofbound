@@ -6,8 +6,8 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). The expired
-rows below are the only known block on a push.
+**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). The full gate
+has not run on what was pushed; the expired rows below keep it red.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
@@ -26,10 +26,11 @@ comments and a person answers each, or adds one by hand; an agent-made promise c
 product owner. The ticket trial ran on a simulated backlog; no requester of real work has reacted yet. Its text
 and the pages made from it stay outside this public repository.
 
-**Blocks any push:** three advisory rows in `docs/gates.md` (lines 45, 48, 49) expired on 2026-12-31, so `make check`
+**Keeps the gate red:** three advisory rows in `docs/gates.md` (lines 45, 48, 49) expired on 2026-12-31, so `make check`
 fails. The owner was asked on 2027-01-01 to move their review dates to 2027-03-31 and has not answered.
 
-**Not pushed:** everything after `3d5173e` (docs, FAQ, the P18 spec, its code and the review fixes). The full gate has not run on them.
+**Pushed 2027-01-01:** `main` to `b31d87d`, at the owner's word, without a full gate: P18, its docs and the docs
+reorganization. The full gate has still not run on anything after `3d5173e`.
 
 **Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
 pages join the public docs.
@@ -39,7 +40,7 @@ pages join the public docs.
 one but the author has reviewed those fixes. The LOWs are `DEF-OFF-LIMITS-LOW-001`. Try it:
 `bash docs/releases/p19/demo-off-limits.sh`. It is not in the published v0.3.2.
 
-**Immediate blockers:** the expired rows above, for a push only. Never run a demo or cli tests while `make check` runs (port 55432).
+**Immediate blockers:** the expired rows above, for a green gate. Never run a demo or cli tests while `make check` runs (port 55432).
 
 **Pushed 2026-12-30:** `main` to `3d5173e`, after a full gate there (EXIT 0, 58 minutes with `TMPDIR` in memory).
 
