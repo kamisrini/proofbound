@@ -24,8 +24,9 @@ if P6_TASK1_ROOT="$tmp/repo" bash "$tmp/repo/scripts/p6-task1-close.sh" --check 
 fi
 cp docs/gates.md "$tmp/repo/docs/gates.md"
 
-# Expire the ADVISORY rows (meta-tax + detector-power, both dated 2026-12-31) and confirm rejection.
-sed -i 's/2026-12-31/2026-01-01/' "$tmp/repo/docs/gates.md"
+# Expire the ADVISORY rows, whatever their review date is, and confirm rejection.
+sed -i -E '/\| ADVISORY/s/\| 20[0-9]{2}-[0-9]{2}-[0-9]{2}/| 2026-01-01/' "$tmp/repo/docs/gates.md"
+cmp -s docs/gates.md "$tmp/repo/docs/gates.md" && { echo 'no advisory row was expired' >&2; exit 1; }
 if P6_TASK1_ROOT="$tmp/repo" bash "$tmp/repo/scripts/p6-task1-close.sh" --check >/dev/null 2>&1; then
   echo 'expired advisory was accepted' >&2
   exit 1
