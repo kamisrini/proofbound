@@ -27,7 +27,7 @@ and the pages made from it stay outside this public repository.
 **Blocks any push:** three advisory rows in `docs/gates.md` (lines 45, 48, 49) expired on 2026-12-31, so `make check`
 fails. The owner was asked on 2027-01-01 to move their review dates to 2027-03-31 and has not answered.
 
-**Not pushed:** everything after `3d5173e` (docs, FAQ, the P18 spec and its code).
+**Not pushed:** everything after `3d5173e` (docs, FAQ, the P18 spec, its code and the review fixes). The full gate has not run on them.
 
 **Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
 pages join the public docs.
