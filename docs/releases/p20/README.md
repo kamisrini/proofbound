@@ -90,6 +90,11 @@ command to hand to you. It can suggest off-limits paths with `--not`; you are st
 The answer is committed with the promise, so it holds from the first code commit. Claude Code refuses an agent's
 edit to those files, and a review names any change to one, however it was made.
 
+**What is off limits stays so until a person lifts it.** If an agent's commit removes a path from the list, or
+deletes the whole change, the path is still off limits. That also holds when you make a new change with the same
+name: the last question shows it under `kept from an earlier change of this name`. To lift one, edit
+`off-limits.paths` and commit it yourself.
+
 It is for this change only. Put what no change may touch in the project's list once:
 [Off-limits paths](../p19/README.md).
 
@@ -116,6 +121,7 @@ proofbound promise --off-limits add-csv-export
 | `… the list is empty` | there is a file, but no answer in it |
 | `… a list came with the work and does not cover it` | it was committed together with the code, too late for it |
 | `… no list` | nobody answered before this work |
+| `…; not there yet for 1 of these 2 commits` | nothing was off limits yet when the first of them was made |
 
 "By an agent" after the commit means an agent changed the list last. No line changes a verdict, and a missing answer
 blocks nothing.
@@ -142,6 +148,7 @@ the spec file and commit it.
 | `… exists already` | Add to that change with `--add`, or give another `--name`. |
 | `cannot name a change a commit claims` | Use `a` to `z`, `0` to `9` and single hyphens. |
 | `these files of … differ from the last commit` | Someone edited that change. Look at the edit, then commit or undo it. |
+| `… while you were answering` | The change, its lists or the branch moved while the question was open, perhaps by an agent. Nothing was written. Run the command again to see it as it is now. Work in other files doesn't cause this. |
 | `git did not make the commit` | A hook or signing failed. Fix the cause, then run the commands it prints. |
 | `is not what you agreed to` | A git hook changed the files while committing. It shows both versions; keep the commit or undo it. |
 | `commit the spec first` | `--off-limits` needs the spec in git before the answer. |

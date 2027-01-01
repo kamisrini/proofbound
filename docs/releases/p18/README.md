@@ -111,8 +111,9 @@ It may be a new promise:
 [agent reviewer](../../quickstart.md#the-agent-reviewer-on-by-default).
 
 **2. `confirm`** first asks what the agent must not touch for this story. Type paths, then `done`, or `none`. The
-answer is saved with the promises: [how it works](../p20/README.md#what-the-agent-must-not-touch). Then it shows the
-whole list and asks once before it writes:
+answer is saved with the promises: [how it works](../p20/README.md#what-the-agent-must-not-touch). If you confirm a changed
+story, it first shows the paths already named, committed or not, and they stay. Then it shows the whole list and
+asks once before it writes:
 
 ```text
 Write these 3 promise(s)? [y] yes   [n] no   [e] change the list
@@ -212,6 +213,8 @@ Nothing is written to your spec in any of these cases.
 | `git does not ignore .proofbound/drafts/…` | Add the line it names to `.gitignore`. |
 | `… exists and no ticket record explains it` | A spec with that name is already there and didn't come from Jira. Rename it, or keep using it without the import. |
 | `… changed since this draft was made` | Someone edited the spec or the ticket record after `import`. Run `import` again. |
+| `… changed while you were answering` | Someone, perhaps an agent, edited the spec while the question was open. Look at the edit, then run `import` again. |
+| `… is invalid: …; fix that line first` | A line in an off-limits list can't be read. Correct it, then run `confirm` again. |
 | `… has moved: it is now …` | The story has a new key. Import that one. |
 
 ## What it does not do

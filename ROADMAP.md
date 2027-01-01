@@ -581,7 +581,7 @@ Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq`.
 **What it does:** `proofbound promise "<sentence>"` writes, commits and starts a change. It always asks what the
 agent must not touch; "none" is an answer, and it is kept in git.
 
-**Payoff (Law 11):** `docs/releases/p20/demo-promise.sh`, prints DEMO PASSED on both formats. Code review next; not in a release.
+**Payoff (Law 11):** `docs/releases/p20/demo-promise.sh`, prints DEMO PASSED on both formats. Code review used (1 of 1), its HIGH and MED fixed; not in a release.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
