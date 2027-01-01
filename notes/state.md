@@ -9,8 +9,9 @@ As of: 2027-01-01
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
 else blocks it.
 
-**P20, a promise in plain words: approved by the owner 2027-01-01, spec draft 2** (`docs/plans/p20-plain-promise-spec.md`,
-`VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). Next for the agent: spec review round 1 of 2 (Law 11), answer HIGH and MED, then build. The
+**P20, a promise in plain words: approved by the owner 2027-01-01, spec draft 3** (`docs/plans/p20-plain-promise-spec.md`,
+`VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). Round 1 (2 HIGH, 7 MED) is
+answered in draft 3. Next for the agent: round 2 of 2 (Law 11), answer HIGH and MED, then build. The
 owner's addition: what the agent must not touch is asked for every change, and may be none.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and

@@ -1,8 +1,9 @@
 # Spec: a promise in plain words (P20)
 
-**Status:** draft 2, 2027-01-01. The owner approved draft 1 with both recommendations (§8) and one change: what
-the agent must not touch is asked every time, and "none" is an answer (§3). Not reviewed yet; code follows the
-review. Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3). Contract rows are numbered when the
+**Status:** draft 3, 2027-01-01. The owner approved draft 1 with both recommendations (§8) and one change: what
+the agent must not touch is asked every time, and "none" is an answer (§3). Round 1 of 2
+(`docs/verification/verdicts/p20-spec-round1-1c389bb.md`: 2 HIGH, 7 MED, 11 LOW) is answered here (§9);
+the LOW are `DEF-P20-SPEC-LOW-001`, to be read before building. Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3). Contract rows are numbered when the
 draft is settled.
 
 **Builds on:** the promise formats ([promises.md](../promises.md)), the sdd profile and its owners, tasks
@@ -61,16 +62,26 @@ A hidden or control character is refused, as in P18. Before anything is written 
 memory with the reader `sync` uses. Unless that gives exactly these promises, it refuses and writes nothing.
 
 **The name.** Without `--name`: the first five words, lower case, other characters than `a-z` and `0-9` turned
-into single hyphens. If nothing is left (a sentence in another script), it asks for `--name`. A name that
-exists, in either folder or the archive, is refused, naming `--add` and `--name`; it never picks `-2` by itself.
+into single hyphens. If that leaves less than two characters, it asks for `--name`. A name, given or made, must
+be one a commit can claim and the record can bind: `a-z`, `0-9` and single hyphens, 2 to 100 characters, starting
+and ending with a letter or digit, and not `archive`. So `Order_V2` and `a--b` are refused before anything is
+written. A name that exists, in either folder or the archive, is refused, naming `--add` and `--name`; it never
+picks `-2` by itself.
 
 **The allowed paths.** `--allow` writes the change's `scope.paths`, by that file's own rules. Without it there is
 no such file, the question says "May change: anything not off limits", and nothing else differs from today.
 
-**Adding to a change.** `--add` appends with the next number, above the highest that change's spec ever had in
-any commit on this branch or has now, so a removed promise's number is not used again. Other text stays byte
-for byte. An existing review no longer covers the change, as with any edit; the question says so. Rewording
-and removing are done in the file.
+**Adding to a change.** `--add` works on a change this command made: its spec holds the `proofbound:promise`
+line (below) and, on OpenSpec, its only section is the ADDED one this command wrote. Any other is refused, saying
+where to add the promise instead: an imported one through `ticket import`, whose record keeps its own numbers, and
+one written by hand or by a tool in its own file.
+- It takes the next number, above the highest that spec ever had in any commit on this branch or has now.
+  Other text stays byte for byte.
+- **Nothing unseen is committed.** When any file in the change's folder differs from HEAD, staged, unstaged or
+  untracked, `--add` refuses and names it. Otherwise a promise reworded in the file by someone else would go in
+  under this person's yes.
+- An existing review no longer covers the change, as with any edit; the question says so. Rewording and removing
+  are done in the file.
 
 **The format** is the profile's:
 
@@ -86,15 +97,18 @@ coding agent does, it writes nothing and prints the same command for the person 
 propose the words, and a person says yes. This is a speed bump, not proof: an agent can drive a terminal.
 
 **The commit.** It holds only these files; other staged work stays staged and out of it. It is made under the
-person's own git identity, with the repository's hooks and signing. If git refuses it, the files stay, no task
+person's own git identity, with the repository's hooks and signing. A hook may rewrite files, so afterwards each
+file in the commit is compared with what was agreed. If one differs, no task is started: it shows both wordings,
+says the commit holds words nobody agreed to, and leaves the commit for the person to keep or undo. If git refuses it, the files stay, no task
 is started, and the commands to finish by hand are printed.
 
 **Work already begun.** If code files have uncommitted changes, the question says so and names up to five: the
 promise will come before their commit, but not before the work. It does not refuse.
 
 **An agent's hand in it.** The spec carries one comment line, `<!-- proofbound:promise -->`. A commit that names
-an agent and changes a folder with that line gets the warning P18 gives imported promises (CLI-INV-230). It
-changes no verdict.
+an agent and changes a folder that holds that line before or after it gets the warning P18 gives imported promises
+(CLI-INV-230). So does one that changes an `off-limits.paths` holding `proofbound:asked` before or after. Neither
+changes a verdict.
 
 ## 3. What must the agent not touch
 
@@ -123,15 +137,36 @@ a change needs, but they usually know what must stay alone. There may be nothing
 
 | Way | What happens |
 |---|---|
-| `ticket confirm` (P18) | asks the same question before its own, and writes the same file. Importing again shows the present answer and asks only whether it still holds |
+| `ticket confirm` (P18), first import | asks the same question before its own, and writes the same file |
+| `ticket confirm`, importing again | when the ticket changed: shows the present answer, if any, and asks for more, as `--add` does. When it did not change: asks nothing and writes nothing, as today (CLI-INV-226); if no answer is on record, it prints `task start`'s line |
 | A spec written by hand, or by Spec Kit or OpenSpec | `task start` never asks, since agents run it. When the change has no `off-limits.paths` at HEAD, it prints one line: nobody has said what must stay untouched, and `proofbound promise --off-limits <change>` asks |
 | A Quick Task | `--allow`, `--not` or `--observe` is its answer, as today |
 
-`proofbound promise --off-limits <change>` asks only this question, and commits only that file.
+**`proofbound promise --off-limits <change>`** asks only this question, and commits only that file, for any
+change, whoever wrote its spec.
+- **The spec must be at HEAD first,** readable, with its promises. Otherwise it refuses and says to commit the spec:
+  this file alone would put the change's folder in git, and audit control C7 would then take a spec written with the
+  code for one agreed before it. For a spec not yet committed, `task start`'s line says "commit the spec, then …".
+- It refuses when `off-limits.paths` in the folder differs from HEAD, as `--add` does.
+- **It covers only what comes after.** When commits already claim the change, the question says how many, and that
+  the answer does not apply to them.
+- It says that an existing review no longer covers the change.
 
-**What a reviewer sees.** `review draft`, the Review bench and the agent reviewer's input show one line: the
-change's off-limits patterns, "none beyond the project's list (asked)", or "never asked". It changes no verdict, and
-a missing answer blocks nothing: older changes have none.
+**What a reviewer sees.** `review draft`, the Review bench and the agent reviewer's input show one line. It says what
+the file says and who committed it, never that a person answered: an agent can write the file too.
+
+| In force for the work under review | The line |
+|---|---|
+| patterns of this change | "off limits for this change: app.conf (list last changed in 1a2b3c4)" |
+| no pattern, and the list says `none` | "off limits for this change: the list says none (last changed in 1a2b3c4)" |
+| no pattern, and a list without the mark | "off limits for this change: the list is empty (last changed in 1a2b3c4)" |
+| no list | "off limits for this change: no list" |
+
+When that commit names an agent, the line adds "by an agent". "In force" is P19 §2's answer for the same work: a
+commit's first parent, and for a whole change the base and every covered commit's first parent. So a pattern an
+agent dropped still shows. When the list at the reviewed commit holds an answer that was not there for some of the
+work, the line adds "added after 2 of these 3 commits". It changes no verdict, and a missing list blocks nothing:
+older changes have none.
 
 ## 4. Refusals
 
@@ -142,14 +177,20 @@ Each writes nothing and says what to run instead.
 | no profile at HEAD | run `proofbound init speckit --owner <name>` or `init openspec`, and commit |
 | a quick task, or another change's task, is active | `proofbound task stop` first |
 | a merge or rebase is in progress, or HEAD is detached | finish it, or switch to a branch |
+| the profile reads specs from another folder, or names no owner or sponsor for this one | what the profile says, and that a change there could never be warranted |
+| a name that cannot be claimed (§2) | the rule, and a name that would do |
+| `--add` or `--off-limits` on a change with uncommitted edits | which files; commit or undo them first |
+| `--off-limits` on a spec that is not at HEAD | commit the spec first |
 | the specs folder is ignored by git | the line that ignores it |
-| `--add` names no change, an archived one, or a spec that can't be read | which, and the cause |
+| `--add` names no change, an archived one, one this command did not make, or a spec that can't be read | which, and where to add the promise instead |
 
 ## 5. What changes elsewhere
 
 - The hint when an agent edits with no task, and no change has a spec (CLI-INV-100), names this command beside
   writing the spec by hand.
 - The agents block `init` writes says to propose the words with this command and let the person run it.
+- **Amended in P18:** CLI-INV-225, `ticket confirm` asks the off-limits question and then its own, where it asked
+  once; its draft test 3 likewise. CLI-INV-226 stands: an unchanged ticket changes no file. CLI-INV-230 covers the two marks above.
 - The quick start gets "No spec tool" as a fourth choice; the FAQ answer on teams without one is shortened.
 
 ## 6. Tests (to derive)
@@ -160,9 +201,13 @@ Each has a control that must fail.
 2. The spec commit comes before the code commit and holds only the named files, with other files staged.
 3. Input that is not a terminal writes nothing and prints a command that, pasted into a shell, gives the same
    words, for sentences with quotes, `$`, backticks and `!`.
-4. A failing pre-commit hook leaves the files, no task and the commands to finish.
-5. `--add` never reuses a number removed in an earlier commit, and keeps hand-written text byte for byte.
-6. An existing name is refused in each folder and in the archive. Non-Latin words ask for `--name`.
+4. A failing pre-commit hook leaves the files, no task and the commands to finish. One that rewrites the promise
+   and succeeds starts no task and shows both wordings; one that rewrites nothing is the control.
+5. `--add` never reuses a number removed in an earlier commit, and keeps hand-written text byte for byte. With an
+   uncommitted rewording of FR-001 in the file, staged or not, it refuses and HEAD does not move. It refuses an
+   imported change, a hand-written one, and an OpenSpec delta with a REMOVED section.
+6. An existing name is refused in each folder and in the archive. Non-Latin words ask for `--name`. `Order_V2`, `a`,
+   `a--b` and `archive` are refused with nothing written. Every name accepted is bound by the git connector and read by `sync`.
 7. `--allow` gives the same `scope.paths` result as the file written by hand.
 8. Each refusal in §4 leaves the tree, index and task as they were.
 9. A commit that names an agent and changes the promise warns in `check`; the verdict is the same.
@@ -170,8 +215,13 @@ Each has a control that must fail.
     not `--not`, not end of input. `none` writes the marker and no pattern.
 11. A pattern typed here refuses an agent's edit and is named at review, with no other commit in between.
 12. `task start` on a hand-written spec prints the line once the file is missing at HEAD, and not when it is there.
-    The three review lines each appear for their own case, and no verdict differs between them.
-13. Importing a ticket again keeps the answer; an unchanged one leaves the file byte for byte as it was.
+    The four review lines each appear for their own case, and no verdict differs between them. An agent's commit that
+    replaces `app.conf` with `none` still shows app.conf, and "by an agent"; `check` warns.
+13. A changed ticket imported again keeps the answer. An unchanged one, imported before or after P20, changes no file
+    and no digest.
+14. `--off-limits` on an untracked spec is refused and C7 still reports a spec committed with its code; on a committed
+    one it commits one file. After a commit that changed app.conf, the answer `app.conf` shows "added after 1 of these 1 commits".
+15. A profile with another root, and one whose owners do not cover the folder, are refused before anything is written.
 
 **Payoff (Law 11):** `docs/releases/p20/demo-promise.sh` takes one sentence to a warranty that is VALID in a fresh
 clone, on both formats, and is typed by hand in the guide.
@@ -190,3 +240,18 @@ clone, on both formats, and is typed by hand in the guide.
    git first; here it is a sentence just typed, and a forgotten commit is the likeliest mistake.
 2. `--allow` is optional: people often do not know the files at the start.
 3. What must not be touched is always asked, and may be none.
+
+## 9. Round 1, answered
+
+| Finding | Answer |
+|---|---|
+| H1 `--add` commits an edit nobody saw | §2, nothing unseen is committed; test 5 |
+| H2 `--off-limits` makes C7 pass falsely | §3, the spec must be at HEAD first; test 14 |
+| M1 "(asked)" when nobody was | §3, what a reviewer sees; §2, an agent's hand in it; test 12 |
+| M2 an answer after the code | §3, it covers only what comes after, and the line; test 14 |
+| M3 `--add` breaks a ticket | §2, refused for an imported change; test 5 |
+| M4 `--add` on other OpenSpec changes | §2, only changes this command made; test 5 |
+| M5 an unchanged ticket changed the folder | §3, importing again; §5, what is amended; test 13 |
+| M6 names and profiles that can't be warranted | §2, the name; §4; tests 6, 15 |
+| M7 a hook rewrites the words | §2, the commit; test 4 |
+| L1 to L11 | recorded, left (`DEF-P20-SPEC-LOW-001`) |
