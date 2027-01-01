@@ -9,9 +9,9 @@ As of: 2027-01-01
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
 else blocks it.
 
-**P20, a promise in plain words: draft 1 spec, waits for the owner** (`docs/plans/p20-plain-promise-spec.md`).
-`proofbound promise "<sentence>"` would write, commit and start a change for teams with no spec tool. Two
-questions in its §7. No code, decision record or intent until approved; no review round used.
+**P20, a promise in plain words: approved by the owner 2027-01-01, spec draft 2** (`docs/plans/p20-plain-promise-spec.md`,
+`VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). Next for the agent: spec review round 1 of 2 (Law 11), answer HIGH and MED, then build. The
+owner's addition: what the agent must not touch is asked for every change, and may be none.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:
