@@ -2,7 +2,7 @@
 
 **Proofbound is a warranty layer for code written by AI agents.**
 
-**[Quick start](docs/quickstart.md)** (set it up on your OpenSpec or Spec Kit project) · **[Docs](docs/README.md)** · [Agent demo](docs/releases/r3/DEMO-AGENT.md) · [FAQ](docs/faq.md)
+**[Quick start](docs/quickstart.md)** (set it up on your OpenSpec or Spec Kit project, or [with Jira](docs/quickstart.md#jira)) · **[Docs](docs/README.md)** · [Agent demo](docs/releases/r3/DEMO-AGENT.md) · [FAQ](docs/faq.md)
 
 On this page: [Try it on your own repository, with no setup](#try-it-on-your-own-repository-with-no-setup) · [Install](#install) · [You don't have to trust the agent](#you-dont-have-to-trust-the-agent) · [Why agents change the problem](#why-agents-change-the-problem) · [How it works](#how-it-works) · [Documentation for EU software laws](#documentation-for-eu-software-laws) · [Project status](#project-status) · [Quick start (from source)](#quick-start-from-source) · [Contributing](#contributing)
 

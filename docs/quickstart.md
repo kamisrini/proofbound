@@ -34,15 +34,16 @@ paths you gave it ([P14](releases/p14/README.md)). `task check --tests '<command
 test notices ([P15](releases/p15/README.md)), and `proofbound lock add` / `lock check` tell you
 whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
 
-**Choose your spec tool:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit). Every other step is the same
-for both.
+**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira](#jira).
+Every other step is the same.
 
 ## Before you start
 
 - **Linux or macOS.** On Windows, use WSL, or see the Windows note in step 1.
 - **git**, and a **GitHub** repository if you want the pull-request check.
 - **Your project already writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
-  [Spec Kit](https://github.com/github/spec-kit). If it doesn't yet, set that tool up first.
+  [Spec Kit](https://github.com/github/spec-kit), **or keeps its requirements in Jira Cloud**. With Jira you need
+  neither tool. With none of the three, set up OpenSpec or Spec Kit first.
 - **Port 55432 free**, or your own PostgreSQL (see step 1).
 - **On your main branch, with nothing unmerged.** Do steps 2 to 4 on `main` and push them there
   before your next pull request. A pull request is checked from `main` forward: code commits made
@@ -77,7 +78,7 @@ proofbound v0.3.2
 
 ## 2. Set up your repository
 
-Run this once, at the root of your repository. Pick your spec tool.
+Run this once, at the root of your repository. Pick one: OpenSpec, Spec Kit or Jira.
 
 ### OpenSpec
 
@@ -99,7 +100,29 @@ name, for example `001-csv-export`. Proofbound warrants each **promise** in a sp
 or `NFR-` line); how it reads them, and how a piece of work claims only some, is in
 [Promises](promises.md).
 
-### What `init` writes (both tools)
+### Jira
+
+Newer than v0.3.2: install Proofbound [from source](../README.md#quick-start-from-source) instead of step 1.
+Jira Cloud only.
+
+```bash
+proofbound init jira --site yourcompany.atlassian.net --owner maya
+```
+
+Proofbound turns a story's acceptance criteria into promises and writes them as a Spec Kit spec, in
+`specs/shop-123/`. You don't need Spec Kit installed. A task name is the story's key in lower case, for example
+`shop-123`. The owner is whoever decides what is promised, usually the product owner.
+
+**Already using OpenSpec or Spec Kit?** Run that tool's `init` first, then `init jira`. Stories are then written
+in that tool's format, beside your own specs, and the owner stays as it was.
+
+Each person who imports stories also needs a Jira token:
+[Once per person](releases/p18/README.md#once-per-person). After step 6,
+[import your first story](releases/p18/README.md#import-a-story).
+
+<a id="what-init-writes-both-tools"></a>
+
+### What `init` writes
 
 ```text
 wrote .proofbound/sdd-profile.json
@@ -121,6 +144,7 @@ wrote .github/workflows/proofbound.yml
 | `.claude/agents/proofbound-reviewer.md` | An optional Claude Code reviewer subagent. |
 | `.git/hooks/commit-msg`, `prepare-commit-msg` | Add the spec claim to your commits and refuse code commits without one. These live in your clone, not in git (see step 5). |
 | `.github/workflows/proofbound.yml` | The pull-request check. |
+| `.proofbound/jira.json` | Only with `init jira`: your Jira site, and where a story's criteria are. |
 
 `init` is safe to run again: it leaves existing files alone (`exists`, `unchanged`).
 
@@ -140,6 +164,8 @@ wrote .github/workflows/proofbound.yml
 git add .proofbound/sdd-profile.json .gitignore AGENTS.md .claude .github
 git commit -m "add proofbound"
 ```
+
+With Jira, also `git add .proofbound/jira.json` before the commit.
 
 If you pasted the section into another file (such as `CLAUDE.md`), `git add` it too, in this same
 commit: a later change to an agent's instructions needs a spec claim.
@@ -249,8 +275,6 @@ That's it: Proofbound is set up.
 - **Fence each change.** Add a `scope.paths` file to a change's folder (`openspec/changes/<change>/` or
   `specs/<feature>/`), one file pattern per line, before the work starts. The Claude Code hook then
   refuses agent edits outside it, and every line changed outside it is named in review.
-- **Start from Jira.** If your requirements are Jira Cloud stories, turn one into promises instead of writing a
-  spec. Newer than v0.3.2: for now it needs a build from source. [How](releases/p18/README.md#set-it-up).
 - **Say what is off limits.** List what no change may touch without a person's decision, such as
   `src/payments/**`, in `.proofbound/off-limits.paths`, once for the project, and commit it yourself.
   Newer than v0.3.2: for now it needs a build from source. [How](releases/p19/README.md).

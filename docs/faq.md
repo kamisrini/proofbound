@@ -11,6 +11,7 @@ Short answers, each linking to where the detail lives.
 - [Can I use Proofbound without a spec, `init` or keys?](#can-i-use-proofbound-without-a-spec-init-or-keys)
 - [My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?](#my-project-already-uses-spec-kit-or-openspec-do-i-still-run-proofbound-init-speckit)
 - [Does everything work on OpenSpec as well as Spec Kit?](#does-everything-work-on-openspec-as-well-as-spec-kit)
+- [My requirements are in Jira. Do I still need Spec Kit or OpenSpec?](#my-requirements-are-in-jira-do-i-still-need-spec-kit-or-openspec)
 - [Isn't git already a ledger? What does Proofbound add?](#isnt-git-already-a-ledger-what-does-proofbound-add)
 
 **[Specs and promises](#specs-and-promises)**
@@ -141,6 +142,14 @@ promise-shaped line it cannot read, only for a Spec Kit change.
 
 Each P8 to P13 demo runs on either tool: add `PROOFBOUND_DEMO_KIT=openspec` before its command (for
 example [the behavior-lock demo](releases/p13/README.md)). Other spec tools are not supported.
+
+### My requirements are in Jira. Do I still need Spec Kit or OpenSpec?
+
+No. `proofbound init jira` sets the repository up on its own, and `ticket import` and `ticket confirm` write each
+story's promises as a Spec Kit spec for you, without Spec Kit installed. If you already use OpenSpec or Spec Kit,
+keep it: stories are written in that tool's format, beside your own specs. After that, tasks, reviews and
+warranties work the same. Jira Cloud only, and not in v0.3.2.
+[Quick start: Jira](quickstart.md#jira).
 
 ### Isn't git already a ledger? What does Proofbound add?
 

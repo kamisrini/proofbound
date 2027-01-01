@@ -20,8 +20,8 @@ a spec, it tells you whether someone other than the agent and its author has che
 that spec, what the change touched outside the spec's area, and whether its tests notice when its code
 is undone, and it gives you a signed file that proves it.
 
-**Set up first:** the [quick start](../../quickstart.md) installs the CLI and sets up your OpenSpec or
-Spec Kit repository in about 5 minutes. This page starts where it ends. All documentation:
+**Set up first:** the [quick start](../../quickstart.md) installs the CLI and sets up your repository for
+OpenSpec, Spec Kit or Jira in about 5 minutes. This page starts where it ends. All documentation:
 [docs home](../../README.md). To see everything on one agent's change first, follow the
 [agent demo](../r3/DEMO-AGENT.md).
 
@@ -127,6 +127,10 @@ Nothing is printed. A spec needs no claim to commit.
 
 **With OpenSpec,** write the change as usual under `openspec/changes/<name>/` (its proposal, tasks and
 spec deltas), and use that folder's name wherever this page says `001-csv-export`.
+
+**With Jira** (newer than v0.3.2), don't write the spec: run `proofbound ticket import SHOP-123` and
+`proofbound ticket confirm SHOP-123`, commit what it writes, and use `shop-123` wherever this page says
+`001-csv-export`. [How](../p18/README.md#import-a-story).
 
 **Why it matters.** The spec is committed **before** the code, so what the code promises is on record
 before anyone writes it, and a later commit cannot quietly change what it was measured against.

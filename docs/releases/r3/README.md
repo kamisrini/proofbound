@@ -20,7 +20,8 @@ older releases' pages are linked at the bottom as history.
 ## 1. Install and set up
 
 Follow the [quick start](../../quickstart.md): install the CLI and set up your OpenSpec or Spec Kit
-repository in about 5 minutes.
+repository in about 5 minutes. Requirements in Jira? Use its [Jira section](../../quickstart.md#jira) (not in
+v0.3.2: needs a build from source).
 
 ## 2. Use it on your repository
 

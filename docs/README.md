@@ -17,12 +17,13 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 |---|---|
 | Check an agent's work alone, in any git repository, with no setup | [Quick Task and Scope Report](releases/p14/README.md) |
 | Set Proofbound up on an OpenSpec or Spec Kit project (about 5 minutes) | **[Quick start](quickstart.md)** |
+| Set it up when your requirements are in Jira † | **[Quick start: Jira](quickstart.md#jira)** |
 | Take one change from a task to a signed warranty, after setup | **[Your first warranty](releases/mvp/QUICKSTART.md)** |
 | See it catch an agent before you install anything in your own project (about 15 minutes) | [Agent demo](releases/r3/DEMO-AGENT.md) |
 
 ## Guides by task
 
-Guides marked † are newer than v0.3.2 and need a
+Entries marked † are newer than v0.3.2 and need a
 [build from source](../README.md#quick-start-from-source). For the same list with each command, see
 [all features](releases/r3/README.md#3-what-you-can-do).
 
@@ -114,7 +115,7 @@ The [FAQ](faq.md) lists every question at the top, in these groups:
 
 | Topic | In the FAQ |
 |---|---|
-| Windows or WSL, no spec, Spec Kit and OpenSpec, what it adds to git | [Getting started](faq.md#getting-started) |
+| Windows or WSL, no spec, Spec Kit, OpenSpec and Jira, what it adds to git | [Getting started](faq.md#getting-started) |
 | Where promises come from, Jira and your token, part of a spec, what a claim is checked for | [Specs and promises](faq.md#specs-and-promises) |
 | Why start a task, lines outside the area, locks | [Working with agents](faq.md#working-with-agents) |
 | The three roles, team setup, working alone, committed `.proofbound/` files | [Teams and roles](faq.md#teams-and-roles) |
