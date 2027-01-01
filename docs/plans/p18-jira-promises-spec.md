@@ -173,7 +173,12 @@ promises by hand, in a private local repository; no ticket text is kept here.
 - **Point 3:** two or three promises a story is a workable size for one change.
 - **New: levels above a story carry criteria of their own**, and some were in no story. §6's epic report must
   list the parents' criteria and let a person mark which story covers each; it must not infer it.
-- **Not settled:** points 4 to 6, and the reaction of the person who asked, since no story is finished.
+- **New, from a second version with simulated finished stories: comments carry decisions that change what
+  was promised** (what a word covers, a safety rule, a retry rule), and none reached the criteria. §4 copies
+  no comments and §3 reads none. Import should say how many comments it did not read and ask the person
+  whether any changes a promise; whether the agent draft may read them is open.
+- **Not settled:** points 4 to 6, and the reaction of a person who asked for real work: the finished
+  stories are simulated.
 
 ## 11. Later, not in this spec
 
