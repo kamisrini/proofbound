@@ -34,6 +34,11 @@ Rejected:
   path for the same data.
 - **Turning tickets into promises with no confirmation.** A guess nobody agreed to would be warranted.
 
+**Amended 2027-01-01** (owner): point 3 is narrowed. Acceptance criteria become promises as worded, with no
+confirmation of each, because the team agreed to them when the ticket was written. A model reads the
+comments and suggests what looks like a promise or a change to one; a person answers each suggestion, and can
+add a promise by hand. The person still makes the commit that records the list.
+
 **Consequences:** A team on Jira can reach a warranty without learning a spec format. The accepted costs:
 - Proofbound holds a credential for the first time beside GitHub's, and talks to a service each company
   sets up differently.

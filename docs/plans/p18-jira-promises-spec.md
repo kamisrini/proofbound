@@ -50,7 +50,7 @@ proofbound ticket report <EPIC-KEY>
 - **`ticket import`** reads the story and writes a draft under `.proofbound/drafts/`, which git ignores.
   It writes nothing in the specs folder.
 - **`ticket confirm`** turns the edited draft into the spec files (§4) and prints the `git add` and
-  `git commit` to run. It refuses while an item is undecided.
+  `git commit` to run. It refuses while a suggestion from a comment has no answer (§3).
 - **`ticket diff`** compares the ticket now with what was imported (§5).
 - **`ticket report`** rolls an epic up (§6).
 
@@ -89,11 +89,25 @@ changes a promise.
 **Adding one by hand.** With or without a model, the person can add a promise at any point before confirming.
 This is the way to record something agreed in a meeting or an e-mail.
 
-**Confirming.** Each draft item is `keep`, `reword`, `drop` (with a reason) or `undecided`, and every item
-starts as `undecided`. A person's edit of the draft decides. A dropped criterion is written into the spec
-under "Not promised", with its reason, so that what was left out is on record too. A refused suggestion is
-only counted: writing it out would copy a comment into the repository. Any wording can be changed before it
-is saved; where even that is too confidential, the repository should not use the import.
+**What needs an answer.** Only what came from comments (owner, 2027-01-01). The criteria were agreed when the
+ticket was written, so each is a promise as worded, with nothing to click.
+
+| Item | Needs an answer? |
+|---|---|
+| A criterion | No. It is listed, and can be reworded or dropped (with a reason) |
+| A suggestion for a new promise | Yes: keep, reword, or not a promise |
+| A suggestion that changes a criterion | Yes. Both wordings are shown side by side: keep the criterion, or replace it. The result is one promise, never two that overlap |
+| A question about a vague criterion | No. It is shown, and blocks nothing; the reviewer can still mark the promise unclear |
+| No criteria found in the ticket | Yes: the person writes or picks at least one |
+
+`ticket confirm` refuses while a suggestion has no answer. With none, it can run at once. It prints the full
+list of promises before it writes, so a criterion that was split badly is seen, and the person's commit is
+what agrees to the list.
+
+A dropped criterion is written into the spec under "Not promised", with its reason, so that what was left out
+is on record too. A refused suggestion is only counted: writing it out would copy a comment into the
+repository. Any wording can be changed before it is saved; where even that is too confidential, the repository
+should not use the import.
 
 ## 4. What is committed
 
@@ -162,7 +176,8 @@ ask for a new review. `check` never contacts Jira.
 
 A fake Jira server, no network. Each has a control that must fail:
 1. Every list item of the criteria reaches the draft or the "not read" list; none is lost.
-2. An undecided item blocks confirm; a dropped one appears under "Not promised".
+2. An unanswered suggestion blocks confirm, and a ticket with criteria and no suggestion confirms with no
+   question; a replaced criterion gives one promise; a dropped one appears under "Not promised".
 3. A suggestion with an unknown comment id, or words not in that comment, never reaches the person. None is
    kept without an explicit answer, a hand-written promise is kept, and `--no-ai` runs no command.
 4. The written files give the same promises through the existing Spec Kit and OpenSpec readers.
