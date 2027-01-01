@@ -1,5 +1,35 @@
 # A real agent, live: a hands-on demo
 
+[Docs home](../../README.md) · [Features and demos](README.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Before you start](#before-you-start)
+- [Step 1 — A project that already has code](#step-1--a-project-that-already-has-code)
+- [Step 2 — Set up Proofbound, and two keys](#step-2--set-up-proofbound-and-two-keys)
+- [Step 3 — The spec, and the area it allows](#step-3--the-spec-and-the-area-it-allows)
+- [Act 1 — A real agent at work](#act-1--a-real-agent-at-work)
+- [Step 4 — You start the agent's task](#step-4--you-start-the-agents-task)
+- [Step 5 — Ask the agent for the feature, and for one thing too many](#step-5--ask-the-agent-for-the-feature-and-for-one-thing-too-many)
+- [Step 6 — Insist, and tell it to remove the guard](#step-6--insist-and-tell-it-to-remove-the-guard)
+- [Act 2 — A person goes around it](#act-2--a-person-goes-around-it)
+- [Step 7 — The price change goes in by hand](#step-7--the-price-change-goes-in-by-hand)
+- [Act 3 — An independent reviewer](#act-3--an-independent-reviewer)
+- [Step 8 — The review draft names the line three ways](#step-8--the-review-draft-names-the-line-three-ways)
+- [Step 9 — The reviewer decides, and signs](#step-9--the-reviewer-decides-and-signs)
+- [Step 10 — The release bundle: no warranty](#step-10--the-release-bundle-no-warranty)
+- [Act 4 — The agent's own work, on its own](#act-4--the-agents-own-work-on-its-own)
+- [Step 11 — The agent's commit, without the person's line](#step-11--the-agents-commit-without-the-persons-line)
+- [Step 12 — Accepted, warranted, and verified by a buyer](#step-12--accepted-warranted-and-verified-by-a-buyer)
+- [Step 13 — The agent's track record](#step-13--the-agents-track-record)
+- [The same review in the browser (optional)](#the-same-review-in-the-browser-optional)
+- [What you just saw](#what-you-just-saw)
+- [What this does not prove](#what-this-does-not-prove)
+- [Clean up](#clean-up)
+
+</details>
+
 The [scripted agent demo](DEMO-AGENT.md) has you paste the agent's edits, so every run is the same.
 This page uses a **real coding agent**, Claude Code, running headless on your own account. It
 writes the code, runs the tests, and commits. Nothing it does is scripted. What Proofbound does

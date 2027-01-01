@@ -1,12 +1,11 @@
-# P19: Off-limits paths
+# Off-limits paths (P19)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 You usually can't list every file a change will need. You usually can say what must not be touched:
 payments, sign-in, database migrations, release settings. P19 lets you write that down once. From then on,
 an agent's edit to one of those files is refused in Claude Code, and any change to one, however it was made,
 waits for a reviewer to accept it with a reason or reject it.
-
-The contract is [p19-off-limits-paths-spec.md](../../plans/p19-off-limits-paths-spec.md) (CLI-INV-210..217 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p19-off-limits-paths-2026-12-30`.
 
 **Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
 An older version ignores the list and says nothing about it.
@@ -82,3 +81,8 @@ Use either, both or neither. When both name a file, off limits wins.
   Audit room lists every change to the list.
 - **Some folders are never off limits:** `.proofbound/`, `gates/`, `docs/verification/`, `docs/warranties/`,
   `openspec/` and `specs/`. Proofbound and your specs are written there.
+
+## Reference
+
+The contract is [p19-off-limits-paths-spec.md](../../plans/p19-off-limits-paths-spec.md) (CLI-INV-210..217 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p19-off-limits-paths-2026-12-30`.

@@ -1,5 +1,20 @@
 # Proofbound v0.3 release notes (v0.3.0, v0.3.1, v0.3.2)
 
+[Docs home](../../README.md) · [Features and demos](README.md)
+
+<details>
+<summary>On this page</summary>
+
+- [v0.3.2 (2026-11-23)](#v032-2026-11-23-a-ui-for-compliance-reviewers-spec-owners-and-agents-unclaimed-code-fails-the-check-agents-get-the-claim-added-for-them-line-level-scope-signed-waivers-and-release-evidence-in-a-browser)
+- [v0.3.1 (patch, 2026-11-20): the pull-request check works in CI](#v031-patch-2026-11-20-the-pull-request-check-works-in-ci)
+- [Install](#install)
+- [What's new since v0.2.0](#whats-new-since-v020)
+- [Changes in behaviour](#changes-in-behaviour)
+- [Known issue (v0.3.0 only; fixed in v0.3.1)](#known-issue-v030-only-fixed-in-v031)
+- [Caveats](#caveats)
+
+</details>
+
 **Release 3, first public cut: install it, gate pull requests, and hand over signed warranties.**
 Tag `v0.3.0` · Decisions [`VD-r3-warranty-first-s59ktv`](../../decisions/VD-r3-warranty-first-s59ktv.md)
 and [`VD-vertical-mvp-first-ai3dhn`](../../decisions/VD-vertical-mvp-first-ai3dhn.md) · Scope in

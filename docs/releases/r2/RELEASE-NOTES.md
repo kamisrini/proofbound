@@ -1,5 +1,7 @@
 # Proofbound — Release 2 Release Notes
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 2, not the current release.
+
 **Release 2 — "the SDD Warranty Connector"**
 Suggested tag: `v0.2.0` · Line decided in [`VD-release-line-r2-sdd-t5j34p`](../../decisions/VD-release-line-r2-sdd-t5j34p.md) · Scope tracked in [`plans/RELEASE-PLAN.md`](../../plans/RELEASE-PLAN.md) · Plan: [`sdd-warranty-connector-plan.md`](../../plans/sdd-warranty-connector-plan.md)
 
@@ -89,7 +91,7 @@ CGO_ENABLED=0 go build -o "$HOME/bin/proofbound" ./cmd/proofbound   # put it on 
 ```
 
 Then, in your OpenSpec or Spec Kit project: `proofbound init openspec` (or `init speckit`). See
-[the demo page](DEMO.md#use-it-on-your-own-openspec-or-spec-kit-project).
+[the demo page](DEMO.md#4-use-it-on-your-own-openspec-or-spec-kit-project).
 
 ## Tagging this release
 

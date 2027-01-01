@@ -14,6 +14,7 @@ rows below are the only known block on a push.
 `bash docs/releases/p18/demo-jira.sh` (DEMO PASSED on both formats; `--ask` lets you answer). Tested only against a
 fake Jira, never a live site.
 The user docs were updated on 2027-01-01. A real site needs an API token without scopes (the guide says why).
+Docs reorganized the same day: `docs/README.md` is the one starting page, guides and FAQ are grouped by task.
 
 **P18 code review: used (1 of 1, Law 11).** 1 HIGH, 6 MED, 7 LOW (`docs/verification/verdicts/p18-code-review-d5ab73b.md`).
 The HIGH and MED are fixed with tests; no one but the author has reviewed those fixes. The LOW are

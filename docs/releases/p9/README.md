@@ -1,4 +1,6 @@
-# P9: the earned review fast lane
+# The earned review fast lane (P9)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 Agents write more changes than people can read. Until P9 every change that claims a spec waited for
 a person's signed review, however small, however well tested, however reliable its agent had been.
@@ -6,11 +8,7 @@ P9 lets an agent **earn** a lane: after its last few changes were reviewed by a 
 small change that stays in its area and is fully caught by its own tests may be reviewed by a
 **verifier**, a model of a different family that holds its own key. Nothing about this happens out
 of sight. The Review bench lists every fast-lane review and lets a person override it, a person's
-verdict always governs, and the warranty names each review's kind. The contract is
-[p9-fast-lane-spec.md](../../plans/p9-fast-lane-spec.md) (CLI-INV-148..158 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-16 in
-[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
-`VD-p9-fast-lane-2026-12-07`.
+verdict always governs, and the warranty names each review's kind.
 
 It is **off** unless `.proofbound/fast-lane.json` exists, and that file counts only in a version a
 person committed.
@@ -109,7 +107,9 @@ game its tests, and a prompt in the change can shape the verifier's answers. Nei
   lanes. A v3 warranty names each review's kind (`person`, `fast-lane(fl-…)`); a warranty with no
   fast-lane review stays v2.
 
-## Try it: the demo
+<a id="try-it-the-demo"></a>
+
+## Try it
 
 ```bash
 bash docs/releases/p9/demo-fast-lane.sh            # workdir: ${TMPDIR:-/tmp}/proofbound-fast-lane
@@ -142,3 +142,11 @@ Nothing is pushed anywhere.
 
 A key declared before P9 whose name starts `fl-` or `ag-` is now treated by its prefix: it no longer
 counts as a person's key (spec §1). `proofbound init` now leaves `.proofbound/fast-lane.json` tracked.
+
+## Reference
+
+The contract is
+[p9-fast-lane-spec.md](../../plans/p9-fast-lane-spec.md) (CLI-INV-148..158 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-16 in
+[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
+`VD-p9-fast-lane-2026-12-07`.

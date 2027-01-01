@@ -1,10 +1,11 @@
-# P8: living promises
+# Living promises (P8)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 A promise is kept or broken by the code. Until P8 the Promise map watched only the spec: a promise
 proven in March stayed PROVEN after any number of later commits rewrote the code its reviewer read,
 as long as nobody edited the spec's words. Now a PROVEN promise also says whether the code its proof
-covered has changed since. The contract is [p8-living-promises-spec.md](../../plans/p8-living-promises-spec.md)
-(CLI-INV-141..147 in [the CLI spec](../../../kernel/internal/cli/SPEC.md)).
+covered has changed since.
 
 ## The command
 
@@ -65,3 +66,8 @@ measured yet. Proofbound's own repository keeps its intent in `docs/intent/` rec
 or Spec Kit folders, so `report promises` here finds no promises (0 changes, 0 promises). The demo
 repository shows exactly one rewritten file and no shared-file noise. The measurement waits for a
 repository that uses OpenSpec or Spec Kit and has signed reviews.
+
+## Reference
+
+The contract is [p8-living-promises-spec.md](../../plans/p8-living-promises-spec.md)
+(CLI-INV-141..147 in [the CLI spec](../../../kernel/internal/cli/SPEC.md)).

@@ -1,5 +1,31 @@
 # Proofbound tour: everything in v0.3.2, and why it matters
 
+[Docs home](../../README.md) · [Features and demos](README.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Why it matters](#why-it-matters)
+- [Run it (about 2 minutes)](#run-it-about-2-minutes)
+- [1. Set up a project, and declare the signing keys](#1-set-up-a-project-and-declare-the-signing-keys)
+- [2. A spec with promises, and a commit that claims it](#2-a-spec-with-promises-and-a-commit-that-claims-it)
+- [3. The record: bound to the exact spec revision, every promise UNVERIFIED](#3-the-record-bound-to-the-exact-spec-revision-every-promise-unverified)
+- [4. The pull-request check, before review](#4-the-pull-request-check-before-review)
+- [5. Identities: the keys were declared before the pull request](#5-identities-the-keys-were-declared-before-the-pull-request)
+- [6. No one grades their own work](#6-no-one-grades-their-own-work)
+- [7. Independent review, signed: the gate passes](#7-independent-review-signed-the-gate-passes)
+- [8. The pull-request check, after review](#8-the-pull-request-check-after-review)
+- [9. A portable signed warranty](#9-a-portable-signed-warranty)
+- [10. Release proof: one bundle per release](#10-release-proof-one-bundle-per-release)
+- [11. Drift: the spec changed after it was verified](#11-drift-the-spec-changed-after-it-was-verified)
+- [12. The record is reproducible](#12-the-record-is-reproducible)
+- [13. Agents: the claim is added for them, and unclaimed code fails the check](#13-agents-the-claim-is-added-for-them-and-unclaimed-code-fails-the-check)
+- [Use it on your project](#use-it-on-your-project)
+- [What VALID means](#what-valid-means)
+- [Caveats](#caveats)
+
+</details>
+
 **Proofbound proves that someone other than the author checked AI-written code against its spec,
 promise by promise, and hands you a signed file that anyone can verify from a clone of your
 repository.** It works with OpenSpec and GitHub Spec Kit, beside any coding agent, and runs entirely on

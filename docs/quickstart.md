@@ -1,5 +1,23 @@
 # Quick start: set up Proofbound on your project
 
+[Docs home](README.md) · Next: [Your first warranty](releases/mvp/QUICKSTART.md) · [FAQ](faq.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Before you start](#before-you-start)
+- [1. Install the CLI](#1-install-the-cli)
+- [2. Set up your repository](#2-set-up-your-repository)
+- [3. Commit the setup](#3-commit-the-setup)
+- [4. Declare the reviewers' signing keys](#4-declare-the-reviewers-signing-keys)
+- [5. Turn on the pull-request check](#5-turn-on-the-pull-request-check)
+- [6. Check that it works](#6-check-that-it-works)
+- [Optional, recommended](#optional-recommended)
+- [Troubleshooting](#troubleshooting)
+- [Next steps](#next-steps)
+
+</details>
+
 About 5 minutes. This page only **sets Proofbound up**. Once it's done:
 
 - every commit that changes code must name the spec it implements, and an unclaimed one is refused;

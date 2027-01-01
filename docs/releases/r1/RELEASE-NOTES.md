@@ -1,5 +1,7 @@
 # Proofbound — Release 1 Release Notes
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 1, not the current release.
+
 **Release 1 — "the Trust Record"**
 Suggested tag: `v0.1.0` · Line decided in [`VD-release-line-kwdh4v`](../../decisions/VD-release-line-kwdh4v.md) · Scope tracked in [`plans/RELEASE-PLAN.md`](../../plans/RELEASE-PLAN.md)
 
@@ -70,7 +72,7 @@ warrants the output of spec-driven-dev tools). The full release boundary is in
   rebuilds projections and checks snapshot equality against a *witnessed* `make check` run, which
   only Proofbound's self-hosting workflow produces. For your own project, the trust surface is
   `sync` + `report` + `rebuild`; `verify` is not part of the basic flow. See the
-  [User Guide](USER-GUIDE.md#what-verify-is-and-isnt).
+  [User Guide](USER-GUIDE.md#10-what-verify-is-and-isnt).
 - **Embedded dev-mode is for local use, not redistribution.** First run downloads an embedded
   PostgreSQL (~tens of MB) into `./.proofbound/pgbin`, which needs outbound internet once. In a
   locked-down environment, use `DATABASE_URL` against your own Postgres instead.

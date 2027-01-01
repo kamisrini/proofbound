@@ -1,15 +1,13 @@
-# P12: model-change awareness
+# Model-change awareness (P12)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 An agent's key says who signed a change, not which model wrote it. Providers ship new models often,
 and an agent that earned trust on one model is not automatically trustworthy on the next. P12 makes the
 model part of what an agent earns. Each agent commit declares its model in a signed `Model:` trailer.
 A new model of the same family keeps the lane open, but its changes are spot-checked until people have
 checked it. A model of another family, or a commit that declares none, closes the lane. A new fast-lane
-verifier starts strict. The contract is
-[p12-model-change-awareness-spec.md](../../plans/p12-model-change-awareness-spec.md) (CLI-INV-176..180
-in [the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-18 in
-[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
-`VD-p12-model-change-awareness-2026-12-09`.
+verifier starts strict.
 
 ## Turning it on
 
@@ -108,7 +106,9 @@ verifier's declared family; an alias is declined. Each seal records the verifier
 The model is what the agent declared in a commit its key signed. Proofbound records the declaration;
 it does not prove which model actually ran.
 
-## The demo
+<a id="the-demo"></a>
+
+## Try it
 
 ```bash
 bash docs/releases/p12/demo-model-change.sh            # clones sstephenson/bats into ${TMPDIR:-/tmp}/proofbound-model-change
@@ -131,3 +131,11 @@ Every step asserts its output:
 
 The verifier is a deterministic stub, and every key is a demo key made outside the repository. Nothing
 is pushed.
+
+## Reference
+
+The contract is
+[p12-model-change-awareness-spec.md](../../plans/p12-model-change-awareness-spec.md) (CLI-INV-176..180
+in [the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-18 in
+[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
+`VD-p12-model-change-awareness-2026-12-09`.

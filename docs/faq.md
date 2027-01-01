@@ -1,8 +1,72 @@
 # Frequently asked questions
 
-Short answers, each linking to where the detail lives. Back to the [docs home](README.md).
+[Docs home](README.md)
 
-## Does Proofbound only work on pull requests?
+Short answers, each linking to where the detail lives.
+
+**[Getting started](#getting-started)**
+
+- [Does Proofbound only work on pull requests?](#does-proofbound-only-work-on-pull-requests)
+- [Does Proofbound run on Windows, or only in WSL?](#does-proofbound-run-on-windows-or-only-in-wsl)
+- [Can I use Proofbound without a spec, `init` or keys?](#can-i-use-proofbound-without-a-spec-init-or-keys)
+- [My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?](#my-project-already-uses-spec-kit-or-openspec-do-i-still-run-proofbound-init-speckit)
+- [Does everything work on OpenSpec as well as Spec Kit?](#does-everything-work-on-openspec-as-well-as-spec-kit)
+- [Isn't git already a ledger? What does Proofbound add?](#isnt-git-already-a-ledger-what-does-proofbound-add)
+
+**[Specs and promises](#specs-and-promises)**
+
+- [Where do promises come from?](#where-do-promises-come-from)
+- [What does Proofbound read from Jira, and where does my token go?](#what-does-proofbound-read-from-jira-and-where-does-my-token-go)
+- [Can a pull request deliver only part of a spec?](#can-a-pull-request-deliver-only-part-of-a-spec)
+- [How do I prompt a Spec Kit agent so its work is claimed and reviewable?](#how-do-i-prompt-a-spec-kit-agent-so-its-work-is-claimed-and-reviewable)
+- [What is checked when a commit claims a spec?](#what-is-checked-when-a-commit-claims-a-spec)
+
+**[Working with agents](#working-with-agents)**
+
+- [Why start a task when an agent writes the code?](#why-start-a-task-when-an-agent-writes-the-code)
+- [How does Proofbound know which lines are outside the spec's area?](#how-does-proofbound-know-which-lines-are-outside-the-specs-area)
+- [Why does the review say "no recorded agent edit" for code my agent wrote?](#why-does-the-review-say-no-recorded-agent-edit-for-code-my-agent-wrote)
+- [Does the no-spec Quick Task replace the spec task in a Spec Kit or OpenSpec repository?](#does-the-no-spec-quick-task-replace-the-spec-task-in-a-spec-kit-or-openspec-repository)
+- [Does a solo lock count toward a warranty?](#does-a-solo-lock-count-toward-a-warranty)
+- [What is a behavior lock, and does it cost model tokens?](#what-is-a-behavior-lock-and-does-it-cost-model-tokens)
+
+**[Teams and roles](#teams-and-roles)**
+
+- [Who does what? The three roles](#who-does-what-the-three-roles)
+- [What does a team set up, and what does each person do?](#what-does-a-team-set-up-and-what-does-each-person-do)
+- [I work alone. Who reviews?](#i-work-alone-who-reviews)
+- [Our spec owner doesn't read code. How do they sign off?](#our-spec-owner-doesnt-read-code-how-do-they-sign-off)
+- [Which files under `.proofbound/` are committed?](#which-files-under-proofbound-are-committed)
+
+**[Reviewing a change](#reviewing-a-change)**
+
+- [Does Proofbound use AI to decide whether a promise is kept?](#does-proofbound-use-ai-to-decide-whether-a-promise-is-kept)
+- [Does the agent reviewer's answer count as a review?](#does-the-agent-reviewers-answer-count-as-a-review)
+- [Can an agent's change be warranted without a person reading it?](#can-an-agents-change-be-warranted-without-a-person-reading-it)
+- [Can I do it in the browser instead of the terminal?](#can-i-do-it-in-the-browser-instead-of-the-terminal)
+- [Why are some questions Kept / Not kept, and others Verifiable / Ambiguous?](#why-are-some-questions-kept--not-kept-and-others-verifiable--ambiguous)
+- [What happens when I mark a promise Ambiguous (or Untestable, or Contradictory)?](#what-happens-when-i-mark-a-promise-ambiguous-or-untestable-or-contradictory)
+- [Where does my finding for the spec owner go? Are they notified?](#where-does-my-finding-for-the-spec-owner-go-are-they-notified)
+- [How do I point the writing agent at a review that needs work?](#how-do-i-point-the-writing-agent-at-a-review-that-needs-work)
+- [Do I review every promise again after new commits, or after `sync`?](#do-i-review-every-promise-again-after-new-commits-or-after-sync)
+- [What happens to earlier commits when my review of the whole change needs work?](#what-happens-to-earlier-commits-when-my-review-of-the-whole-change-needs-work)
+- [Does Proofbound ask me the same review question twice?](#does-proofbound-ask-me-the-same-review-question-twice)
+
+**[What a warranty means, and compliance](#what-a-warranty-means-and-compliance)**
+
+- [Does a warranty guarantee that the code is right?](#does-a-warranty-guarantee-that-the-code-is-right)
+- [Does Proofbound make my product compliant with the EU Cyber Resilience Act or AI Act?](#does-proofbound-make-my-product-compliant-with-the-eu-cyber-resilience-act-or-ai-act)
+- [Does Proofbound replace QA and testing?](#does-proofbound-replace-qa-and-testing)
+- [How does Proofbound compare with Claude Approvals and Rattle?](#how-does-proofbound-compare-with-claude-approvals-and-rattle)
+
+**[Troubleshooting](#troubleshooting)**
+
+- [Why can't my first release bundle start from our last release tag?](#why-cant-my-first-release-bundle-start-from-our-last-release-tag)
+- [Why did the browser page stop working, or its link stop opening?](#why-did-the-browser-page-stop-working-or-its-link-stop-opening)
+
+## Getting started
+
+### Does Proofbound only work on pull requests?
 
 No. The pull-request check is the one place GitHub enforces it; most of Proofbound runs on your own
 machine, on every commit:
@@ -21,7 +85,7 @@ The local hooks stop problems as they happen, but they live only in your clone a
 --no-verify` skips the refusal. The required pull-request check is the backstop nobody can skip, which is
 why the quick start makes it required.
 
-## Does Proofbound run on Windows, or only in WSL?
+### Does Proofbound run on Windows, or only in WSL?
 
 **Use WSL.** There is a native Windows build (64-bit Intel/AMD), but in v0.3.2 it cannot sign: it
 refuses its own key file with `has mode 666; it must be 0600`, because Windows does not report Unix
@@ -36,7 +100,7 @@ file permissions. Without a signing key you cannot seal a signed review or issue
 - **Known gap:** when a test command times out on native Windows, Proofbound stops the shell but not
   always the programs it started.
 
-## Can I use Proofbound without a spec, `init` or keys?
+### Can I use Proofbound without a spec, `init` or keys?
 
 Yes, for three things, all on your own machine and before you commit:
 - **What an agent changed outside the paths you gave it.** In any git repository, run
@@ -52,38 +116,13 @@ Yes, for three things, all on your own machine and before you commit:
 Each result is a working aid, never a review or a warranty: those need the full setup, where someone
 other than the author reviews and a key the author does not hold signs.
 
-## Does Proofbound make my product compliant with the EU Cyber Resilience Act or AI Act?
-
-No, and no tool can say that for you. What Proofbound can do is hand you the part of the technical
-documentation it already has the record for. `proofbound dossier build <base>` puts the checks of a range
-under the laws' own points (Annex VII of the Cyber Resilience Act, Annex IV and Art. 17(1) of the AI Act),
-names every point it has nothing for, and signs the folder. Anyone with a clone can check it with
-`proofbound dossier verify`. The AI Act's list concerns high-risk AI systems only; using a coding agent
-does not make your software one. See [P17: The regulatory dossier](releases/p17/README.md).
-
-## Does a solo lock count toward a warranty?
-
-No, not by itself. It is checked on your machine by the person who made it, against outputs that
-person recorded, so it is labelled *unverified*. To make it count, `proofbound lock promote <name>`
-prints the team lock (P13) it would become. That lock counts only after a CI job seals it with an
-`fl-` key the author does not hold. Until then, the solo lock is a candidate. See
-[Promotion](releases/p16/README.md#promotion).
-
-## Does the no-spec Quick Task replace the spec task in a Spec Kit or OpenSpec repository?
-
-No. They are two paths beside each other. A spec task (`proofbound task start <change>`) works exactly
-as before, and `proofbound task check` also works during one, reading the change's own `scope.paths`.
-A Quick Task can be used in a Spec Kit or OpenSpec repository too, but not at the same time as a spec
-task, and not in a repository set up with `init`, where commits need a spec claim. See
-[In a Spec Kit or OpenSpec repository](releases/p14/README.md#in-a-spec-kit-or-openspec-repository).
-
-## My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?
+### My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?
 
 Yes. `init` does not install or set up the spec tool; the word only tells Proofbound which one you
 use and where your specs live (`specs/<feature>/spec.md` for Spec Kit). It leaves `.specify/`, your
 specs and your spec tool's commands alone. See [quick start step 2](quickstart.md#2-set-up-your-repository).
 
-## Does everything work on OpenSpec as well as Spec Kit?
+### Does everything work on OpenSpec as well as Spec Kit?
 
 Yes. Run `proofbound init openspec` instead of `init speckit`, and the same features work: claims,
 areas, review, the pull-request check, warranties, and the additions for agent scale (living
@@ -103,7 +142,54 @@ promise-shaped line it cannot read, only for a Spec Kit change.
 Each P8 to P13 demo runs on either tool: add `PROOFBOUND_DEMO_KIT=openspec` before its command (for
 example [the behavior-lock demo](releases/p13/README.md)). Other spec tools are not supported.
 
-## Can a pull request deliver only part of a spec?
+### Isn't git already a ledger? What does Proofbound add?
+
+Git is the ledger of the code, and Proofbound builds on it instead of replacing it. Specs, claims
+(`Intent:` lines on commits), signed reviews and settings are all kept in your repository. The local
+database can be rebuilt; it is there to answer questions, not to be the only copy of a review.
+
+What git does not have is any idea of a promise:
+
+| Question | Git alone | Proofbound adds |
+|---|---|---|
+| What changed, when, under whose name? | Yes | Uses git's answer |
+| Which promise was this change for? | Only if someone wrote it in the message | Requires a claim on code commits, and checks it names a real spec |
+| Did someone else check each promise? | No; a signed commit shows a key signed it, not what was judged | A signed answer for each promise, bound to the exact commit |
+| Was the reviewer allowed to review it? | No | Refuses a review by the writer or the spec's owner, outside the opt-in lanes |
+| Has the code behind a proven promise changed since? | You can work it out by hand | `proofbound report promises` lists it |
+
+You could keep the same records in git by hand, with a strict convention that everyone follows. Proofbound
+is that convention, plus the checks that refuse a change which breaks it. It also inherits git's
+limits: someone who can rewrite the repository's history can remove records, so protect your main branch.
+
+## Specs and promises
+
+### Where do promises come from?
+
+From your spec, read by fixed rules; no AI interprets it. In Spec Kit, each `FR-`, `SC-` or `NFR-` line
+of `spec.md` is one promise; in OpenSpec, each requirement in a change's delta specs is one. The wording
+is kept as written, so a vague line makes a vague promise: the reviewer can mark it Ambiguous or
+Untestable. Details and the accepted formats:
+[Promises](promises.md#where-promises-come-from).
+
+Requirements in Jira? `proofbound ticket import` turns a story's acceptance criteria into such a spec, in
+their own words. A promise found only in a comment is added only when you say yes to it. Nothing reads the
+ticket after that: the committed spec is what counts. It is not in v0.3.2.
+[How](releases/p18/README.md). Proofbound reads no other tracker, no emails and no documents.
+
+### What does Proofbound read from Jira, and where does my token go?
+
+It reads the story you name: its description, criteria and comments, the criteria of the epics above it, and,
+for `ticket report`, the stories under an epic. It never writes to Jira, and only the `ticket` commands contact
+it: `proofbound check` and the pull request check don't.
+
+The token stays in your own shell. Proofbound doesn't write it to a file or give it to an AI model, and sends it
+only to the site you set in `PROOFBOUND_JIRA_SITE`, so a commit that edits the project's Jira settings can't send
+it elsewhere. The promises' words go into git when you confirm them, and so do those you drop; the rest of the
+ticket doesn't. Jira Cloud only, and not in v0.3.2. Setting it up, and which kind of token to create:
+[Promises from Jira](releases/p18/README.md#set-it-up).
+
+### Can a pull request deliver only part of a spec?
 
 Yes. A *promise* (an id and one statement, such as `FR-001`) is what a change claims and what a
 review judges, whatever spec tool wrote it. Claim only the promises the pull request delivers:
@@ -117,7 +203,7 @@ the spec is clear enough to check), and the spec's other promises stay open, sho
 page until a later pull request delivers them. How: [Promises](promises.md). Decision:
 [VD-promise-unit-of-claim-68jqbw](decisions/VD-promise-unit-of-claim-68jqbw.md).
 
-## How do I prompt a Spec Kit agent so its work is claimed and reviewable?
+### How do I prompt a Spec Kit agent so its work is claimed and reviewable?
 
 Start the task yourself first (`proofbound task start <feature> --promises … --as <slice>`, and commit
 the promises file it writes), then give the agent Spec Kit's implement command with the slice's tasks
@@ -138,12 +224,27 @@ review that needs work?" below); if the fix belongs in the tasks, `/speckit-impl
 <what> from the Proofbound review, in a new commit" works the same way. Stop the task only after the
 last fix is committed.
 
-## I work alone. Who reviews?
+### What is checked when a commit claims a spec?
 
-The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
-a writer. See [Working alone?](quickstart.md#4-declare-the-reviewers-signing-keys) in the quick start.
+That the claim is real, not that the code keeps it. The checks are fixed rules, run in three places:
 
-## Why start a task when an agent writes the code?
+| When | What is checked | If it fails |
+|---|---|---|
+| `proofbound task start <name>` | The spec's folder exists | The task does not start |
+| Each commit (local git hook) | A code commit has a claim, written exactly as `Intent: sdd:<name>` on its own last lines | The commit is refused |
+| `proofbound check`, and the pull request check | The claim is there and exact; the named spec exists **in that commit**, was not archived earlier, can be read in your spec tool's format, and has at least one promise. A Spec Kit feature also needs its `tasks.md` | The commit reads UNCOVERED or UNBOUND, and the range is NOT WARRANTED |
+
+The local hook does not look the name up, and `--no-verify` skips it. A well-formed claim of a spec that
+does not exist therefore gets through the commit and is caught by the check. The claim is tied to the
+spec's exact text at that commit, so a later edit to the spec shows up as drift.
+
+**What this does not tell you:** whether the commit has anything to do with the spec. A commit that claims
+the wrong, but real, spec passes these checks. Whether the code keeps each promise is what the review
+decides, and a reviewer should mark a promise Not kept when the change does not deliver it.
+
+## Working with agents
+
+### Why start a task when an agent writes the code?
 
 The task does no work: it says which promises the coming commits are meant to keep. While it is
 active, every commit that changes code ends with `Intent: sdd:<change>`, added for you, so the agent
@@ -154,7 +255,7 @@ the work (or the agent) starts it before the first code commit, and `proofbound 
 the work and its fixes are committed: a later fix needs the task started again. `proofbound task` with
 no argument shows the active task.
 
-## How does Proofbound know which lines are outside the spec's area?
+### How does Proofbound know which lines are outside the spec's area?
 
 Someone tells it. The area is a small text file, `scope.paths`, in the spec's folder, with one file
 pattern per line, committed **before** the code:
@@ -195,7 +296,7 @@ In Claude Code, an agent's edit outside the area is also refused as it is made. 
 [quick start, Fence each change](quickstart.md#optional-recommended). With no spec,
 [Quick Task](releases/p14/README.md) does the same with `--allow`.
 
-## Why does the review say "no recorded agent edit" for code my agent wrote?
+### Why does the review say "no recorded agent edit" for code my agent wrote?
 
 Proofbound's Claude Code hook logs the lines an agent adds with its Edit, Write and MultiEdit tools.
 A file the agent writes through a shell command instead (`cat > file <<'EOF'`, `sed -i`, a script)
@@ -204,105 +305,23 @@ is a disclosure, never a block: the review still judges every committed line. If
 traced, ask your agent to write files with its edit tools. Details:
 [For agent work](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code).
 
-## Our spec owner doesn't read code. How do they sign off?
+### Does the no-spec Quick Task replace the spec task in a Spec Kit or OpenSpec repository?
 
-Turn on business acceptance for the spec (`.proofbound/acceptance.json`, see
-[the quick start](quickstart.md#business-acceptance-the-spec-owner-signs-off-optional)). The owner
-opens an **Acceptance** page with no code on it: each promise, what the technical reviewer decided and
-signed, the tests that name the promise, and an AI note. They mark each promise Accepted, Not what I
-meant, or Can't tell, and sign. With `required`, the change isn't warranted until they accept it; the
-warranty then names both the reviewer and the acceptor. Decision:
-[VD-business-acceptance-signoff-z4n8rr](decisions/VD-business-acceptance-signoff-z4n8rr.md).
+No. They are two paths beside each other. A spec task (`proofbound task start <change>`) works exactly
+as before, and `proofbound task check` also works during one, reading the change's own `scope.paths`.
+A Quick Task can be used in a Spec Kit or OpenSpec repository too, but not at the same time as a spec
+task, and not in a repository set up with `init`, where commits need a spec claim. See
+[In a Spec Kit or OpenSpec repository](releases/p14/README.md#in-a-spec-kit-or-openspec-repository).
 
-## Who does what? The three roles
+### Does a solo lock count toward a warranty?
 
-| Role | Does | Can't |
-|---|---|---|
-| **Writer** (a person, or a coding agent and whoever commits for it) | Starts the task, writes and commits the code; each commit claims the promises it is for | Review their own code |
-| **Reviewer** | Reads the change and decides, per promise, whether the code keeps it; signs the review with a key declared on `main` before the pull request | Be a writer of the change, or the spec's owner |
-| **Spec owner** (named under `owners` in `.proofbound/sdd-profile.json`) | Wrote the spec; when acceptance is on, accepts each promise ("is this what I asked for?"); issues warranties | Issue a warranty for a change they reviewed |
+No, not by itself. It is checked on your machine by the person who made it, against outputs that
+person recorded, so it is labelled *unverified*. To make it count, `proofbound lock promote <name>`
+prints the team lock (P13) it would become. That lock counts only after a CI job seals it with an
+`fl-` key the author does not hold. Until then, the solo lock is a candidate. See
+[Promotion](releases/p16/README.md#promotion).
 
-Each signs only their own part, so the warranty names who checked the code and who accepted it. A
-commit counts as written by the name in its author e-mail, so a coding agent that commits under your
-e-mail makes you its writer.
-
-Nobody assigns these roles in a settings screen. Only the spec owner is written down, under `owners`
-in `.proofbound/sdd-profile.json` (`init` fills in your `git user.name`; change it per spec folder).
-The rest is read from each change: the writer is the commit's author, and a coding agent is
-recognised when the author or a `Co-Authored-By` line names one (Claude, Copilot, Cursor, Codex, a
-`[bot]` account and similar), so an agent that leaves that line out is counted as the person it commits
-for. Anyone whose key is on `main` can review, and the review counts only if they are not a writer,
-an agent's committer or the spec owner of that change.
-
-## Where do promises come from?
-
-From your spec, read by fixed rules; no AI interprets it. In Spec Kit, each `FR-`, `SC-` or `NFR-` line
-of `spec.md` is one promise; in OpenSpec, each requirement in a change's delta specs is one. The wording
-is kept as written, so a vague line makes a vague promise: the reviewer can mark it Ambiguous or
-Untestable. Details and the accepted formats:
-[Promises](promises.md#where-promises-come-from).
-
-Requirements in Jira? `proofbound ticket import` turns a story's acceptance criteria into such a spec, in
-their own words. A promise found only in a comment is added only when you say yes to it. Nothing reads the
-ticket after that: the committed spec is what counts. It is not in v0.3.2.
-[How](releases/p18/README.md). Proofbound reads no other tracker, no emails and no documents.
-
-## What does Proofbound read from Jira, and where does my token go?
-
-It reads the story you name: its description, criteria and comments, the criteria of the epics above it, and,
-for `ticket report`, the stories under an epic. It never writes to Jira, and only the `ticket` commands contact
-it: `proofbound check` and the pull request check don't.
-
-The token stays in your own shell. Proofbound doesn't write it to a file or give it to an AI model, and sends it
-only to the site you set in `PROOFBOUND_JIRA_SITE`, so a commit that edits the project's Jira settings can't send
-it elsewhere. The promises' words go into git when you confirm them, and so do those you drop; the rest of the
-ticket doesn't. Jira Cloud only, and not in v0.3.2. Setting it up, and which kind of token to create:
-[Promises from Jira](releases/p18/README.md#set-it-up).
-
-## Does Proofbound use AI to decide whether a promise is kept?
-
-Not by default. The claim on each commit is added by a git hook while a task is active, and what
-Proofbound reports comes from git, your tests and signed records, by fixed rules: who wrote and who
-reviewed, which parts no test noticed, and whether the code or the promise changed since the review.
-Whether a promise is kept is a reviewer's decision.
-
-AI comes in only where you ask for it: the [agent reviewer](quickstart.md#the-agent-reviewer-on-by-default)
-suggests answers when you click it, `ticket import` can ask a model which Jira comments hold a promise (it
-asks you first, and you answer each one), and the
-[fast lane](quickstart.md#the-earned-review-fast-lane-optional-off-by-default), off until a person turns
-it on, lets a verifier key answer for small, fully tested changes. The warranty names which reviews were
-the fast lane's.
-
-## Does the agent reviewer's answer count as a review?
-
-No. **Ask the agent reviewer** on the Review bench gives a first pass, and the person decides. The
-agent answers every question (each promise Kept / Not kept / Inconclusive with the lines it cites, each
-requirement's clarity, accept or reject for each flagged part) and its answers appear beside the
-questions. None is preselected. Before you seal, the page lists every question where your answer
-differs from the agent's. It informs and never blocks.
-
-The agent never decides, seals, signs or counts as the reviewer. Only your signed review makes a
-commit reviewed. When you seal after asking it, an `AGENT-<commit>.json` record beside your verdict
-keeps what the agent said and which command and model said it, so the record shows that an agent went
-first. It runs only when you click (it sends the change, the spec and the test results to the
-configured agent, by default Claude Code, and may cost money). Turn it off with `{"enabled": false}`
-in `.proofbound/agent-review.json`, or for one session with `proofbound ui --no-agent-review`.
-Try it in the [live agent demo](releases/r3/DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional);
-the full contract is [agent-reviewer-spec.md](plans/agent-reviewer-spec.md).
-
-## Can an agent's change be warranted without a person reading it?
-
-Two ways, both off until a person turns them on. The first is a **behavior lock** (next question), for
-an agent's rewrite of code a person already proved. The second is the earned review fast lane, which is off until a person commits
-`.proofbound/fast-lane.json`. An agent key (`ag-…`) earns a lane with a run of kept person reviews; then
-a small change of its, fully caught by its tests and inside its area, can be sealed in CI by a verifier
-key (`fl-…`) from another model family whose answer is every promise Kept. That review is the
-verifier's, never a person's: the Review bench lists it with **Override: review it yourself**, a person's
-review of the same commit always governs (and closes the lane if it disagrees), some are picked for
-spot checks, and the warranty names the review's kind. See [the quickstart section](quickstart.md#the-earned-review-fast-lane-optional-off-by-default)
-and [the fast-lane spec](plans/p9-fast-lane-spec.md).
-
-## What is a behavior lock, and does it cost model tokens?
+### What is a behavior lock, and does it cost model tokens?
 
 A behavior lock is a person's promise, in a file, that an area of code keeps doing what it does now.
 It lives at `.proofbound/locks/<name>.json` and names the area, the tests that stay frozen, recorded
@@ -322,7 +341,29 @@ to the lock or its tests is ignored, and a person's review always governs. See
 [the quickstart section](quickstart.md#behavior-locks-accept-an-agents-rewrite-without-re-reading-it-optional)
 and [docs/releases/p13](releases/p13/README.md).
 
-## What does a team set up, and what does each person do?
+## Teams and roles
+
+### Who does what? The three roles
+
+| Role | Does | Can't |
+|---|---|---|
+| **Writer** (a person, or a coding agent and whoever commits for it) | Starts the task, writes and commits the code; each commit claims the promises it is for | Review their own code |
+| **Reviewer** | Reads the change and decides, per promise, whether the code keeps it; signs the review with a key declared on `main` before the pull request | Be a writer of the change, or the spec's owner |
+| **Spec owner** (named under `owners` in `.proofbound/sdd-profile.json`) | Wrote the spec; when acceptance is on, accepts each promise ("is this what I asked for?"); issues warranties | Issue a warranty for a change they reviewed |
+
+Each signs only their own part, so the warranty names who checked the code and who accepted it. A
+commit counts as written by the name in its author e-mail, so a coding agent that commits under your
+e-mail makes you its writer.
+
+Nobody assigns these roles in a settings screen. Only the spec owner is written down, under `owners`
+in `.proofbound/sdd-profile.json` (`init` fills in your `git user.name`; change it per spec folder).
+The rest is read from each change: the writer is the commit's author, and a coding agent is
+recognised when the author or a `Co-Authored-By` line names one (Claude, Copilot, Cursor, Codex, a
+`[bot]` account and similar), so an agent that leaves that line out is counted as the person it commits
+for. Anyone whose key is on `main` can review, and the review counts only if they are not a writer,
+an agent's committer or the spec owner of that change.
+
+### What does a team set up, and what does each person do?
 
 - **Once per repository:** `proofbound init` (commit it), the pull-request check made required, the spec
   owner named in `.proofbound/sdd-profile.json`, and, if wanted, `.proofbound/acceptance.json`
@@ -335,45 +376,22 @@ and [docs/releases/p13](releases/p13/README.md).
 Settings and keys count only once they are on `main` before the pull request they apply to: a pull
 request cannot add the key that approves it, or switch off its own acceptance.
 
-## Isn't git already a ledger? What does Proofbound add?
+### I work alone. Who reviews?
 
-Git is the ledger of the code, and Proofbound builds on it instead of replacing it. Specs, claims
-(`Intent:` lines on commits), signed reviews and settings are all kept in your repository. The local
-database can be rebuilt; it is there to answer questions, not to be the only copy of a review.
+The reviewer can't be the spec's owner or anyone who wrote the code, and your coding agent counts as
+a writer. See [Working alone?](quickstart.md#4-declare-the-reviewers-signing-keys) in the quick start.
 
-What git does not have is any idea of a promise:
+### Our spec owner doesn't read code. How do they sign off?
 
-| Question | Git alone | Proofbound adds |
-|---|---|---|
-| What changed, when, under whose name? | Yes | Uses git's answer |
-| Which promise was this change for? | Only if someone wrote it in the message | Requires a claim on code commits, and checks it names a real spec |
-| Did someone else check each promise? | No; a signed commit shows a key signed it, not what was judged | A signed answer for each promise, bound to the exact commit |
-| Was the reviewer allowed to review it? | No | Refuses a review by the writer or the spec's owner, outside the opt-in lanes |
-| Has the code behind a proven promise changed since? | You can work it out by hand | `proofbound report promises` lists it |
+Turn on business acceptance for the spec (`.proofbound/acceptance.json`, see
+[the quick start](quickstart.md#business-acceptance-the-spec-owner-signs-off-optional)). The owner
+opens an **Acceptance** page with no code on it: each promise, what the technical reviewer decided and
+signed, the tests that name the promise, and an AI note. They mark each promise Accepted, Not what I
+meant, or Can't tell, and sign. With `required`, the change isn't warranted until they accept it; the
+warranty then names both the reviewer and the acceptor. Decision:
+[VD-business-acceptance-signoff-z4n8rr](decisions/VD-business-acceptance-signoff-z4n8rr.md).
 
-You could keep the same records in git by hand, with a strict convention that everyone follows. Proofbound
-is that convention, plus the checks that refuse a change which breaks it. It also inherits git's
-limits: someone who can rewrite the repository's history can remove records, so protect your main branch.
-
-## What is checked when a commit claims a spec?
-
-That the claim is real, not that the code keeps it. The checks are fixed rules, run in three places:
-
-| When | What is checked | If it fails |
-|---|---|---|
-| `proofbound task start <name>` | The spec's folder exists | The task does not start |
-| Each commit (local git hook) | A code commit has a claim, written exactly as `Intent: sdd:<name>` on its own last lines | The commit is refused |
-| `proofbound check`, and the pull request check | The claim is there and exact; the named spec exists **in that commit**, was not archived earlier, can be read in your spec tool's format, and has at least one promise. A Spec Kit feature also needs its `tasks.md` | The commit reads UNCOVERED or UNBOUND, and the range is NOT WARRANTED |
-
-The local hook does not look the name up, and `--no-verify` skips it. A well-formed claim of a spec that
-does not exist therefore gets through the commit and is caught by the check. The claim is tied to the
-spec's exact text at that commit, so a later edit to the spec shows up as drift.
-
-**What this does not tell you:** whether the commit has anything to do with the spec. A commit that claims
-the wrong, but real, spec passes these checks. Whether the code keeps each promise is what the review
-decides, and a reviewer should mark a promise Not kept when the change does not deliver it.
-
-## Which files under `.proofbound/` are committed?
+### Which files under `.proofbound/` are committed?
 
 `init` ignores `.proofbound/*` (the local database, review drafts, locks and logs, all rebuilt or
 private to your machine) and un-ignores the files everyone must share: `sdd-profile.json`, `keys/`,
@@ -384,7 +402,52 @@ before `acceptance.json` existed gets its line from `proofbound keys init`.
 `proofbound init jira` adds two more: `jira.json` (your site and where criteria are) and `tickets/` (a record of
 each imported story, without its text). Neither holds your Jira login.
 
-## Can I do it in the browser instead of the terminal?
+## Reviewing a change
+
+### Does Proofbound use AI to decide whether a promise is kept?
+
+Not by default. The claim on each commit is added by a git hook while a task is active, and what
+Proofbound reports comes from git, your tests and signed records, by fixed rules: who wrote and who
+reviewed, which parts no test noticed, and whether the code or the promise changed since the review.
+Whether a promise is kept is a reviewer's decision.
+
+AI comes in only where you ask for it: the [agent reviewer](quickstart.md#the-agent-reviewer-on-by-default)
+suggests answers when you click it, `ticket import` can ask a model which Jira comments hold a promise (it
+asks you first, and you answer each one), and the
+[fast lane](quickstart.md#the-earned-review-fast-lane-optional-off-by-default), off until a person turns
+it on, lets a verifier key answer for small, fully tested changes. The warranty names which reviews were
+the fast lane's.
+
+### Does the agent reviewer's answer count as a review?
+
+No. **Ask the agent reviewer** on the Review bench gives a first pass, and the person decides. The
+agent answers every question (each promise Kept / Not kept / Inconclusive with the lines it cites, each
+requirement's clarity, accept or reject for each flagged part) and its answers appear beside the
+questions. None is preselected. Before you seal, the page lists every question where your answer
+differs from the agent's. It informs and never blocks.
+
+The agent never decides, seals, signs or counts as the reviewer. Only your signed review makes a
+commit reviewed. When you seal after asking it, an `AGENT-<commit>.json` record beside your verdict
+keeps what the agent said and which command and model said it, so the record shows that an agent went
+first. It runs only when you click (it sends the change, the spec and the test results to the
+configured agent, by default Claude Code, and may cost money). Turn it off with `{"enabled": false}`
+in `.proofbound/agent-review.json`, or for one session with `proofbound ui --no-agent-review`.
+Try it in the [live agent demo](releases/r3/DEMO-AGENT-LIVE.md#the-same-review-in-the-browser-optional);
+the full contract is [agent-reviewer-spec.md](plans/agent-reviewer-spec.md).
+
+### Can an agent's change be warranted without a person reading it?
+
+Two ways, both off until a person turns them on. The first is a **behavior lock** (next question), for
+an agent's rewrite of code a person already proved. The second is the earned review fast lane, which is off until a person commits
+`.proofbound/fast-lane.json`. An agent key (`ag-…`) earns a lane with a run of kept person reviews; then
+a small change of its, fully caught by its tests and inside its area, can be sealed in CI by a verifier
+key (`fl-…`) from another model family whose answer is every promise Kept. That review is the
+verifier's, never a person's: the Review bench lists it with **Override: review it yourself**, a person's
+review of the same commit always governs (and closes the lane if it disagrees), some are picked for
+spot checks, and the warranty names the review's kind. See [the quickstart section](quickstart.md#the-earned-review-fast-lane-optional-off-by-default)
+and [the fast-lane spec](plans/p9-fast-lane-spec.md).
+
+### Can I do it in the browser instead of the terminal?
 
 Mostly. `proofbound ui --open` serves a local page (the link it prints is the key to it):
 
@@ -405,7 +468,7 @@ verify` and `warranty bundle`; `proofbound ui --bundle <folder> --repo <clone>` 
 bundle read-only, as a customer checks it. To act as someone else, restart the page with their key
 (`PROOFBOUND_KEY=<their key file> proofbound ui`).
 
-## Why are some questions Kept / Not kept, and others Verifiable / Ambiguous?
+### Why are some questions Kept / Not kept, and others Verifiable / Ambiguous?
 
 They are two questions:
 
@@ -421,7 +484,23 @@ A commit passes only when every promise it claims is both Kept and Verifiable (`
 verified SATISFIED; 2 of 2 requirement reviews VERIFIABLE`): "Kept" means little if the promise can be
 read two ways. An unclear promise the change does not claim never blocks it.
 
-## Where does my finding for the spec owner go? Are they notified?
+### What happens when I mark a promise Ambiguous (or Untestable, or Contradictory)?
+
+You write a one-line finding for the spec owner, and the review still seals: it is not NEEDS_WORK,
+which only "Not kept" causes. What it blocks depends on whether the change claims the promise:
+
+- **A promise the change claims:** the commit stays BLOCKED (`… 1 of 2 requirement reviews
+  VERIFIABLE`), because a commit passes only when every promise it claims is Kept and Verifiable. The
+  spec owner rewords the promise; the change is then reviewed against the new words.
+- **A promise the change does not claim:** nothing is blocked now; the finding waits on the **Promise
+  map** and **Now**. Your answer is carried forward for that version of the spec, so the pull request
+  that later claims the promise is not asked about its clarity again, and stays blocked until the
+  promise is reworded.
+
+Mark a promise unclear only when you mean it: until its words change, it holds up whichever change
+delivers it.
+
+### Where does my finding for the spec owner go? Are they notified?
 
 Nothing is sent: Proofbound has no accounts and sends no messages. The finding is in the signed review
 file (`docs/verification/verdicts/RR-<commit>-1.md`) in the pull request, and in `proofbound ui`: the
@@ -439,7 +518,7 @@ waits for a passing review. On the bench, give each Not kept or Inconclusive pro
 it is signed with the review and shown on **Changes**, the **Promise map** and to the agent, and still
 worth saying in the chat with the writer.
 
-## How do I point the writing agent at a review that needs work?
+### How do I point the writing agent at a review that needs work?
 
 In its chat: nothing sends the review to it. Ask it to run `proofbound check main` and read the line
 for the reviewed commit, and to read your signed review,
@@ -450,7 +529,7 @@ with the task still active (a fix, or whatever makes the promise checkable), and
 Then stop the task and review the whole change again at that commit. Never give an agent the
 `proofbound ui` link: it is the key to a page that holds signing keys.
 
-## Do I review every promise again after new commits, or after `sync`?
+### Do I review every promise again after new commits, or after `sync`?
 
 No. `sync` only records commits; it never asks for a review. What comes back depends on the commits:
 
@@ -465,7 +544,7 @@ No. `sync` only records commits; it never asks for a review. What comes back dep
 A review is bound to the exact commit it judged, so new code always needs one; anything that changes
 neither the code nor the spec's words carries forward.
 
-## What happens to earlier commits when my review of the whole change needs work?
+### What happens to earlier commits when my review of the whole change needs work?
 
 A review of a change's last code commit covers its earlier commits only when it passes: they are then
 **fixed forward** by it. A review that records Not kept or Inconclusive is NEEDS_WORK, so it stands in
@@ -475,7 +554,26 @@ review the earlier commit alone: the writer makes a new commit on the same chang
 promise checkable), and you review the whole change again at that commit. A sealed review is never
 redone for the same commit. Detail: [VD-needs-work-fix-forward-kkb4sf](decisions/VD-needs-work-fix-forward-kkb4sf.md).
 
-## Does a warranty guarantee that the code is right?
+### Does Proofbound ask me the same review question twice?
+
+It asks, but it shows what was decided before. When a change touches a file outside its area, or a
+part no test catches, and a person already decided that same question on an earlier change, the Review
+bench and `review draft` mark the question **decided before** and show up to three of those decisions:
+who, when, the reason, and whether that change's promise still holds. Nothing is pre-selected: you
+still decide, so the record shows a person read it.
+
+To stop the question from being asked for an agent's changes, turn your accept into a **standing
+precedent** with `proofbound precedent set` (the bench's **Make this a standing precedent** prints the
+command). It is narrow (exact files), signed by you, and expires within 90 days. With the fast lane on,
+a live precedent lets an agent's otherwise tested change take the lane; the warranty names it, and its
+first uses are always spot-checked. A person's reject of a matching line, a revocation, its expiry, or
+the original change's promise failing ends it. How to set one up:
+[quickstart, Precedents](quickstart.md#precedents-a-question-decided-once-optional); the contract:
+[the precedent ledger spec](plans/p10-precedent-ledger-spec.md).
+
+## What a warranty means, and compliance
+
+### Does a warranty guarantee that the code is right?
 
 No. It is a signed record of what was checked: which promises the change claimed, word for word, that
 someone other than the spec's owner reviewed each one, and whose declared keys signed. `warranty verify`
@@ -487,7 +585,16 @@ If the change later fails in production and a person signs that with `proofbound
 file. A warranty file handed over before that keeps verifying: ask for a fresh bundle when it matters.
 Detail: [production truth](releases/p11/README.md).
 
-## Does Proofbound replace QA and testing?
+### Does Proofbound make my product compliant with the EU Cyber Resilience Act or AI Act?
+
+No, and no tool can say that for you. What Proofbound can do is hand you the part of the technical
+documentation it already has the record for. `proofbound dossier build <base>` puts the checks of a range
+under the laws' own points (Annex VII of the Cyber Resilience Act, Annex IV and Art. 17(1) of the AI Act),
+names every point it has nothing for, and signs the folder. Anyone with a clone can check it with
+`proofbound dossier verify`. The AI Act's list concerns high-risk AI systems only; using a coding agent
+does not make your software one. See [P17: The regulatory dossier](releases/p17/README.md).
+
+### Does Proofbound replace QA and testing?
 
 No. It depends on them. Proofbound does not write your tests or look for bugs; it shows where testing
 is thin and records who checked what:
@@ -504,7 +611,7 @@ Exploratory, usability, performance, security and acceptance testing are still y
 proof does not remove them either: it covers what its contract states, not whether the contract is what
 people wanted.
 
-## How does Proofbound compare with Claude Approvals and Rattle?
+### How does Proofbound compare with Claude Approvals and Rattle?
 
 They answer different questions, and can be used together.
 
@@ -534,7 +641,9 @@ Both products are changing; this is as of December 2026.
 mathematical proof. It does not read Rattle proofs or Claude Approvals results today; a reviewer can rely
 on either when deciding whether a promise is kept.
 
-## Why can't my first release bundle start from our last release tag?
+## Troubleshooting
+
+### Why can't my first release bundle start from our last release tag?
 
 A bundle counts a reviewer's key only when it is declared at the bundle's starting commit and still at
 its end; otherwise a key added inside the range could approve work in that same range. So when your
@@ -542,42 +651,9 @@ last tag is older than the commit that declared your reviewers' keys, start the 
 after that commit: `warranty bundle` says which commit with a `note:`. Decision:
 [VD-bundle-keys-at-base-du6uja](decisions/VD-bundle-keys-at-base-du6uja.md).
 
-## What happens when I mark a promise Ambiguous (or Untestable, or Contradictory)?
-
-You write a one-line finding for the spec owner, and the review still seals: it is not NEEDS_WORK,
-which only "Not kept" causes. What it blocks depends on whether the change claims the promise:
-
-- **A promise the change claims:** the commit stays BLOCKED (`… 1 of 2 requirement reviews
-  VERIFIABLE`), because a commit passes only when every promise it claims is Kept and Verifiable. The
-  spec owner rewords the promise; the change is then reviewed against the new words.
-- **A promise the change does not claim:** nothing is blocked now; the finding waits on the **Promise
-  map** and **Now**. Your answer is carried forward for that version of the spec, so the pull request
-  that later claims the promise is not asked about its clarity again, and stays blocked until the
-  promise is reworded.
-
-Mark a promise unclear only when you mean it: until its words change, it holds up whichever change
-delivers it.
-
-## Why did the browser page stop working, or its link stop opening?
+### Why did the browser page stop working, or its link stop opening?
 
 The page exists only while `proofbound ui` runs in a terminal: Ctrl-C, closing that terminal, or
 restarting it (for example with another person's key) stops it, and the old link then finds nothing.
 Each start also picks a new port and prints a new link, which is the key to that page, so an old link
 never opens a new page. Start it again and open the link it prints.
-
-## Does Proofbound ask me the same review question twice?
-
-It asks, but it shows what was decided before. When a change touches a file outside its area, or a
-part no test catches, and a person already decided that same question on an earlier change, the Review
-bench and `review draft` mark the question **decided before** and show up to three of those decisions:
-who, when, the reason, and whether that change's promise still holds. Nothing is pre-selected: you
-still decide, so the record shows a person read it.
-
-To stop the question from being asked for an agent's changes, turn your accept into a **standing
-precedent** with `proofbound precedent set` (the bench's **Make this a standing precedent** prints the
-command). It is narrow (exact files), signed by you, and expires within 90 days. With the fast lane on,
-a live precedent lets an agent's otherwise tested change take the lane; the warranty names it, and its
-first uses are always spot-checked. A person's reject of a matching line, a revocation, its expiry, or
-the original change's promise failing ends it. How to set one up:
-[quickstart, Precedents](quickstart.md#precedents-a-question-decided-once-optional); the contract:
-[the precedent ledger spec](plans/p10-precedent-ledger-spec.md).

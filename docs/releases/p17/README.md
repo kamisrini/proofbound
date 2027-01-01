@@ -1,4 +1,6 @@
-# P17: The regulatory dossier
+# The regulatory dossier (P17)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 Two EU laws will ask makers of software for technical documentation, kept for about ten years. Part of
 it is about how the software was developed and checked. When agents write the code, that part is hard to
@@ -15,10 +17,6 @@ Using a coding agent does not make your software a high-risk AI system.
 **It does not say that any legal requirement is met.** It is not legal advice and not the technical
 documentation itself. It is input to it. Which check belongs to which point is the maintainer's reading
 of the laws on 2026-12-15; have your own adviser check it.
-
-The contract is [p17-regulatory-dossier-spec.md](../../plans/p17-regulatory-dossier-spec.md)
-(CLI-INV-204..209 in [the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is
-`VD-p17-regulatory-dossier-2026-12-15`.
 
 ## Try it
 
@@ -89,3 +87,9 @@ branch behind.
 - Anything about the points it lists as yours: the risk assessment, the software bill of materials, the
   vulnerability process, the declaration of conformity and the rest.
 - That the signer told the truth in the parts listed as not checked.
+
+## Reference
+
+The contract is [p17-regulatory-dossier-spec.md](../../plans/p17-regulatory-dossier-spec.md)
+(CLI-INV-204..209 in [the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is
+`VD-p17-regulatory-dossier-2026-12-15`.

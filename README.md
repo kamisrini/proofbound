@@ -2,7 +2,9 @@
 
 **Proofbound is a warranty layer for code written by AI agents.**
 
-**[Quick start](docs/quickstart.md)** (set it up on your OpenSpec or Spec Kit project) · **[Docs](docs/README.md)** · [Agent demo](docs/releases/r3/DEMO-AGENT.md)
+**[Quick start](docs/quickstart.md)** (set it up on your OpenSpec or Spec Kit project) · **[Docs](docs/README.md)** · [Agent demo](docs/releases/r3/DEMO-AGENT.md) · [FAQ](docs/faq.md)
+
+On this page: [Try it on your own repository, with no setup](#try-it-on-your-own-repository-with-no-setup) · [Install](#install) · [You don't have to trust the agent](#you-dont-have-to-trust-the-agent) · [Why agents change the problem](#why-agents-change-the-problem) · [How it works](#how-it-works) · [Documentation for EU software laws](#documentation-for-eu-software-laws) · [Project status](#project-status) · [Quick start (from source)](#quick-start-from-source) · [Contributing](#contributing)
 
 People write code at a pace other people can review. Agents do not: they produce many changes a day,
 each larger than a person would write, and the commit log rarely says which agent did what, what it
@@ -52,6 +54,44 @@ These are working aids for you, never evidence for anyone else: no one but you h
 The signed warranty below needs a spec and a second person or key, and the
 [quick start](docs/quickstart.md) sets that up.
 
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
+```
+
+Then follow the [quick start](docs/quickstart.md) to set up your repository, and
+[Your first warranty](docs/releases/mvp/QUICKSTART.md) to use it. Current release:
+[v0.3.2](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2).
+
+New in v0.3.2, in the browser (`proofbound ui`):
+- **Review bench:** a reviewer does the whole review with no terminal: runs the tests, decides each
+  untested part and each line outside the spec's area, then seals and signs.
+- **Agent reviewer, on by default:** an agent answers beside each question first and the person
+  decides. It runs only when you click it, costs money, and never counts as a review; turn it off with
+  `{"enabled": false}` in `.proofbound/agent-review.json` or `proofbound ui --no-agent-review`
+  ([how](docs/quickstart.md#the-agent-reviewer-on-by-default)).
+- **Issue the warranty** from the Audit room once every change is warranted.
+- **`proofbound-verify.html`**, attached to the release: a buyer checks a warranty offline in a
+  browser, with nothing installed.
+
+Details: [v0.3 release notes](docs/releases/r3/RELEASE-NOTES.md).
+
+On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
+- **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
+  person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
+  any change to one, however it was made.
+- **[Promises from Jira](docs/releases/p18/README.md):** turn a Jira Cloud story's acceptance criteria into the
+  promises an agent's change is checked against, without writing them again as a spec. An AI model can point out
+  promises made only in the comments; a person decides on each. Tested so far only against a fake Jira.
+
+**Windows:** use WSL. The native build of v0.3.2 cannot sign a review or a warranty
+([why](docs/faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
+
+**Start here:** set up with the [quick start](docs/quickstart.md); all documentation is in the [docs home](docs/README.md).
+The [agent demo](docs/releases/r3/DEMO-AGENT.md) shows an agent going off-script, step by step; the
+[live agent demo](docs/releases/r3/DEMO-AGENT-LIVE.md) does it with a real Claude Code agent.
+
 ## You don't have to trust the agent
 
 Proofbound does not make a model safe, and does not try to. It makes what an agent did **visible and
@@ -89,23 +129,11 @@ Each page and record says what it does not prove.
 - **The perimeter.** Compliance asks whether the agent acted only inside what was authorized. A commit
   log cannot answer that; Proofbound's Audit room answers it control by control.
 
-## Documentation for EU software laws
-
-`proofbound dossier build <base>` puts the checks of a release under the points of technical
-documentation that the EU Cyber Resilience Act and AI Act list, and signs the folder. It names every
-point you must still write yourself, and anyone with a clone can check it with `proofbound dossier
-verify`. It does not say that any legal requirement is met, and it is not legal advice. See
-[the regulatory dossier](docs/releases/p17/README.md).
-
-**Start here:** set up with the [quick start](docs/quickstart.md); all documentation is in the [docs home](docs/README.md).
-The [agent demo](docs/releases/r3/DEMO-AGENT.md) shows an agent going off-script, step by step; the
-[live agent demo](docs/releases/r3/DEMO-AGENT-LIVE.md) does it with a real Claude Code agent.
+## How it works
 
 The same record works for changes people make. Proofbound complements CI/CD and test runners: they run
 the checks; Proofbound records what was promised, what was checked, what the evidence supports, and
 who is accountable for the result.
-
-## How it works
 
 At a high level, a delivery workflow will:
 
@@ -118,6 +146,14 @@ At a high level, a delivery workflow will:
 Proofbound can be introduced alongside a new project or used to assess an existing product. An
 existing product starts with a baseline: it can document what is already tested and verified, but
 it cannot retroactively prove behavior for which no evidence exists.
+
+## Documentation for EU software laws
+
+`proofbound dossier build <base>` puts the checks of a release under the points of technical
+documentation that the EU Cyber Resilience Act and AI Act list, and signs the folder. It names every
+point you must still write yourself, and anyone with a clone can check it with `proofbound dossier
+verify`. It does not say that any legal requirement is met, and it is not legal advice. See
+[the regulatory dossier](docs/releases/p17/README.md).
 
 ## Project status
 
@@ -177,40 +213,6 @@ Earlier releases' pages, for history:
 - [`docs/releases/r3/DEMO.md`](docs/releases/r3/DEMO.md) — Release 3, slice 1 (accepted 2026-11-20):
   export a warranted commit as one signed file that anyone can verify against a clone, with no
   database.
-
-## Install
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.sh | sh
-```
-
-Then follow the [quick start](docs/quickstart.md) to set up your repository, and
-[Your first warranty](docs/releases/mvp/QUICKSTART.md) to use it. Current release:
-[v0.3.2](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2).
-
-New in v0.3.2, in the browser (`proofbound ui`):
-- **Review bench:** a reviewer does the whole review with no terminal: runs the tests, decides each
-  untested part and each line outside the spec's area, then seals and signs.
-- **Agent reviewer, on by default:** an agent answers beside each question first and the person
-  decides. It runs only when you click it, costs money, and never counts as a review; turn it off with
-  `{"enabled": false}` in `.proofbound/agent-review.json` or `proofbound ui --no-agent-review`
-  ([how](docs/quickstart.md#the-agent-reviewer-on-by-default)).
-- **Issue the warranty** from the Audit room once every change is warranted.
-- **`proofbound-verify.html`**, attached to the release: a buyer checks a warranty offline in a
-  browser, with nothing installed.
-
-Details: [v0.3 release notes](docs/releases/r3/RELEASE-NOTES.md).
-
-On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
-- **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
-  person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
-  any change to one, however it was made.
-- **[Promises from Jira](docs/releases/p18/README.md):** turn a Jira Cloud story's acceptance criteria into the
-  promises an agent's change is checked against, without writing them again as a spec. An AI model can point out
-  promises made only in the comments; a person decides on each. Tested so far only against a fake Jira.
-
-**Windows:** use WSL. The native build of v0.3.2 cannot sign a review or a warranty
-([why](docs/faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
 
 ## Quick start (from source)
 

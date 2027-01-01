@@ -1,4 +1,6 @@
-# P15: Test Notice
+# Test Notice (P15)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 Agents write the code and its tests together, and such tests often pass whatever the code does. P15
 shows one person, before they commit, which parts of the change no test notices:
@@ -9,10 +11,6 @@ It is a flag on the P14 [Quick Task and Scope Report](../p14/README.md), so it n
 key or database, and it also works during a Spec Kit or OpenSpec spec task. Your working tree, index
 and git objects are never written. It is a working aid. It is not proof that your tests are good,
 and it is not a review or a warranty.
-
-The contract is [p15-test-notice-spec.md](../../plans/p15-test-notice-spec.md) (CLI-INV-194..197 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`.
-The sweep is the one C11 runs at review ([tests-can-fail-spec.md](../../plans/tests-can-fail-spec.md)).
 
 ## Try it
 
@@ -86,3 +84,9 @@ Exit codes:
   the committed change.
 - **It runs your own command on your machine.** The command runs in a temporary copy, but it can
   still write wherever its own paths reach.
+
+## Reference
+
+The contract is [p15-test-notice-spec.md](../../plans/p15-test-notice-spec.md) (CLI-INV-194..197 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`.
+The sweep is the one C11 runs at review ([tests-can-fail-spec.md](../../plans/tests-can-fail-spec.md)).

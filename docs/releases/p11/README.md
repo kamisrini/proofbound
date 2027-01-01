@@ -1,4 +1,6 @@
-# P11: production truth
+# Production truth (P11)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 What happens after deployment is evidence about promises. A deploy job records each outcome as a
 signed record on the default branch: a deploy, a failed deploy, a rollback or an incident. A bad
@@ -9,10 +11,9 @@ closes, precedents set from it die, and `check` blocks it with `not kept in prod
 can dismiss a suspect, withdraw an attribution, or re-attribute it. The author, the change's
 reviewers, agents and the deploy key never can.
 
-Spec: [p11-production-truth-spec.md](../../plans/p11-production-truth-spec.md). Decision:
-`VD-p11-production-truth-2026-12-09`.
+<a id="run-the-payoff"></a>
 
-## Run the payoff
+## Try it
 
 ```bash
 bash docs/releases/p11/demo-production-truth.sh
@@ -97,3 +98,8 @@ the tree does not erase it.
 - **PR checks rarely carry the block.** In a PR check the attributed commit is usually in the base,
   so the block mostly shows on release-period ranges. What reaches PRs is the agent's lane: a
   fast-lane verdict stops counting while the lane at the PR's base is paused or closed by production.
+
+## Reference
+
+Spec: [p11-production-truth-spec.md](../../plans/p11-production-truth-spec.md). Decision:
+`VD-p11-production-truth-2026-12-09`.

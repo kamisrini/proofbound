@@ -1,5 +1,20 @@
 # Your first warranty: use Proofbound on a change
 
+[Docs home](../../README.md) · [Quick start](../../quickstart.md) (set up first) · [FAQ](../../faq.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Before you start](#before-you-start)
+- [1. Start a task, review it, get a warranty](#1-start-a-task-review-it-get-a-warranty)
+- [2. Every pull request gets a verdict](#2-every-pull-request-gets-a-verdict)
+- [3. Attach the proof to a release](#3-attach-the-proof-to-a-release)
+- [4. For agent work](#4-for-agent-work)
+- [5. See it run first (from a clone, on Linux or WSL)](#5-see-it-run-first-from-a-clone-on-linux-or-wsl)
+- [Clean up](#clean-up)
+
+</details>
+
 Proofbound is a warranty layer for code written by AI agents. For each commit that claims to implement
 a spec, it tells you whether someone other than the agent and its author has checked every promise in
 that spec, what the change touched outside the spec's area, and whether its tests notice when its code

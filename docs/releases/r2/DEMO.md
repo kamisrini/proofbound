@@ -1,5 +1,19 @@
 # Proofbound — Demo Hub (Release 2)
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 2, not the current release.
+
+<details>
+<summary>On this page</summary>
+
+- [1. Setup (once)](#1-setup-once)
+- [2. The whole loop, on a tiny project (OpenSpec or Spec Kit)](#2-the-whole-loop-on-a-tiny-project-openspec-or-spec-kit)
+- [3. At scale: OpenSpec's own repository](#3-at-scale-openspecs-own-repository)
+- [4. Use it on your own OpenSpec or Spec Kit project](#4-use-it-on-your-own-openspec-or-spec-kit-project)
+- [5. Command reference (Release 2)](#5-command-reference-release-2)
+- [6. Cleaning up](#6-cleaning-up)
+
+</details>
+
 **Release 2 is the SDD Warranty Connector.** Proofbound reads the specs a spec-driven-development
 tool writes ([OpenSpec](https://github.com/Fission-AI/OpenSpec) or
 [Spec Kit](https://github.com/github/spec-kit)), binds each commit to the exact spec revision it

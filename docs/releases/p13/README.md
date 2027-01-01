@@ -1,4 +1,6 @@
-# P13: runnable behavior locks
+# Runnable behavior locks (P13)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 Agents rewrite code a person has already proven: a refactor, a port, a cleanup. Re-reading every such
 rewrite is what makes agent work expensive to trust. P13 lets a person **lock** an area of code once,
@@ -7,11 +9,7 @@ with no person in the loop when the rewrite provably keeps the behavior. It also
 that proof was.
 
 Proofbound runs the lock and judges the result. **No model is called**, and the cost is CPU time on
-your own CI runner. The contract is
-[p13-runnable-behavior-locks-spec.md](../../plans/p13-runnable-behavior-locks-spec.md) (CLI-INV-181..187
-in [the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-19 in
-[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
-`VD-p13-runnable-behavior-locks-2026-12-10`.
+your own CI runner.
 
 ## Writing a lock
 
@@ -127,3 +125,11 @@ PROOFBOUND_DEMO_KIT=openspec bash docs/releases/p13/demo-behavior-lock.sh   # on
 
 The demo has two people prove a small billing module and lock it. An agent then rewrites the module
 six ways. Each result prints, and the demo ends with `DEMO PASSED`.
+
+## Reference
+
+The contract is
+[p13-runnable-behavior-locks-spec.md](../../plans/p13-runnable-behavior-locks-spec.md) (CLI-INV-181..187
+in [the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-19 in
+[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
+`VD-p13-runnable-behavior-locks-2026-12-10`.

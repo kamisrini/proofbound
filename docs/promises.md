@@ -1,10 +1,12 @@
 # Promises: what a change claims
 
+[Docs home](README.md) · [FAQ](faq.md)
+
 A **promise** is one thing a spec says the software must do: an id and one statement, such as
 `FR-001: The system MUST export reports as CSV.` Proofbound warrants promises. Your spec tool is
 where they come from; it does not decide what a piece of work claims.
 
-Back to the [docs home](README.md). The decision behind this page:
+The decision behind this page:
 [VD-promise-unit-of-claim-68jqbw](decisions/VD-promise-unit-of-claim-68jqbw.md).
 
 ## Where promises come from

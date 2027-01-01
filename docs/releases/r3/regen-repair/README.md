@@ -1,5 +1,7 @@
 # Regeneration-repair — the "is this rebuild safe to trust?" gate
 
+[Docs home](../../../README.md)
+
 **Status:** Release 3 *preview* — the first, gate-only slice of **witnessed regeneration** (vision
 build-order step #2b). This part is built, tested, and part of the build. The automatic *rebuilder*
 is deliberately **not** in this slice (see "What this is / isn't" below).

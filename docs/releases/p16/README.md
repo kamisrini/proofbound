@@ -1,4 +1,6 @@
-# P16: Solo Lock
+# Solo Lock (P16)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 An agent rewrites a module for you: a refactor, an upgrade, a port. Before you commit, you want to
 know one thing: **does it still do what it did?** A solo lock answers that for one person, with no
@@ -17,10 +19,6 @@ controls and one-line-deletion mutants. It runs on a snapshot of your working tr
 copy. Your files, index and git objects are never written by `lock check`, and nothing leaves your
 machine. A solo lock is **never evidence**: it promises nothing to anyone until a verifier who did
 not make it seals it (see [Promotion](#promotion)).
-
-The contract is [p16-solo-lock-spec.md](../../plans/p16-solo-lock-spec.md) (CLI-INV-198..203 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`
-and its P16 amendment.
 
 ## Try it
 
@@ -121,3 +119,9 @@ hold.
 
 These are why it says *unverified*. P13 closes each one with a person's version of every input, a key
 the author does not hold, and a seed from that key.
+
+## Reference
+
+The contract is [p16-solo-lock-spec.md](../../plans/p16-solo-lock-spec.md) (CLI-INV-198..203 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`
+and its P16 amendment.

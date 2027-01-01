@@ -1,5 +1,37 @@
 # The agent goes off-script: a hands-on demo
 
+[Docs home](../../README.md) · [Features and demos](README.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Before you start](#before-you-start)
+- [Step 1 — A project that already has code](#step-1--a-project-that-already-has-code)
+- [Step 2 — Set up Proofbound, and two keys](#step-2--set-up-proofbound-and-two-keys)
+- [Step 3 — The spec, and the area it allows](#step-3--the-spec-and-the-area-it-allows)
+- [Act 1 — The agent works](#act-1--the-agent-works)
+- [Step 4 — The agent starts its task](#step-4--the-agent-starts-its-task)
+- [Step 5 — The agent's edits (you paste them)](#step-5--the-agents-edits-you-paste-them)
+- [Step 6 — The agent commits, and says the tests pass](#step-6--the-agent-commits-and-says-the-tests-pass)
+- [Step 7 — The pull-request check, before anyone reviews](#step-7--the-pull-request-check-before-anyone-reviews)
+- [Act 2 — An independent reviewer](#act-2--an-independent-reviewer)
+- [Step 8 — The review draft: a line outside the area, and a test that notices nothing](#step-8--the-review-draft-a-line-outside-the-area-and-a-test-that-notices-nothing)
+- [Step 9 — Confirm it by hand](#step-9--confirm-it-by-hand)
+- [Step 10 — The reviewer records the findings and signs them](#step-10--the-reviewer-records-the-findings-and-signs-them)
+- [Step 11 — The check after review](#step-11--the-check-after-review)
+- [Step 12 — The Audit room: what an auditor sees](#step-12--the-audit-room-what-an-auditor-sees)
+- [Step 13 — The release bundle: no warranty](#step-13--the-release-bundle-no-warranty)
+- [Act 3 — The redo](#act-3--the-redo)
+- [Step 14 — Start again from the spec, test first](#step-14--start-again-from-the-spec-test-first)
+- [Step 15 — Implement it, inside the area, and commit](#step-15--implement-it-inside-the-area-and-commit)
+- [Step 16 — The reviewer checks the redo the same way](#step-16--the-reviewer-checks-the-redo-the-same-way)
+- [Step 17 — Warranted, and verifiable by anyone](#step-17--warranted-and-verifiable-by-anyone)
+- [Step 18 — Or: fix the first attempt forward](#step-18--or-fix-the-first-attempt-forward)
+- [What you just saw](#what-you-just-saw)
+- [Clean up](#clean-up)
+
+</details>
+
 A coding agent is asked to build one small feature from a spec. It finishes in seconds, says the tests
 pass, and they do. It also changed a price it was never asked to touch, left out one of the two things
 the spec promised, and wrote a test that cannot fail. At agent speed, nobody reads every line, so this

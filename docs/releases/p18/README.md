@@ -1,4 +1,6 @@
-# P18: Promises from Jira
+# Promises from Jira (P18)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 If your team writes its requirements in Jira, you don't have to write them again as a spec. Proofbound reads
 one story and turns its acceptance criteria into promises, in their own words. It can also point out what
@@ -238,6 +240,8 @@ Nothing is written to your spec in any of these cases.
 | `proofbound ticket cover <EPIC-KEY> <number> <change>/<promise>` | records that a promise covers an epic's criterion |
 
 `import`, `diff`, `report` and `cover` contact Jira. `init jira` and `confirm` don't.
+
+## Reference
 
 The contract is [p18-jira-promises-spec.md](../../plans/p18-jira-promises-spec.md) (CLI-INV-218..234 in
 [the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p18-jira-promises-2026-12-30`.

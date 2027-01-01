@@ -1,4 +1,6 @@
-# P14: Quick Task and Scope Report
+# Quick Task and Scope Report (P14)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 "The agent edited files I never asked it to" is the most common complaint about coding agents. P14
 answers it in any git repository, for one person, with no setup: name the task and the paths it may
@@ -8,9 +10,6 @@ outside those paths.
 There is no spec, `init`, key or database, and nothing leaves your machine. The report is computed
 from git and your working tree, so it works whatever agent you use and does not depend on the agent
 telling the truth. It is a working aid, not a review or a warranty.
-
-The contract is [p14-quick-task-spec.md](../../plans/p14-quick-task-spec.md) (CLI-INV-188..193 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`.
 
 ## Try it
 
@@ -114,3 +113,8 @@ proofbound task check --base main
 - It does not know what you meant, only what you declared.
 - The hook is guidance, not a lock: an agent with a shell can still change any file. The report
   catches that, because it reads the working tree rather than trusting the agent.
+
+## Reference
+
+The contract is [p14-quick-task-spec.md](../../plans/p14-quick-task-spec.md) (CLI-INV-188..193 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md)). The decision is `VD-p14-solo-path-2026-12-14`.

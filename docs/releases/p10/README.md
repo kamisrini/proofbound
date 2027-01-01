@@ -1,4 +1,6 @@
-# P10: the precedent ledger
+# The precedent ledger (P10)
+
+[Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
 People answer the same review question again and again: "this line is outside the change's area: was
 it needed?", "no test catches this part: is that OK?". P10 remembers every answer a person gave, shows
@@ -6,11 +8,7 @@ it the next time the same question comes up, and lets a person turn one answer i
 precedent**: a narrow, signed, expiring statement that this kind of question is settled for one file.
 With P9's fast lane on, a live precedent may stand in for that one rule, so an agent's otherwise
 caught change can still be reviewed by the verifier instead of waiting for a person. A precedent never
-becomes a trust input and never decides a promise. The contract is
-[p10-precedent-ledger-spec.md](../../plans/p10-precedent-ledger-spec.md) (CLI-INV-159..168 in
-[the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-17 in
-[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
-`VD-p10-precedent-ledger-2026-12-08`.
+becomes a trust input and never decides a promise.
 
 ## Two kinds of precedent
 
@@ -59,7 +57,9 @@ precedent's first two uses are always spot checks. A revocation, dispute or expi
 flags the unit (Audit room C13, the bench) and never voids it. The warranty's fast-lane entry lists
 the precedent ids, and `warranty verify` prints them.
 
-## The demo
+<a id="the-demo"></a>
+
+## Try it
 
 ```bash
 bash docs/releases/p10/demo-precedents.sh            # clones sstephenson/bats into ${TMPDIR:-/tmp}/proofbound-precedents
@@ -88,3 +88,11 @@ asserts its output:
 
 The verifier is a deterministic stub and every key is a demo key made outside the repository. Nothing
 is pushed.
+
+## Reference
+
+The contract is
+[p10-precedent-ledger-spec.md](../../plans/p10-precedent-ledger-spec.md) (CLI-INV-159..168 in
+[the CLI spec](../../../kernel/internal/cli/SPEC.md), W-INV-17 in
+[the warranty spec](../../../kernel/internal/warranty/SPEC.md)). The decision is
+`VD-p10-precedent-ledger-2026-12-08`.

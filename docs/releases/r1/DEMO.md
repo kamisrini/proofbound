@@ -1,5 +1,22 @@
 # Proofbound — Demo Hub (Release 1)
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 1, not the current release.
+
+<details>
+<summary>On this page</summary>
+
+- [0. One-time setup](#0-one-time-setup)
+- [1. Build the Proofbound binary](#1-build-the-proofbound-binary)
+- [2. Create a sample app with some history](#2-create-a-sample-app-with-some-history)
+- [3. Record a decision and the commit that implements it](#3-record-a-decision-and-the-commit-that-implements-it)
+- [4. Record the history into Proofbound](#4-record-the-history-into-proofbound)
+- [5. Read the trust record](#5-read-the-trust-record)
+- [6. See that the record is deterministic (this is the point)](#6-see-that-the-record-is-deterministic-this-is-the-point)
+- [A note on the PostgreSQL log noise](#a-note-on-the-postgresql-log-noise)
+- [Cleaning up](#cleaning-up)
+
+</details>
+
 **The single starting point for trying Proofbound.** Everyone does the one-time setup below
 (sections 0–1), then picks a path:
 

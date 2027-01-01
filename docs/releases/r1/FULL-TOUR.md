@@ -1,5 +1,23 @@
 # Proofbound — Full Value Tour (Release 1)
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 1, not the current release.
+
+<details>
+<summary>On this page</summary>
+
+- [What the tour builds](#what-the-tour-builds)
+- [1. The permanent trust record](#1-the-permanent-trust-record)
+- [2. The intent chain — *why this change exists, and what it must guarantee*](#2-the-intent-chain--why-this-change-exists-and-what-it-must-guarantee)
+- [3. Independent reviews — *what was found, not just what ran*](#3-independent-reviews--what-was-found-not-just-what-ran)
+- [4. Decisions bound to commits](#4-decisions-bound-to-commits)
+- [5. CI witnesses — tamper-evident proof that a check actually *ran*](#5-ci-witnesses--tamper-evident-proof-that-a-check-actually-ran)
+- [6. Agent sessions — a record of what the AI actually did](#6-agent-sessions--a-record-of-what-the-ai-actually-did)
+- [7. Gates — rules over the witnesses that stop the bad thing at the boundary](#7-gates--rules-over-the-witnesses-that-stop-the-bad-thing-at-the-boundary)
+- [8. The record is reproducible, not a snapshot](#8-the-record-is-reproducible-not-a-snapshot)
+- [What a sample project does *not* show (by design)](#what-a-sample-project-does-not-show-by-design)
+
+</details>
+
 **Who this is for:** someone who wants to see *everything Release 1 does* on a realistic project —
 not the 5-minute taste, but the whole trust surface — without reading Proofbound's own source.
 

@@ -1,5 +1,25 @@
 # Proofbound User Guide (Release 1 — the Trust Record)
 
+[Docs home](../../README.md) · [Earlier releases](../r3/README.md#history-earlier-releases) · This page describes Release 1, not the current release.
+
+<details>
+<summary>On this page</summary>
+
+- [1. What problem Proofbound solves](#1-what-problem-proofbound-solves)
+- [2. The core ideas (2-minute mental model)](#2-the-core-ideas-2-minute-mental-model)
+- [3. Prerequisites](#3-prerequisites)
+- [4. Install the binary](#4-install-the-binary)
+- [5. Choose a database](#5-choose-a-database)
+- [6. Tutorial: record a sample app from scratch](#6-tutorial-record-a-sample-app-from-scratch)
+- [7. Optional: ingest GitHub Actions and deployments](#7-optional-ingest-github-actions-and-deployments)
+- [8. Command reference](#8-command-reference)
+- [9. Using Proofbound on your real project (corporate, single developer)](#9-using-proofbound-on-your-real-project-corporate-single-developer)
+- [10. What `verify` is and isn't](#10-what-verify-is-and-isnt)
+- [11. Limitations (Release 1)](#11-limitations-release-1)
+- [Appendix](#appendix)
+
+</details>
+
 **Who this is for:** a developer who has never used Proofbound and wants to understand what it
 does, see the value on a real example, and start using it on their own project — including in a
 corporate setting as a single developer.

@@ -1,5 +1,35 @@
 # Proofbound by hand: every step, typed yourself, and why it matters
 
+[Docs home](../../README.md) · [Features and demos](README.md)
+
+<details>
+<summary>On this page</summary>
+
+- [Before you start](#before-you-start)
+- [Step 0a — Create an empty project (once)](#step-0a--create-an-empty-project-once)
+- [Step 0b — Prepare this terminal (repeat in every new terminal)](#step-0b--prepare-this-terminal-repeat-in-every-new-terminal)
+- [Step 1 — Set the project up: `proofbound init speckit`](#step-1--set-the-project-up-proofbound-init-speckit)
+- [Step 1b — See the commit rule fire](#step-1b--see-the-commit-rule-fire)
+- [Step 2 — Write a spec with two promises](#step-2--write-a-spec-with-two-promises)
+- [Step 3 — Write the code, and a commit that claims the spec](#step-3--write-the-code-and-a-commit-that-claims-the-spec)
+- [Step 4 — Record everything, and see each promise UNVERIFIED](#step-4--record-everything-and-see-each-promise-unverified)
+- [Step 5 — The pull-request check, before anyone reviews](#step-5--the-pull-request-check-before-anyone-reviews)
+- [Step 6 — The signing keys were declared before the change](#step-6--the-signing-keys-were-declared-before-the-change)
+- [Step 7 — Get the review draft, and look inside it](#step-7--get-the-review-draft-and-look-inside-it)
+- [Step 8 — Try to review your own work (and be refused)](#step-8--try-to-review-your-own-work-and-be-refused)
+- [Step 9 — The independent reviewer checks the code and signs](#step-9--the-independent-reviewer-checks-the-code-and-signs)
+- [Step 10 — The pull-request check, after review](#step-10--the-pull-request-check-after-review)
+- [Step 11 — Export a signed warranty, and verify it like a stranger](#step-11--export-a-signed-warranty-and-verify-it-like-a-stranger)
+- [Step 12 — Attach the proof to a release](#step-12--attach-the-proof-to-a-release)
+- [Step 13 — Drift: the spec changes after it was verified](#step-13--drift-the-spec-changes-after-it-was-verified)
+- [Step 14 — The record is reproducible](#step-14--the-record-is-reproducible)
+- [Step 15 — The Audit room: audit the release in a browser, and close the exception](#step-15--the-audit-room-audit-the-release-in-a-browser-and-close-the-exception)
+- [Try it yourself: review the totals row](#try-it-yourself-review-the-totals-row)
+- [Clean up](#clean-up)
+- [Where next](#where-next)
+
+</details>
+
 This is the [tour](DEMO.md), but **you type every command**. Each step tells you what you are about to
 do, gives you a block to paste, shows what you should see, explains what just happened, and says why it
 matters to a business. It takes about 20–30 minutes. **Using coding agents?** Start with the
