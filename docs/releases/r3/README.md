@@ -32,6 +32,7 @@ pull-request verdict and a warranty.
 |---|---|---|
 | Set up a repository for OpenSpec or Spec Kit (also writes the GitHub workflow) | `proofbound init openspec` or `init speckit` | [quick start](../../quickstart.md) |
 | Tell the hooks which spec an agent is working on, so its code commits claim it | `proofbound task start <change>`, `task stop`, `task` | [tour, chapter 13](DEMO.md#13-agents-the-claim-is-added-for-them-and-unclaimed-code-fails-the-check) |
+| Turn a Jira Cloud story's acceptance criteria into promises instead of writing a spec (not in v0.3.2: needs a build from source) | `proofbound init jira`, then `proofbound ticket import <KEY>` and `ticket confirm <KEY>` | [P18: promises from Jira](../p18/README.md) |
 | Claim only the promises a pull request delivers (one user story of a larger spec) | `proofbound task start <change> --promises <ids> --as <slice>` | [Promises](../../promises.md) |
 | Declare which files a change may touch; every line outside is named and needs a signed decision (C10) | `scope.paths` in the spec folder | [agent demo, step 3](DEMO-AGENT.md#step-3--the-spec-and-the-area-it-allows) |
 | Stop a Claude Code agent's edit outside that area as it is made, and log which session wrote which lines | the hooks `init` writes to `.claude/settings.json` (`hook pre-tool-use`, `hook post-tool-use`) | [agent demo, steps 4, 5 and 8](DEMO-AGENT.md#step-4--the-agent-starts-its-task) |

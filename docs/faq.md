@@ -247,6 +247,18 @@ their own words. A promise found only in a comment is added only when you say ye
 ticket after that: the committed spec is what counts. It is not in v0.3.2.
 [How](releases/p18/README.md). Proofbound reads no other tracker, no emails and no documents.
 
+## What does Proofbound read from Jira, and where does my token go?
+
+It reads the story you name: its description, criteria and comments, the criteria of the epics above it, and,
+for `ticket report`, the stories under an epic. It never writes to Jira, and only the `ticket` commands contact
+it: `proofbound check` and the pull request check don't.
+
+The token stays in your own shell. Proofbound doesn't write it to a file or give it to an AI model, and sends it
+only to the site you set in `PROOFBOUND_JIRA_SITE`, so a commit that edits the project's Jira settings can't send
+it elsewhere. The promises' words go into git when you confirm them, and so do those you drop; the rest of the
+ticket doesn't. Jira Cloud only, and not in v0.3.2. Setting it up, and which kind of token to create:
+[Promises from Jira](releases/p18/README.md#set-it-up).
+
 ## Does Proofbound use AI to decide whether a promise is kept?
 
 Not by default. The claim on each commit is added by a git hook while a task is active, and what
@@ -368,6 +380,9 @@ private to your machine) and un-ignores the files everyone must share: `sdd-prof
 `waivers/`, `tests.json`, `agent-review.json` and `acceptance.json`. They are settings the check reads
 from the repository, so your machine, a teammate's and CI apply the same rules. A repository set up
 before `acceptance.json` existed gets its line from `proofbound keys init`.
+
+`proofbound init jira` adds two more: `jira.json` (your site and where criteria are) and `tickets/` (a record of
+each imported story, without its text). Neither holds your Jira login.
 
 ## Can I do it in the browser instead of the terminal?
 

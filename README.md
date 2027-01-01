@@ -205,6 +205,9 @@ On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
 - **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
   person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
   any change to one, however it was made.
+- **[Promises from Jira](docs/releases/p18/README.md):** turn a Jira Cloud story's acceptance criteria into the
+  promises an agent's change is checked against, without writing them again as a spec. An AI model can point out
+  promises made only in the comments; a person decides on each. Tested so far only against a fake Jira.
 
 **Windows:** use WSL. The native build of v0.3.2 cannot sign a review or a warranty
 ([why](docs/faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
