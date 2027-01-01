@@ -194,6 +194,8 @@ type typist struct {
 	lines []string
 	out   *bytes.Buffer
 	own   bool
+	// before runs as the person is about to type a line: what happens while a question is open.
+	before func(next string)
 }
 
 func (p *typist) Read(b []byte) (int, error) {
@@ -202,6 +204,9 @@ func (p *typist) Read(b []byte) (int, error) {
 	}
 	if len(p.lines) == 0 {
 		return 0, io.EOF
+	}
+	if p.before != nil {
+		p.before(p.lines[0])
 	}
 	n := copy(b, p.lines[0]+"\n")
 	p.lines = p.lines[1:]

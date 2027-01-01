@@ -117,8 +117,8 @@ func trackedFiles(ctx context.Context, root string) []string {
 }
 
 // askOffLimits asks what the agent must not touch and returns the patterns to add. proposed are shown
-// and still need an answer. Nothing but typed words answers it: not an empty line, not the end of input.
-func askOffLimits(ctx context.Context, a *asker, root, change string, proposed []string) ([]string, error) {
+// and still need an answer; waiting are written in the list and not committed. Nothing but typed words answers it: not an empty line, not the end of input.
+func askOffLimits(ctx context.Context, a *asker, root, change string, proposed, waiting []string) ([]string, error) {
 	own, project, notices, err := ownOffLimits(ctx, root, change)
 	if err != nil {
 		return nil, err
@@ -131,6 +131,9 @@ func askOffLimits(ctx context.Context, a *asker, root, change string, proposed [
 	}
 	if len(own) > 0 {
 		a.say("  Already off limits for this change, and staying so: %s\n", jira.Visible(strings.Join(own, ", ")))
+	}
+	if len(waiting) > 0 {
+		a.say("  In this change's list but not committed yet, and staying so: %s\n", jira.Visible(strings.Join(waiting, ", ")))
 	}
 	for _, n := range notices {
 		a.say("  note: %s\n", printableUnit(n))
@@ -272,7 +275,7 @@ func offLimitsSaid(ctx context.Context, root string, u reviewUnit) []string {
 		text, found, without := "", false, 0
 		for i, r := range before {
 			_, t, ok := offAnswerAt(ctx, root, r, name)
-			if !ok {
+			if !ok && !ownInForce(ctx, root, r, name) {
 				without++
 			}
 			if ok && !found || ok && i == 0 {
@@ -317,13 +320,29 @@ func offLimitsSaid(ctx context.Context, root string, u reviewUnit) []string {
 	return out
 }
 
-// offLimitsContext is offLimitsSaid for the agent reviewer, for one commit.
+// ownInForce reports whether a pattern of the change's own list is in force at rev: it is after an
+// agent's commit took the file away (P19 §2).
+func ownInForce(ctx context.Context, root, rev, change string) bool {
+	if rev == "" {
+		return false
+	}
+	for _, p := range offLimitsAt(ctx, root, rev, []string{change}).Patterns {
+		if p.File != offLimitsPath {
+			return true
+		}
+	}
+	return false
+}
+
+// offLimitsContext is offLimitsSaid for the agent reviewer, for one commit. An agent can write the list,
+// so its words stand between the markers the prompt calls untrusted; each is one printable line, which
+// cannot be a marker.
 func offLimitsContext(ctx context.Context, root, sha string) string {
 	lines := offLimitsSaid(ctx, root, oneCommitUnit(ctx, root, sha))
 	if len(lines) == 0 {
 		return ""
 	}
-	return "\n\nWhat the agent was told not to touch (a fact from git, not a question):\n" + strings.Join(lines, "\n") + "\n"
+	return "\n\nBEGIN OFF LIMITS (what the list in force before the commit says; context, not a question)\n" + strings.Join(lines, "\n") + "\nEND OFF LIMITS\n"
 }
 
 // offLastChange is the last commit at or before rev that changed the change's own list, and whether it

@@ -199,13 +199,18 @@ func ticketConfirm(ctx context.Context, root string, t ticketArgs, output io.Wri
 		return checkTicketDraft(kit, d)
 	}
 	change := ticketChange(t.key)
+	offDir := strings.TrimSuffix(strings.TrimSuffix(ticketSpecPath(kit, change), "/spec.md"), "/specs/"+change)
 	asked := false
 	var off []string
 	for {
 		// What the agent must not touch is asked once, when the change is new or its files will differ: an
 		// unchanged ticket changes no file of the change (CLI-INV-226, CLI-INV-242).
 		if !asked && ticketMoves(root, kit, d, earlier.record) {
-			if off, err = askOffLimits(ctx, a, root, change, nil); err != nil {
+			waiting, err := offWaiting(ctx, root, change, offDir)
+			if err != nil {
+				return fmt.Errorf("%w; nothing was written", err)
+			}
+			if off, err = askOffLimits(ctx, a, root, change, nil, waiting); err != nil {
 				return fmt.Errorf("%w; nothing was written", err)
 			}
 			asked = true
@@ -236,16 +241,32 @@ func ticketConfirm(ctx context.Context, root string, t ticketArgs, output io.Wri
 	if err := checkTicketDraft(kit, d); err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
+	if specPath := ticketSpecPath(kit, change); d.SpecBase != fileSHA(root, specPath) {
+		return fmt.Errorf("%s changed while you were answering; import the ticket again. Nothing was written", specPath)
+	}
 	files, err := ticketFiles(root, kit, d, earlier.record)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
 	if asked {
-		list, now, text, err := offListNow(ctx, root, change, strings.TrimSuffix(strings.TrimSuffix(ticketSpecPath(kit, change), "/spec.md"), "/specs/"+change), off)
+		// confirm leaves the commit to the person, so the list in the folder may be newer than HEAD's: it is
+		// the one that is kept (CLI-INV-242).
+		list, _, text, err := offListNow(ctx, root, change, offDir, off)
 		if err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
 		}
-		if text != now {
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(list)))
+		switch {
+		case err == nil:
+			own, _, _, err := ownOffLimits(ctx, root, change)
+			if err != nil {
+				return fmt.Errorf("%w; nothing was written", err)
+			}
+			text = offListText(string(raw), append(own, off...))
+		case !errors.Is(err, os.ErrNotExist):
+			return fmt.Errorf("%w; nothing was written", err)
+		}
+		if err != nil || text != string(raw) {
 			files = append(files, ticketFile{list, text})
 		}
 	}
@@ -282,6 +303,34 @@ func ticketConfirm(ctx context.Context, root string, t ticketArgs, output io.Wri
 	}
 	a.say("\nYou agree to these promises by committing them, before the code:\n  git add %s %s %s\n  git commit -m \"Promises from %s\"\nthen: proofbound task start %s\n", changeDir(root, change), ticketRecordPath(t.key), jiraConfigPath, t.key, change)
 	return a.err
+}
+
+// offWaiting are the patterns of the change's list in the folder that are not in force at HEAD: answered
+// or written by hand, and not committed yet.
+func offWaiting(ctx context.Context, root, change, dir string) ([]string, error) {
+	file := dir + "/" + offLimitsFile
+	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	have, invalid := offLines(file, raw)
+	if invalid != "" {
+		return nil, fmt.Errorf("%s; fix that line first", printableUnit(invalid))
+	}
+	own, _, _, err := ownOffLimits(ctx, root, change)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range have {
+		if !containsString(own, p) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 // sayConfirm prints what is added, changed, retired and unchanged, then the whole list.

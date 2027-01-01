@@ -4,7 +4,8 @@
 the agent must not touch is asked every time, and "none" is an answer (§3). Both budgeted rounds are used:
 `docs/verification/verdicts/p20-spec-round1-1c389bb.md` (2 HIGH, 7 MED) and
 `docs/verification/verdicts/p20-spec-round2-db4ee08.md` (2 MED), all answered here (§9). The answers to
-round 2 were not reviewed as spec text; the code review judges them as built. The LOW are `DEF-P20-SPEC-LOW-001`,
+round 2 were not reviewed as spec text; the code review judged them as built
+(`docs/verification/verdicts/p20-code-review-517a00f.md`: 1 HIGH, 4 MED, fixed; CLI-INV-237, 240, 241, 242 say how). The LOW are `DEF-P20-SPEC-LOW-001`,
 to be read before building. Contract rows: CLI-INV-235..243.
 Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3).
 

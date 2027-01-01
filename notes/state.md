@@ -9,11 +9,13 @@ As of: 2027-01-01
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
 else blocks it.
 
-**P20, a promise in plain words: built, code review next** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,
+**P20, a promise in plain words: built, code review used (1 of 1)** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,
 `VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). `proofbound promise`, `--add`, `--off-limits`; guide
 `docs/releases/p20/README.md`; `bash docs/releases/p20/demo-promise.sh` prints DEMO PASSED on both formats. What the
-agent must not touch is asked for every change, `ticket confirm` included, and may be none. Next for the agent: the
-one code review (Law 11), fix HIGH and MED, full gate. Not pushed.
+agent must not touch is asked for every change, `ticket confirm` included, and may be none. The review
+found 1 HIGH, 4 MED, 7 LOW (`docs/verification/verdicts/p20-code-review-517a00f.md`); the HIGH and MED are fixed with
+tests, and no one but the author has reviewed those fixes. The LOW are `DEF-P20-CODE-LOW-001`. Next for the agent:
+the full gate on the fixes, then ask the owner about a push. Not pushed.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:

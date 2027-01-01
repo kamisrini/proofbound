@@ -153,13 +153,14 @@ func makePromise(ctx context.Context, root string, p promiseArgs, output io.Writ
 	if err := promiseBranch(ctx, root); err != nil {
 		return err
 	}
+	seen := promiseSeen(ctx, root)
 	switch {
 	case p.offLimits != "":
-		return promiseOffLimits(ctx, root, a, p)
+		return promiseOffLimits(ctx, root, a, p, seen)
 	case p.add != "":
-		return promiseAdd(ctx, root, a, kit, p)
+		return promiseAdd(ctx, root, a, kit, p, seen)
 	}
-	return promiseNew(ctx, root, a, kit, profile, p)
+	return promiseNew(ctx, root, a, kit, profile, p, seen)
 }
 
 // promiseKit is the kit of the committed profile: one that is only in the working tree is not read by
@@ -190,6 +191,42 @@ func promiseBranch(ctx context.Context, root string) error {
 	}
 	if strings.TrimSpace(gitOutput(ctx, root, "symbolic-ref", "-q", "HEAD")) == "" {
 		return errors.New("no branch is checked out (a detached HEAD); switch to a branch first")
+	}
+	return nil
+}
+
+// seenAt is the branch and commit every check and question of one run is about.
+type seenAt struct{ branch, head string }
+
+func promiseSeen(ctx context.Context, root string) seenAt {
+	return seenAt{strings.TrimSpace(gitOutput(ctx, root, "symbolic-ref", "-q", "HEAD")), strings.TrimSpace(gitOutput(ctx, root, "rev-parse", "HEAD"))}
+}
+
+// stillSeen refuses when what the person was shown is no longer so: a question can stay open for minutes
+// while an agent works in the same tree. Work elsewhere, committed or not, does not matter (CLI-INV-237).
+func (s seenAt) stillSeen(ctx context.Context, root, dir, clean string) error {
+	const again = "; run the command again to see it as it is now"
+	if err := promiseBranch(ctx, root); err != nil {
+		return err
+	}
+	now := promiseSeen(ctx, root)
+	if now.branch != s.branch {
+		return errors.New("another branch was checked out while you were answering" + again)
+	}
+	if now.head != s.head {
+		if _, err := gitBytes(ctx, root, "merge-base", "--is-ancestor", s.head, now.head); err != nil {
+			return errors.New("the branch was rewritten while you were answering" + again)
+		}
+		log, err := gitBytes(ctx, root, "--literal-pathspecs", "log", "--full-history", "-m", "--format=%H", s.head+".."+now.head, "--", dir, sdd.ProfilePath, offLimitsPath)
+		if err != nil {
+			return err
+		}
+		if shas := strings.Fields(string(log)); len(shas) > 0 {
+			return fmt.Errorf("the commit %s changed %s, or a list it depends on, while you were answering%s", short(shas[0], 12), dir, again)
+		}
+	}
+	if changed := uncommitted(ctx, root, clean); len(changed) > 0 {
+		return fmt.Errorf("%s changed while you were answering%s", printableUnit(strings.Join(shortList(changed, 5), ", ")), again)
 	}
 	return nil
 }
@@ -331,7 +368,7 @@ func (a *asker) sayPatterns(what string, ps []string, none string) {
 	a.say("%s: %s\n", what, jira.Visible(strings.Join(ps, ", ")))
 }
 
-func promiseNew(ctx context.Context, root string, a *asker, kit string, profile []byte, p promiseArgs) error {
+func promiseNew(ctx context.Context, root string, a *asker, kit string, profile []byte, p promiseArgs, seen seenAt) error {
 	name := p.name
 	if name == "" {
 		if name = promiseName(p.sentences[0]); len(name) < 2 {
@@ -344,27 +381,38 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 	if _, err := noOtherTask(ctx, root, ""); err != nil {
 		return err
 	}
-	off, err := askOffLimits(ctx, a, root, name, p.not)
+	off, err := askOffLimits(ctx, a, root, name, p.not, nil)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
-	_, project, _, err := ownOffLimits(ctx, root, name)
-	if err != nil {
-		return err
-	}
 	for {
+		// A change of this name may have been here before: what no person lifted is still in force, and a list
+		// without it would lift it (CLI-INV-240). Read again after a rename.
+		own, project, _, err := ownOffLimits(ctx, root, name)
+		if err != nil {
+			return fmt.Errorf("%w; nothing was written", err)
+		}
+		must := append([]string{}, own...)
+		for _, o := range off {
+			if !containsString(must, o) {
+				must = append(must, o)
+			}
+		}
 		want := newPromises(kit, name, 1, p.sentences)
-		files := promiseFiles(kit, name, want, p.allow, off)
+		files := promiseFiles(kit, name, want, p.allow, must)
 		a.say("\nNew change: %s\n", name)
 		for _, w := range want {
 			a.say("  %s  %s\n", w.name, jira.Visible(w.text))
 		}
 		a.sayPatterns("May change", p.allow, "anything not off limits")
-		a.sayPatterns("Must not touch", off, "nothing more than the project's list")
+		a.sayPatterns("Must not touch", must, "nothing more than the project's list")
+		if len(own) > 0 {
+			a.sayPatterns("  of these, kept from an earlier change of this name", own, "")
+		}
 		if len(project) > 0 {
 			a.sayPatterns("  and the project's list", project, "")
 		}
-		sayOverlap(ctx, root, a, p.allow, append(append([]string{}, off...), project...))
+		sayOverlap(ctx, root, a, p.allow, append(append([]string{}, must...), project...))
 		sayBegun(ctx, root, a)
 		a.say("Will write and commit:\n")
 		for _, f := range files {
@@ -395,7 +443,7 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 			name = to
 			continue
 		case "o":
-			if off, err = askOffLimits(ctx, a, root, name, nil); err != nil {
+			if off, err = askOffLimits(ctx, a, root, name, nil, nil); err != nil {
 				return fmt.Errorf("%w; nothing was written", err)
 			}
 			continue
@@ -403,6 +451,12 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 		if err := promisesRead(kit, files[0].text, want); err != nil {
 			a.say("%s\n", err)
 			continue
+		}
+		if err := seen.stillSeen(ctx, root, promiseDir(kit, name), promiseDir(kit, name)); err != nil {
+			return fmt.Errorf("%w; nothing was written", err)
+		}
+		if err := badChangeName(ctx, root, name, profile, kit); err != nil {
+			return fmt.Errorf("while you were answering: %w; nothing was written", err)
 		}
 		if err := commitPromise(ctx, root, a, "Promise: "+name, want, files, "proofbound task start "+name); err != nil {
 			return err
@@ -584,7 +638,7 @@ func gitShown(ctx context.Context, root string, output io.Writer, args ...string
 }
 
 // promiseAdd is `promise --add` (CLI-INV-238).
-func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promiseArgs) error {
+func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promiseArgs, seen seenAt) error {
 	name := p.add
 	dir, archived := specFolder(root, name)
 	file := ticketSpecPath(kit, name)
@@ -612,7 +666,7 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 	if err != nil {
 		return err
 	}
-	off, err := askOffLimits(ctx, a, root, name, p.not)
+	off, err := askOffLimits(ctx, a, root, name, p.not, nil)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
@@ -671,6 +725,9 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 		start := "proofbound task start " + name
 		if active {
 			start = ""
+		}
+		if err := seen.stillSeen(ctx, root, dir, dir); err != nil {
+			return fmt.Errorf("%w; nothing was written", err)
 		}
 		if err := commitPromise(ctx, root, a, "Promise added: "+name, added, files, start); err != nil {
 			return err
@@ -745,7 +802,7 @@ func offListNow(ctx context.Context, root, name, dir string, more []string) (fil
 }
 
 // promiseOffLimits is `promise --off-limits` (CLI-INV-241).
-func promiseOffLimits(ctx context.Context, root string, a *asker, p promiseArgs) error {
+func promiseOffLimits(ctx context.Context, root string, a *asker, p promiseArgs, seen seenAt) error {
 	name := p.offLimits
 	if !taskNameRE.MatchString(name) || strings.Contains(name, sdd.SliceSep) {
 		return fmt.Errorf("%q is not a change's name", printableUnit(name))
@@ -778,7 +835,7 @@ func promiseOffLimits(ctx context.Context, root string, a *asker, p promiseArgs)
 			}
 		}
 	}
-	off, err := askOffLimits(ctx, a, root, name, p.not)
+	off, err := askOffLimits(ctx, a, root, name, p.not, nil)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
 	}
@@ -804,6 +861,9 @@ func promiseOffLimits(ctx context.Context, root string, a *asker, p promiseArgs)
 	if got == "n" {
 		a.say("Nothing was written.\n")
 		return a.err
+	}
+	if err := seen.stillSeen(ctx, root, dir, dir+"/"+offLimitsFile); err != nil {
+		return fmt.Errorf("%w; nothing was written", err)
 	}
 	return commitPromise(ctx, root, a, "Off limits for "+name, nil, []ticketFile{{file, text}}, "")
 }
