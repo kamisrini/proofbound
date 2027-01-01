@@ -573,7 +573,7 @@ not be touched. Decision: `VD-p19-off-limits-paths-2026-12-30`. Intent: `CI-off-
 `docs/releases/p19/demo-off-limits.sh` prints DEMO PASSED on both formats. Code reviewed (six MED fixed), full gate
 green, on `main` since 2026-12-30; not in a release yet.
 
-## P20 — A promise in plain words (decided 2027-01-01; owner approved the build the same day; spec draft 3 in review, `docs/plans/p20-plain-promise-spec.md`)
+## P20 — A promise in plain words (decided 2027-01-01; owner approved the build the same day; spec draft 4, both reviews used, `docs/plans/p20-plain-promise-spec.md`)
 
 **The problem:** a team with no spec tool has to write spec files by hand before Proofbound gives it a warranty.
 Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq`.

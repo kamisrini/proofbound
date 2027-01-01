@@ -9,10 +9,10 @@ As of: 2027-01-01
 **Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
 else blocks it.
 
-**P20, a promise in plain words: approved by the owner 2027-01-01, spec draft 3** (`docs/plans/p20-plain-promise-spec.md`,
-`VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). Round 1 (2 HIGH, 7 MED) is
-answered in draft 3. Next for the agent: round 2 of 2 (Law 11), answer HIGH and MED, then build. The
-owner's addition: what the agent must not touch is asked for every change, and may be none.
+**P20, a promise in plain words: approved by the owner 2027-01-01, spec draft 4, being built**
+(`docs/plans/p20-plain-promise-spec.md`, `VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). Both spec rounds are used and every
+HIGH and MED answered; round 2's answers were not re-reviewed. Next for the agent: read `DEF-P20-SPEC-LOW-001`, build,
+then the one code review. The owner's addition: what the agent must not touch is asked for every change, may be none.
 
 **P18, promises from Jira: built.** The owner approved the spec on 2027-01-01. `proofbound init jira` and
 `proofbound ticket import|confirm|diff|report|cover`; guide: `docs/releases/p18/README.md`. Try it:

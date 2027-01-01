@@ -1,9 +1,11 @@
 # Spec: a promise in plain words (P20)
 
-**Status:** draft 3, 2027-01-01. The owner approved draft 1 with both recommendations (§8) and one change: what
-the agent must not touch is asked every time, and "none" is an answer (§3). Round 1 of 2
-(`docs/verification/verdicts/p20-spec-round1-1c389bb.md`: 2 HIGH, 7 MED, 11 LOW) is answered here (§9);
-the LOW are `DEF-P20-SPEC-LOW-001`, to be read before building. Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3). Contract rows are numbered when the
+**Status:** draft 4, 2027-01-01. The owner approved draft 1 with both recommendations (§8) and one change: what
+the agent must not touch is asked every time, and "none" is an answer (§3). Both budgeted rounds are used:
+`docs/verification/verdicts/p20-spec-round1-1c389bb.md` (2 HIGH, 7 MED) and
+`docs/verification/verdicts/p20-spec-round2-db4ee08.md` (2 MED), all answered here (§9). The answers to
+round 2 were not reviewed as spec text; the code review judges them as built. The LOW are `DEF-P20-SPEC-LOW-001`,
+to be read before building. Decision: `VD-p20-plain-promise-2027-01-01`. Intent: `CI-plain-promise-pgnveq` (implements `BR-plain-promise-2udsbe` O-1, O-2, O-3). Contract rows are numbered when the
 draft is settled.
 
 **Builds on:** the promise formats ([promises.md](../promises.md)), the sdd profile and its owners, tasks
@@ -130,6 +132,11 @@ a change needs, but they usually know what must stay alone. There may be nothing
 - **A pattern that `--allow` also names:** off limits wins, as in P19. The final question names the overlap.
 - **`--add`** shows the change's present answer and asks the same question for more; what was there stays. A
   change with no answer on record gets one.
+- **The present answer is what is in force at HEAD** (P19 §2), not only what the file says. A pattern an agent's
+  commit dropped is still in force, and is shown with that commit. Whatever is written here, by `--add`, `--off-limits`
+  or `ticket confirm`, holds every pattern in force, so a dropped one goes back in. Otherwise the person's own commit
+  would count as the person removing it. Taking a pattern out is done in the file, by a person. A list that
+  can't be read is refused, naming the line.
 - **Patterns typed here are for this change.** The question ends by saying that a path no change may touch belongs
   in `.proofbound/off-limits.paths`. It doesn't edit that file.
 
@@ -155,18 +162,19 @@ change, whoever wrote its spec.
 **What a reviewer sees.** `review draft`, the Review bench and the agent reviewer's input show one line. It says what
 the file says and who committed it, never that a person answered: an agent can write the file too.
 
-| In force for the work under review | The line |
+| For the work under review | The line, after "off limits for this change: " |
 |---|---|
-| patterns of this change | "off limits for this change: app.conf (list last changed in 1a2b3c4)" |
-| no pattern, and the list says `none` | "off limits for this change: the list says none (last changed in 1a2b3c4)" |
-| no pattern, and a list without the mark | "off limits for this change: the list is empty (last changed in 1a2b3c4)" |
-| no list | "off limits for this change: no list" |
+| patterns of this change are in force | "app.conf (list last changed in 1a2b3c4)" |
+| none in force, and the list before the work says `none` | "the list says none (last changed in 1a2b3c4)" |
+| none in force, and the list before the work has no mark and no pattern | "the list is empty (last changed in 1a2b3c4)" |
+| no list before any of the work, but one in the reviewed commit | "a list came with the work and does not cover it (1a2b3c4)" |
+| no list in either | "no list" |
 
-When that commit names an agent, the line adds "by an agent". "In force" is P19 §2's answer for the same work: a
-commit's first parent, and for a whole change the base and every covered commit's first parent. So a pattern an
-agent dropped still shows. When the list at the reviewed commit holds an answer that was not there for some of the
-work, the line adds "added after 2 of these 3 commits". It changes no verdict, and a missing list blocks nothing:
-older changes have none.
+"In force" and "before the work" are P19 §2's: a commit's first parent, and for a whole change the base and every
+covered commit's first parent. So a pattern an agent dropped still shows. When that commit names an agent, the line
+adds "by an agent". When some of several covered commits had no list before them, it adds "not there yet for 1 of
+these 3 commits". A list committed after the reviewed commit is not mentioned: it has nothing to do with that work.
+The line changes no verdict, and a missing list blocks nothing: older changes have none.
 
 ## 4. Refusals
 
@@ -215,12 +223,16 @@ Each has a control that must fail.
     not `--not`, not end of input. `none` writes the marker and no pattern.
 11. A pattern typed here refuses an agent's edit and is named at review, with no other commit in between.
 12. `task start` on a hand-written spec prints the line once the file is missing at HEAD, and not when it is there.
-    The four review lines each appear for their own case, and no verdict differs between them. An agent's commit that
-    replaces `app.conf` with `none` still shows app.conf, and "by an agent"; `check` warns.
+    The five review lines each appear for their own case, and no verdict differs between them. An agent's commit that
+    replaces `app.conf` with `none` still shows app.conf, and "by an agent"; `check` warns. Then `--off-limits` adding
+    `db/**` names app.conf in its question, writes both, and both are in force after it, on both formats. The control
+    adds `db/**` to the file by hand and must lose app.conf.
 13. A changed ticket imported again keeps the answer. An unchanged one, imported before or after P20, changes no file
     and no digest.
 14. `--off-limits` on an untracked spec is refused and C7 still reports a spec committed with its code; on a committed
-    one it commits one file. After a commit that changed app.conf, the answer `app.conf` shows "added after 1 of these 1 commits".
+    one it commits one file. Code, then an answer: the review of that code says "no list", never that app.conf was
+    off limits. An answer in the same commit as the code: "came with the work". Code, answer, code, reviewed as a
+    whole: app.conf, and "not there yet for 1 of these 2 commits".
 15. A profile with another root, and one whose owners do not cover the folder, are refused before anything is written.
 
 **Payoff (Law 11):** `docs/releases/p20/demo-promise.sh` takes one sentence to a warranty that is VALID in a fresh
@@ -254,4 +266,6 @@ clone, on both formats, and is typed by hand in the guide.
 | M5 an unchanged ticket changed the folder | §3, importing again; §5, what is amended; test 13 |
 | M6 names and profiles that can't be warranted | §2, the name; §4; tests 6, 15 |
 | M7 a hook rewrites the words | §2, the commit; test 4 |
-| L1 to L11 | recorded, left (`DEF-P20-SPEC-LOW-001`) |
+| Round 2: M1 adding to an answer lifts a dropped pattern | §3, the present answer is what is in force; test 12 |
+| M2 a line that can't occur, and a case with none | §3, the table; test 14 |
+| Round 1 L1 to L11, round 2 L1 to L7 | recorded, left (`DEF-P20-SPEC-LOW-001`) |
