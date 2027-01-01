@@ -2,21 +2,33 @@
 
 > Durable resume state. Rewrite this file in place; do not create a second state file.
 
-As of: 2026-12-30
+As of: 2027-01-01
 
-## Resume — 2026-12-30
+## Resume — 2027-01-01
 
-**Exact next action:** P18 waits for the owner's one finished ticket (week of 2027-01-04, confidential details
-removed): turn it by hand into promises and a one-page warranty, and settle §10 of
-`docs/plans/p18-jira-promises-spec.md`. **No P18 code before the owner approves that spec.** Ticket text never
-enters this public repository. Open for the owner: a release that holds P19, and the Windows signing fixes.
+**Exact next action:** ask the owner to approve `docs/plans/p18-jira-promises-spec.md` (draft 3) for code. Both spec
+rounds are used; round 2 is ACCEPTABLE. **No P18 code before that.** When approved: record the approval in
+`CI-jira-promises-build-4c7p73` with its real date (round 2, L11), read `DEF-P18-SPEC-LOW-001`, then build.
+
+**P18, decided by the owner 2027-01-01:** criteria become promises as worded; a model suggests promises from
+comments and a person answers each, or adds one by hand; an agent-made promise commit warns; the owner is the
+product owner. The ticket trial ran on a simulated backlog; no requester of real work has reacted yet. Its text
+and the pages made from it stay outside this public repository.
+
+**Blocks any push:** three advisory rows in `docs/gates.md` (lines 45, 48, 49) expired on 2026-12-31, so `make check`
+fails. The owner was asked on 2027-01-01 to move their review dates to 2027-03-31 and has not answered.
+
+**Not pushed:** everything after `3d5173e` (docs, FAQ, P18 drafts); no kernel code among it.
+
+**Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
+pages join the public docs.
 
 **P19, off-limits paths: built.** Two spec rounds and one code round used (Law 11). The code review found 0 HIGH,
 6 MED, 7 LOW (`docs/verification/verdicts/p19-code-review-3b7a205.md`); the MEDs are fixed with tests, and no
 one but the author has reviewed those fixes. The LOWs are `DEF-OFF-LIMITS-LOW-001`. Try it:
 `bash docs/releases/p19/demo-off-limits.sh`. It is not in the published v0.3.2.
 
-**Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
+**Immediate blockers:** the expired rows above, for a push only. Never run a demo or cli tests while `make check` runs (port 55432).
 
 **Pushed 2026-12-30:** `main` to `3d5173e`, after a full gate there (EXIT 0, 58 minutes with `TMPDIR` in memory).
 

@@ -2,7 +2,8 @@
 
 **Status:** draft 3, 2027-01-01. Draft 2 had its first independent review
 (`docs/verification/verdicts/p18-spec-round1-eb24e9e.md`: 2 HIGH, 10 MED, 8 LOW); this draft answers every HIGH
-and MED. Not approved for code.
+and MED. The second round found it ACCEPTABLE (`docs/verification/verdicts/p18-spec-round2-ca3f592.md`: 11 LOW,
+`DEF-P18-SPEC-LOW-001`, to be read before building). Not approved for code: that is the owner's.
 Decision: `VD-p18-jira-promises-2026-12-30`. Intent: `CI-jira-promises-build-4c7p73` (implements
 `BR-jira-promises-x3vb49` O-2, O-3, O-4). Contract rows are numbered when the draft is settled.
 
