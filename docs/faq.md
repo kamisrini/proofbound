@@ -9,6 +9,7 @@ Short answers, each linking to where the detail lives.
 - [Does Proofbound only work on pull requests?](#does-proofbound-only-work-on-pull-requests)
 - [Does Proofbound run on Windows, or only in WSL?](#does-proofbound-run-on-windows-or-only-in-wsl)
 - [Can I use Proofbound without a spec, `init` or keys?](#can-i-use-proofbound-without-a-spec-init-or-keys)
+- [Can a team use Proofbound without a spec tool?](#can-a-team-use-proofbound-without-a-spec-tool)
 - [My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?](#my-project-already-uses-spec-kit-or-openspec-do-i-still-run-proofbound-init-speckit)
 - [Does everything work on OpenSpec as well as Spec Kit?](#does-everything-work-on-openspec-as-well-as-spec-kit)
 - [My requirements are in Jira. Do I still need Spec Kit or OpenSpec?](#my-requirements-are-in-jira-do-i-still-need-spec-kit-or-openspec)
@@ -116,6 +117,32 @@ Yes, for three things, all on your own machine and before you commit:
 
 Each result is a working aid, never a review or a warranty: those need the full setup, where someone
 other than the author reviews and a key the author does not hold signs.
+
+### Can a team use Proofbound without a spec tool?
+
+Yes, but not without written promises: a reviewer needs something to judge the change against. You don't
+need Spec Kit or OpenSpec installed. Run `proofbound init speckit --owner <name>` once, then write two
+small files for each piece of work:
+
+```markdown
+<!-- specs/bulk-discount/spec.md -->
+# Bulk discount
+
+- **FR-001**: An order of 100 items or more MUST cost 10% less.
+```
+
+```markdown
+<!-- specs/bulk-discount/tasks.md -->
+- [ ] Add the discount
+```
+
+Commit them before the code and run `proofbound task start bulk-discount`. Reviews and warranties then
+work as for any spec; they still need keys and a reviewer who is not the author
+([quick start](quickstart.md)). A spec without `tasks.md` is not read.
+
+With no written promise at all, each person can still run the checks in
+[the answer above](#can-i-use-proofbound-without-a-spec-init-or-keys), but those are for that person only
+and never count as a review.
 
 ### My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?
 
