@@ -651,18 +651,43 @@ func oneLine(s string) string {
 // OneLine is oneLine for text that comes from elsewhere (a model, a keyboard).
 func OneLine(s string) string { return oneLine(s) }
 
-func hiddenRune(r rune) bool {
+// hiddenRune reports whether r, after prev, shows as nothing. Text nobody sees can still instruct a
+// model, so a character that is only sometimes visible counts where it is not.
+func hiddenRune(prev, r rune) bool {
 	switch r {
 	case 0x200C, 0x200D: // joiners: part of ordinary words in some scripts, and of emoji
-		return false
+		return prev <= unicode.MaxASCII || prev != 0xFE0F && invisible(prev)
+	case 0xFE0E, 0xFE0F: // after a symbol, or a digit of a keycap, they choose how it is drawn
+		return !unicode.IsSymbol(prev) && !unicode.IsDigit(prev) && prev != '*' && prev != '#' && (prev <= unicode.MaxASCII || !unicode.IsPunct(prev))
 	case unicode.ReplacementChar, 0x2028, 0x2029:
 		return true
 	}
-	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r)
+	return unicode.IsControl(r) || invisible(r)
+}
+
+// invisible are the characters that draw nothing wherever they stand: format characters, variation
+// selectors, and letters and marks that are blank.
+func invisible(r rune) bool {
+	switch {
+	case unicode.Is(unicode.Cf, r), unicode.Is(unicode.Variation_Selector, r):
+		return true
+	case r == 0x034F, r == 0x115F, r == 0x1160, r == 0x3164, r == 0xFFA0, r == 0x2800, r == 0x17B4, r == 0x17B5:
+		return true
+	}
+	return unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
 
 // Hidden reports whether s holds a character a screen does not show as itself.
-func Hidden(s string) bool { return strings.IndexFunc(s, hiddenRune) >= 0 }
+func Hidden(s string) bool {
+	prev := rune(0)
+	for _, r := range s {
+		if hiddenRune(prev, r) {
+			return true
+		}
+		prev = r
+	}
+	return false
+}
 
 // Visible shows such characters as escapes. Line breaks are escaped too: split lines first.
 func Visible(s string) string {
@@ -670,12 +695,14 @@ func Visible(s string) string {
 		return s
 	}
 	var b strings.Builder
+	prev := rune(0)
 	for _, r := range s {
-		if hiddenRune(r) {
+		if hiddenRune(prev, r) {
 			fmt.Fprintf(&b, "\\u{%04x}", r)
 		} else {
 			b.WriteRune(r)
 		}
+		prev = r
 	}
 	return b.String()
 }

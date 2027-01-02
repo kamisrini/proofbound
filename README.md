@@ -83,7 +83,10 @@ On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
   any change to one, however it was made.
 - **[A promise in plain words](docs/releases/p20/README.md):** no spec tool needed. `proofbound promise "<sentence>"`
   asks what the agent must not touch, commits the promise before the code and starts the task.
-- **[Promises from Jira](docs/releases/p18/README.md):** turn a Jira Cloud story's acceptance criteria into the
+- **[Promises from a ticket your agent reads](docs/releases/p21/README.md):** your agent reads the ticket, in Jira or
+  any tracker, and drafts the promises; you compare and agree. Proofbound needs no token and says it has not read the
+  ticket. Tested so far only with a script as the agent.
+- **[Promises from Jira](docs/releases/p18/README.md):** for the ticket's exact words, turn a Jira Cloud story's acceptance criteria into the
   promises an agent's change is checked against, without writing them again as a spec. An AI model can point out
   promises made only in the comments; a person decides on each. Tested so far only against a fake Jira.
 

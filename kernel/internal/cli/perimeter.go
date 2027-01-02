@@ -155,7 +155,11 @@ func offLimitsRefusal(rel, rule string) string {
 
 // trustConfigPath is Proofbound's own trust configuration in a repository (CLI-INV-84), compared
 // without regard to letter case: everything under .proofbound/ and gates/, and the pull-request check.
+// A draft of promises is none (CLI-INV-248): git ignores it, and it counts only after a person's yes.
 func trustConfigPath(rel string) bool {
+	if agentDraftRE.MatchString(rel) {
+		return false
+	}
 	lower := strings.ToLower(rel)
 	return strings.HasPrefix(lower, ".proofbound/") || strings.HasPrefix(lower, "gates/") || lower == ".github/workflows/proofbound.yml"
 }

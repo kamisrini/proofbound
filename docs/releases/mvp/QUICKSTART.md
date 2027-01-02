@@ -128,9 +128,10 @@ Nothing is printed. A spec needs no claim to commit.
 **With OpenSpec,** write the change as usual under `openspec/changes/<name>/` (its proposal, tasks and
 spec deltas), and use that folder's name wherever this page says `001-csv-export`.
 
-**With Jira** (newer than v0.3.2), don't write the spec: run `proofbound ticket import SHOP-123` and
+**With Jira** (newer than v0.3.2), don't write the spec: tell your agent "Start SHOP-123" and run the
+`proofbound promise --from SHOP-123` it gives you, or run `proofbound ticket import SHOP-123` and
 `proofbound ticket confirm SHOP-123`, commit what it writes, and use `shop-123` wherever this page says
-`001-csv-export`. [How](../p18/README.md#import-a-story).
+`001-csv-export`. [The two ways compared](../p21/README.md#this-or-the-jira-import).
 
 **Why it matters.** The spec is committed **before** the code, so what the code promises is on record
 before anyone writes it, and a later commit cannot quietly change what it was measured against.

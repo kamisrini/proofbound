@@ -71,6 +71,7 @@ var usage = "usage: " + strings.Join([]string{
 	"proofbound init {openspec|speckit} [--owner <name>]",
 	"proofbound init jira --site <name>.atlassian.net [--owner <name>]   # promises from Jira tickets",
 	"proofbound promise \"<sentence>\" [\"<sentence>\" ...] [--name <change>] [--allow '<pattern>' ...] [--not '<pattern>' ...]   # a promise with no spec tool: asks what is off limits, writes, commits, starts the task",
+	"proofbound promise --from <ticket> [--name <change> | --add <change>] [--allow '<pattern>' ...] [--not '<pattern>' ...]   # promises an agent drafted from a ticket it read: you compare, then agree",
 	"proofbound promise --add <change> \"<sentence>\" [\"<sentence>\" ...] [--not '<pattern>' ...]   # one more promise in a change made this way",
 	"proofbound promise --off-limits <change> [--not '<pattern>' ...]   # say what the agent must not touch, for any change with a spec",
 	"proofbound ticket import <KEY> [--no-ai] [--breaks <change>/<promise>]   # a story's criteria become promises; asks about its comments",

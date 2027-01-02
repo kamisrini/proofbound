@@ -42,6 +42,8 @@ type promiseArgs struct {
 	offLimits string // --off-limits <change>
 	allow     []string
 	not       []string
+	from      string      // --from <ticket>
+	draft     *agentDraft // read for --from, when no sentence was given
 }
 
 func parsePromise(args []string) (promiseArgs, bool) {
@@ -59,7 +61,7 @@ func parsePromise(args []string) (promiseArgs, bool) {
 		}
 		flag, v := args[i], args[i+1]
 		i++
-		one := map[string]*string{"--name": &p.name, "--add": &p.add, "--off-limits": &p.offLimits}[flag]
+		one := map[string]*string{"--name": &p.name, "--add": &p.add, "--off-limits": &p.offLimits, "--from": &p.from}[flag]
 		switch {
 		case one != nil && *one == "":
 			*one = v
@@ -73,11 +75,11 @@ func parsePromise(args []string) (promiseArgs, bool) {
 	}
 	switch {
 	case p.offLimits != "":
-		return p, len(p.sentences) == 0 && p.name == "" && p.add == "" && len(p.allow) == 0
+		return p, len(p.sentences) == 0 && p.name == "" && p.add == "" && p.from == "" && len(p.allow) == 0
 	case p.add != "":
-		return p, len(p.sentences) > 0 && p.name == "" && len(p.allow) == 0
+		return p, (len(p.sentences) > 0 || p.from != "") && p.name == "" && len(p.allow) == 0
 	}
-	return p, len(p.sentences) > 0
+	return p, len(p.sentences) > 0 || p.from != ""
 }
 
 // commandLine is the command as a person can paste it into a shell.
@@ -91,9 +93,12 @@ func (p promiseArgs) commandLine() string {
 		}
 	}
 	flag("--off-limits", p.offLimits)
+	flag("--from", p.from)
 	flag("--add", p.add)
-	for _, s := range p.sentences {
-		words = append(words, shellQuote(s))
+	if p.draft == nil {
+		for _, s := range p.sentences {
+			words = append(words, shellQuote(s))
+		}
 	}
 	flag("--name", p.name)
 	flag("--allow", p.allow...)
@@ -142,8 +147,16 @@ func makePromise(ctx context.Context, root string, p promiseArgs, output io.Writ
 			return fmt.Errorf("--allow %s: a line that starts with # is a comment in scope.paths", jira.Visible(v))
 		}
 	}
+	if err := p.readFrom(ctx, root); err != nil {
+		return fmt.Errorf("%w. Nothing was written", err)
+	}
 	a, err := newAsker(output)
 	if err != nil {
+		if p.draft != nil {
+			if _, err := fmt.Fprintf(output, "%s can be read: %d promise(s), %d left out.\n", p.draft.file, len(p.draft.promises), len(p.draft.leftOut)); err != nil {
+				return err
+			}
+		}
 		return fmt.Errorf("a person answers this at a terminal, and no flag does. Nothing was written. Ask the person to run it in their own terminal:\n  %s", jira.Visible(p.commandLine()))
 	}
 	kit, profile, err := promiseKit(ctx, root)
@@ -370,6 +383,11 @@ func (a *asker) sayPatterns(what string, ps []string, none string) {
 
 func promiseNew(ctx context.Context, root string, a *asker, kit string, profile []byte, p promiseArgs, seen seenAt) error {
 	name := p.name
+	if name == "" && p.from != "" {
+		if name = fromName(p.from); name == "" {
+			return fmt.Errorf("%s gives no name for the change; add --name, for example --name bulk-discount", p.from)
+		}
+	}
 	if name == "" {
 		if name = promiseName(p.sentences[0]); len(name) < 2 {
 			return errors.New("these words give no name for the change; add --name, for example --name bulk-discount")
@@ -381,6 +399,7 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 	if _, err := noOtherTask(ctx, root, ""); err != nil {
 		return err
 	}
+	a.sayFrom(root, p)
 	off, err := askOffLimits(ctx, a, root, name, p.not, nil)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
@@ -400,6 +419,9 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 		}
 		want := newPromises(kit, name, 1, p.sentences)
 		files := promiseFiles(kit, name, want, p.allow, must)
+		if p.from != "" {
+			files = append(files, ticketFile{promiseDir(kit, name) + "/" + promisedFromFile, promisedFrom("", p.from, 1, len(want))})
+		}
 		a.say("\nNew change: %s\n", name)
 		for _, w := range want {
 			a.say("  %s  %s\n", w.name, jira.Visible(w.text))
@@ -418,7 +440,9 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 		for _, f := range files {
 			a.say("  %s\n", f.path)
 		}
-		got, err := a.choose("\nMake "+map[bool]string{true: "this promise", false: "these promises"}[len(want) == 1]+"? [y] yes   [n] no   [e] change the words   [r] rename the change   [o] change what is off limits", "y", "n", "e", "r", "o")
+		a.sayFromAgain(p)
+		more, letters := p.fromChoices("y", "n", "e", "r", "o")
+		got, err := a.choose("\nMake "+map[bool]string{true: "this promise", false: "these promises"}[len(want) == 1]+"? [y] yes   [n] no   [e] change the words"+more+"   [r] rename the change   [o] change what is off limits", letters...)
 		if err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
 		}
@@ -428,6 +452,11 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 			return a.err
 		case "e":
 			if err := editSentences(a, p.sentences); err != nil {
+				return fmt.Errorf("%w; nothing was written", err)
+			}
+			continue
+		case "a", "d":
+			if p.sentences, err = changeList(a, got, p.sentences); err != nil {
 				return fmt.Errorf("%w; nothing was written", err)
 			}
 			continue
@@ -458,7 +487,10 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 		if err := badChangeName(ctx, root, name, profile, kit); err != nil {
 			return fmt.Errorf("while you were answering: %w; nothing was written", err)
 		}
-		if err := commitPromise(ctx, root, a, "Promise: "+name, want, files, "proofbound task start "+name); err != nil {
+		if err := commitPromise(ctx, root, a, p.subject("Promise: "+name), want, files, "proofbound task start "+name); err != nil {
+			return err
+		}
+		if err := a.dropDraft(root, p.draft); err != nil {
 			return err
 		}
 		if err := runTaskCtx(ctx, root, taskArgs{sub: "start", name: name}, a.out); err != nil {
@@ -469,17 +501,40 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 	}
 }
 
-func editSentences(a *asker, sentences []string) error {
-	n := 1
+// fromChoices are the further answers with --from: add one, drop one.
+func (p promiseArgs) fromChoices(letters ...string) (string, []string) {
+	if p.from == "" {
+		return "", letters
+	}
+	return "   [a] add one   [d] drop one", append(letters, "a", "d")
+}
+
+func changeList(a *asker, how string, sentences []string) ([]string, error) {
+	if how == "a" {
+		return addSentence(a, sentences)
+	}
+	return dropSentence(a, sentences)
+}
+
+// whichSentence asks for the place of one in the list, counted from 1.
+func whichSentence(a *asker, sentences []string) (int, error) {
 	for len(sentences) > 1 {
 		got, err := a.ask(fmt.Sprintf("Which one, 1 to %d?", len(sentences)))
 		if err != nil {
-			return err
+			return 0, err
 		}
-		if n, err = strconv.Atoi(got); err == nil && n >= 1 && n <= len(sentences) {
-			break
+		if n, err := strconv.Atoi(got); err == nil && n >= 1 && n <= len(sentences) {
+			return n, nil
 		}
-		a.say("Please give its number.\n")
+		a.say("Please give its number, counted from the top.\n")
+	}
+	return 1, nil
+}
+
+func editSentences(a *asker, sentences []string) error {
+	n, err := whichSentence(a, sentences)
+	if err != nil {
+		return err
 	}
 	for {
 		got, err := a.ask("New words:")
@@ -666,6 +721,27 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 	if err != nil {
 		return err
 	}
+	a.sayFrom(root, p)
+	if p.from != "" {
+		var fresh []string
+		for _, s := range p.sentences {
+			known := ""
+			for _, h := range have {
+				if h.Statement == s {
+					known = h.Name
+				}
+			}
+			if known == "" {
+				fresh = append(fresh, s)
+				continue
+			}
+			a.say("Already promised, and not added again: %s\n", known)
+		}
+		if p.sentences = fresh; len(fresh) == 0 {
+			a.say("Nothing new to add. Nothing was written.\n")
+			return a.err
+		}
+	}
 	off, err := askOffLimits(ctx, a, root, name, p.not, nil)
 	if err != nil {
 		return fmt.Errorf("%w; nothing was written", err)
@@ -690,6 +766,11 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 		if text != now {
 			files = append(files, ticketFile{list, text})
 		}
+		if p.from != "" {
+			at := dir + "/" + promisedFromFile
+			had, _ := gitBytes(ctx, root, "show", "HEAD:"+at)
+			files = append(files, ticketFile{at, promisedFrom(string(had), p.from, next, len(added))})
+		}
 		a.say("\nChange: %s\n", name)
 		for _, w := range want {
 			a.say("  %s  %s\n", w.name, jira.Visible(w.text))
@@ -704,7 +785,9 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 		for _, f := range files {
 			a.say("  %s\n", f.path)
 		}
-		got, err := a.choose("\nAdd it? [y] yes   [n] no   [e] change the new words", "y", "n", "e")
+		a.sayFromAgain(p)
+		more, letters := p.fromChoices("y", "n", "e")
+		got, err := a.choose("\nAdd "+map[bool]string{true: "it", false: "them"}[len(added) == 1]+"? [y] yes   [n] no   [e] change the new words"+more, letters...)
 		if err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
 		}
@@ -714,6 +797,11 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 			return a.err
 		case "e":
 			if err := editSentences(a, p.sentences); err != nil {
+				return fmt.Errorf("%w; nothing was written", err)
+			}
+			continue
+		case "a", "d":
+			if p.sentences, err = changeList(a, got, p.sentences); err != nil {
 				return fmt.Errorf("%w; nothing was written", err)
 			}
 			continue
@@ -729,7 +817,10 @@ func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promis
 		if err := seen.stillSeen(ctx, root, dir, dir); err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
 		}
-		if err := commitPromise(ctx, root, a, "Promise added: "+name, added, files, start); err != nil {
+		if err := commitPromise(ctx, root, a, p.subject("Promise added: "+name), added, files, start); err != nil {
+			return err
+		}
+		if err := a.dropDraft(root, p.draft); err != nil {
 			return err
 		}
 		if active {

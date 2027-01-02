@@ -33,7 +33,8 @@ Entries marked † are newer than v0.3.2 and need a
 | Task | Guide |
 |---|---|
 | Understand promises, and claim only some of a spec's | [Promises](promises.md) |
-| Turn a Jira story's acceptance criteria into promises, and see later what changed in the ticket † | [Promises from Jira](releases/p18/README.md) |
+| Let your agent read a ticket, in Jira or any tracker, and agree to the promises it drafts † | [Promises from a ticket your agent reads](releases/p21/README.md) |
+| Have Proofbound read Jira Cloud itself: turn a Jira story's acceptance criteria into promises, and see later what changed in the ticket † | [Promises from Jira](releases/p18/README.md) |
 | Write a promise as one sentence, with no spec tool † | [A promise in plain words](releases/p20/README.md) |
 | Get an agent's commits to claim their spec automatically | [Your first warranty §1](releases/mvp/QUICKSTART.md#1-start-a-task-review-it-get-a-warranty) |
 

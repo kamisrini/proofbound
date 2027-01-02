@@ -480,7 +480,7 @@ func reviewDraftBase(ctx context.Context, root string, ledger *store.Store, arg,
 	if err := writeNotInForce(ctx, root, area.Names, output); err != nil {
 		return err
 	}
-	for _, l := range offLimitsSaid(ctx, root, unit) {
+	for _, l := range append(offLimitsSaid(ctx, root, unit), fromSaid(ctx, root, unit.Commit, commitClaims(ctx, root, unit.Commit))...) {
 		if _, err := fmt.Fprintln(output, l); err != nil {
 			return err
 		}

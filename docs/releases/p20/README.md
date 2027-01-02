@@ -73,6 +73,10 @@ stays staged.
 
 Then let the agent work, and have someone else review the commit: [Your first warranty](../mvp/QUICKSTART.md).
 
+### When the words are in a ticket
+
+Let your agent read it and draft the promises: [Promises from a ticket your agent reads](../p21/README.md).
+
 ### When an agent wants to start
 
 An agent can suggest the words, but not answer. If it runs the command, nothing is written, and it gets the same

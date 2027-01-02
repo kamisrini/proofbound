@@ -34,7 +34,7 @@ paths you gave it ([P14](releases/p14/README.md)). `task check --tests '<command
 test notices ([P15](releases/p15/README.md)), and `proofbound lock add` / `lock check` tell you
 whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
 
-**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira](#jira) · [no spec tool](#no-spec-tool).
+**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira or another tracker](#jira) · [no spec tool](#no-spec-tool).
 Every other step is the same.
 
 ## Before you start
@@ -103,7 +103,29 @@ or `NFR-` line); how it reads them, and how a piece of work claims only some, is
 ### Jira
 
 Newer than v0.3.2: install Proofbound [from source](../README.md#quick-start-from-source) instead of step 1.
-Jira Cloud only.
+
+```bash
+proofbound init speckit --owner maya
+```
+
+Your coding agent reads the ticket, with its own connection to your tracker (MCP), and drafts the promises. You
+compare them with the ticket and agree. This works for Jira and for any other tracker your agent can read, and
+Proofbound needs no token. You don't need Spec Kit installed; if you already use OpenSpec or Spec Kit, run that
+tool's `init` instead.
+
+After step 6, tell your agent "Start SHOP-123", then run the command it gives you:
+
+```bash
+proofbound promise --from SHOP-123
+```
+
+How to connect your agent, and what to check before you say yes:
+[Promises from a ticket your agent reads](releases/p21/README.md#set-it-up).
+
+#### Jira Cloud, with the exact words
+
+An AI model passes the words on, so it can change or miss a criterion. If you need them copied by fixed rules, let
+Proofbound read Jira Cloud itself:
 
 ```bash
 proofbound init jira --site yourcompany.atlassian.net --owner maya

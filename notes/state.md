@@ -6,9 +6,13 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the agent has `docs/plans/p21-promises-through-the-agent-spec.md` (draft 3, spec round 1 answered, approved by the owner
-2027-01-01, `VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`) to build; then the one code review and the full gate. The owner does not like the P18 import and expected MCP: the agent reads the ticket, a person agrees
-through `proofbound promise --from <ticket>`. Ask before a push.
+**Exact next action:** the agent answers the one code review of P21, runs the full gate, and asks before a push.
+Then the owner tries one real ticket through a live agent and MCP (`docs/releases/p21/README.md`).
+
+**P21, promises from a ticket the agent reads: built** (`docs/plans/p21-promises-through-the-agent-spec.md` draft 3,
+`VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`). The owner does not like the P18 import and expected
+MCP. `proofbound promise --from <ticket>`; `bash docs/releases/p21/demo-from-ticket.sh` prints DEMO PASSED on both
+formats. Spec round 1: 0 HIGH, 5 MED, answered; the second round was not used. The P18 import stays as the second way.
 
 **P20, a promise in plain words: built, code review used (1 of 1)** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,
 `VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). `proofbound promise`, `--add`, `--off-limits`; guide

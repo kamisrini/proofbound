@@ -184,6 +184,15 @@ func TestVisible(t *testing.T) {
 		"a\u200bb":         `a\u{200b}b`,
 		"a\u009bb":         `a\u{009b}b`,
 		"a\nb":             `a\u{000a}b`,
+		// What draws nothing, and what only sometimes does.
+		"a\ufe0fb":      `a\u{fe0f}b`,
+		"a\U000e0141b":  `a\u{e0141}b`,
+		"☀\ufe0f\ufe0f": "☀\ufe0f" + `\u{fe0f}`,
+		"a\u3164b":      `a\u{3164}b`,
+		"a\u2800b":      `a\u{2800}b`,
+		"a\u200db":      `a\u{200d}b`,
+		"☀\ufe0f 1\ufe0f\u20e3 ❤\ufe0f\u200d🔥 ‼\ufe0f": "☀\ufe0f 1\ufe0f\u20e3 ❤\ufe0f\u200d🔥 ‼\ufe0f",
+		"می\u200cخواهم क्\u200dष":                      "می\u200cخواهم क्\u200dष",
 	} {
 		if got := Visible(in); got != want {
 			t.Errorf("Visible(%q) = %q, want %q", in, got, want)

@@ -2,6 +2,10 @@
 
 [Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
+> **Most teams should start with [Promises from a ticket your agent reads](../p21/README.md).** It needs no Jira token
+> and works with any tracker. Use this import when you need the ticket's exact words, copied by fixed rules and not
+> by an AI model. [The two compared](../p21/README.md#this-or-the-jira-import).
+
 If your team writes its requirements in Jira, you don't have to write them again as a spec. Proofbound reads
 one story and turns its acceptance criteria into promises, in their own words. It can also point out what
 people agreed to only in the comments, and you decide on each. You commit the result before the code. From
