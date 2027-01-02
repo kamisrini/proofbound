@@ -46,6 +46,21 @@ type agentDraft struct {
 
 func agentDraftPath(ticket string) string { return ticketDraftsDir + ticket + agentDraftSuffix }
 
+// agentDraftFile reports whether rel is a draft of promises an agent may write while a task is active
+// (CLI-INV-248): git ignores it, and it counts only after a person's yes. A link is never one: rel is
+// already resolved, so one that is left points at what does not exist yet, and a write would create that.
+func agentDraftFile(root, rel string) bool {
+	if !agentDraftRE.MatchString(rel) {
+		return false
+	}
+	for _, p := range []string{".proofbound", strings.TrimSuffix(ticketDraftsDir, "/"), rel} {
+		if info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err == nil && info.Mode()&os.ModeSymlink != 0 || err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+	}
+	return true
+}
+
 // readAgentDraft reads the draft for ticket: every line that is not empty is a promise or is left out.
 func readAgentDraft(ctx context.Context, root, ticket string) (*agentDraft, error) {
 	file := agentDraftPath(ticket)
@@ -119,6 +134,32 @@ func (p *promiseArgs) readFrom(ctx context.Context, root string) error {
 	}
 	p.draft, p.sentences = d, append([]string{}, d.promises...)
 	return nil
+}
+
+// readyFor says why the command would fail for the person it is printed for, or nil: an agent can still
+// correct its draft or the command, the person only loses time.
+func (p promiseArgs) readyFor(ctx context.Context, root string) error {
+	kit, profile, err := promiseKit(ctx, root)
+	if err != nil {
+		return err
+	}
+	if p.add != "" {
+		if _, err := readAddable(ctx, root, kit, p.add); err != nil {
+			return err
+		}
+		return promisedFromKept(ctx, root, p.add)
+	}
+	name, err := p.newName()
+	if err != nil {
+		return err
+	}
+	return p.badNewChange(ctx, root, name, profile, kit)
+}
+
+// promisedFromKept refuses where git ignores the record of an existing change.
+func promisedFromKept(ctx context.Context, root, name string) error {
+	dir, _ := specFolder(root, name)
+	return notIgnored(ctx, root, dir+"/"+promisedFromFile)
 }
 
 // sayFrom is the notice, before the first question (CLI-INV-245).

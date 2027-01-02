@@ -74,7 +74,7 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 		if qerr != nil {
 			return false, "proofbound: " + qerr.Error()
 		}
-		if trustConfigPath(rel) {
+		if trustConfigPath(rel) && !agentDraftFile(root, rel) {
 			return false, fmt.Sprintf("proofbound: %s is Proofbound's trust configuration. An agent may not change it while a task is active. Ask the person running the task to change it.", rel)
 		}
 		if sc := q.scope(rel); sc != pathInScope {
@@ -89,7 +89,7 @@ func perimeterDecision(ctx context.Context, raw []byte) (bool, string) {
 		}
 		return true, ""
 	}
-	if trustConfigPath(rel) {
+	if trustConfigPath(rel) && !agentDraftFile(root, rel) {
 		// CLI-INV-84: whatever the area says, and whatever the task file holds (fail closed).
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(taskFile))); !errors.Is(err, os.ErrNotExist) {
 			return false, fmt.Sprintf("proofbound: %s is Proofbound's trust configuration (keys, waivers, declared tests, the agent reviewer, gates, the pull-request check). An agent may not change it while a task is active. Ask the person running the task to change it.", rel)
@@ -155,11 +155,7 @@ func offLimitsRefusal(rel, rule string) string {
 
 // trustConfigPath is Proofbound's own trust configuration in a repository (CLI-INV-84), compared
 // without regard to letter case: everything under .proofbound/ and gates/, and the pull-request check.
-// A draft of promises is none (CLI-INV-248): git ignores it, and it counts only after a person's yes.
 func trustConfigPath(rel string) bool {
-	if agentDraftRE.MatchString(rel) {
-		return false
-	}
 	lower := strings.ToLower(rel)
 	return strings.HasPrefix(lower, ".proofbound/") || strings.HasPrefix(lower, "gates/") || lower == ".github/workflows/proofbound.yml"
 }

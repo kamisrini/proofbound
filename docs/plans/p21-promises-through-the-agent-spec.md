@@ -2,7 +2,8 @@
 
 **Status:** draft 3, 2027-01-01. The owner approved draft 1 with both recommendations (§8). One review round used:
 `docs/verification/verdicts/p21-spec-round1-744cf36.md` (0 HIGH, 5 MED), answered here (§9). The second round the
-budget allows is not used: the code review judges the answers as built. The LOW are `DEF-P21-SPEC-LOW-001`.
+budget allows is not used: the code review judged the answers as built
+(`docs/verification/verdicts/p21-code-review-805bd88.md`: 0 HIGH, 4 MED, fixed). The LOW are `DEF-P21-SPEC-LOW-001`.
 Asked for by the owner: a ticket should come in through MCP, not through an import Proofbound runs itself.
 Contract rows: from CLI-INV-244.
 Decision: `VD-p21-agent-read-tickets-2027-01-01`. Intent: `CI-agent-read-tickets-qfdwa5` (implements `BR-agent-read-tickets-ql1pp2` O-1, O-2, O-3).
@@ -89,7 +90,8 @@ proofbound promise --from <ticket> --add <change>
   symbolic link, a draft git tracks or does not ignore, and text that is not UTF-8 are refused.
 - **A character nobody can see is refused,** in a promise, and shown as an escape anywhere else. That covers more than
   today: variation selectors, blank fillers (U+3164, U+2800 and their like), and joiners where no script or emoji
-  needs them. An emoji's own selector is fine. The check is shared, so P20's sentences and P18's criteria get it too.
+  needs them. An emoji's own selector, a Persian ending joined to a Latin word, and the letter forms of Mongolian and
+  of ideographs in names are fine. The check is shared, so P20's sentences and P18's criteria get it too.
 - **An agent may write the draft while a task is active.** CLI-INV-84 refuses an agent's edits under `.proofbound/`
   then. `.proofbound/drafts/<ticket>.promises` is the one exception: git ignores it, and nothing in it counts until a
   person says yes. Everything else there stays refused.

@@ -651,15 +651,19 @@ func oneLine(s string) string {
 // OneLine is oneLine for text that comes from elsewhere (a model, a keyboard).
 func OneLine(s string) string { return oneLine(s) }
 
-// hiddenRune reports whether r, after prev, shows as nothing. Text nobody sees can still instruct a
-// model, so a character that is only sometimes visible counts where it is not.
-func hiddenRune(prev, r rune) bool {
-	switch r {
-	case 0x200C, 0x200D: // joiners: part of ordinary words in some scripts, and of emoji
-		return prev <= unicode.MaxASCII || prev != 0xFE0F && invisible(prev)
-	case 0xFE0E, 0xFE0F: // after a symbol, or a digit of a keycap, they choose how it is drawn
-		return !unicode.IsSymbol(prev) && !unicode.IsDigit(prev) && prev != '*' && prev != '#' && (prev <= unicode.MaxASCII || !unicode.IsPunct(prev))
-	case unicode.ReplacementChar, 0x2028, 0x2029:
+// hiddenRune reports whether r, between prev and next (0 at an end), shows as nothing. Text nobody sees
+// can still instruct a model, so a character that is only sometimes visible counts where it is not.
+func hiddenRune(prev, r, next rune) bool {
+	switch {
+	case r == 0x200C || r == 0x200D: // joiners: part of words in some scripts, after a Latin word too, and of emoji
+		return prev == 0 || unicode.IsSpace(prev) || prev != 0xFE0F && invisible(prev) || prev <= unicode.MaxASCII && next <= unicode.MaxASCII
+	case (r == 0xFE0E || r == 0xFE0F) && !unicode.Is(unicode.Han, prev): // they choose how a symbol, or a digit of a keycap, is drawn
+		return !unicode.IsSymbol(prev) && !unicode.IsDigit(prev) && prev != '*' && prev != '#' && prev != 0x2139 && (prev <= unicode.MaxASCII || !unicode.IsPunct(prev))
+	case r >= 0x180B && r <= 0x180D || r == 0x180F: // the form of a Mongolian letter
+		return !unicode.Is(unicode.Mongolian, prev) || invisible(prev)
+	case r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE011F: // the form of an ideograph, as in names
+		return !unicode.Is(unicode.Han, prev)
+	case r == unicode.ReplacementChar || r == 0x2028 || r == 0x2029:
 		return true
 	}
 	return unicode.IsControl(r) || invisible(r)
@@ -679,14 +683,24 @@ func invisible(r rune) bool {
 
 // Hidden reports whether s holds a character a screen does not show as itself.
 func Hidden(s string) bool {
-	prev := rune(0)
-	for _, r := range s {
-		if hiddenRune(prev, r) {
+	rs := []rune(s)
+	for i := range rs {
+		if hiddenAt(rs, i) {
 			return true
 		}
-		prev = r
 	}
 	return false
+}
+
+func hiddenAt(rs []rune, i int) bool {
+	var prev, next rune
+	if i > 0 {
+		prev = rs[i-1]
+	}
+	if i+1 < len(rs) {
+		next = rs[i+1]
+	}
+	return hiddenRune(prev, rs[i], next)
 }
 
 // Visible shows such characters as escapes. Line breaks are escaped too: split lines first.
@@ -695,14 +709,13 @@ func Visible(s string) string {
 		return s
 	}
 	var b strings.Builder
-	prev := rune(0)
-	for _, r := range s {
-		if hiddenRune(prev, r) {
+	rs := []rune(s)
+	for i, r := range rs {
+		if hiddenAt(rs, i) {
 			fmt.Fprintf(&b, "\\u{%04x}", r)
 		} else {
 			b.WriteRune(r)
 		}
-		prev = r
 	}
 	return b.String()
 }

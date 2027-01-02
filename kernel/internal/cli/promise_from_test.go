@@ -79,6 +79,15 @@ func TestPromiseFromNeedsATerminal(t *testing.T) {
 	if !f.hasDraft("#42") {
 		t.Error("the draft is gone")
 	}
+	// What would fail for the person is said to the agent, and no command is handed over.
+	uiWrite(t, f.root, "specs/pay/spec.md", "x\n")
+	f.commit("dana", "pay")
+	f.draft("PAY", "It works\n")
+	for says, args := range map[string][]string{
+		"add --name": {"--from", "#42"}, "exists already": {"--from", "PAY"}, "was not made by this command": {"--from", "PAY", "--add", "pay"}, "no change": {"--from", "PAY", "--add", "nobody"},
+	} {
+		lacks(t, f.refused(args, nil, says), "run it in their own terminal", "can be read")
+	}
 }
 
 // Test 3: with sentences no draft is read, named as the source or removed.
@@ -146,6 +155,21 @@ func TestPromiseFromRefusals(t *testing.T) {
 	// The control: the same draft, ignored, with an emoji and its selector.
 	f.draft("SHOP-1", "It shows ☀\ufe0f\n")
 	f.good([]string{"--from", "SHOP-1"}, "none", "y")
+}
+
+// A file git ignores is named before anything is asked, in a new change and with --add.
+func TestPromiseFromIgnoredRecord(t *testing.T) {
+	bothKits(t, func(t *testing.T, kit string) {
+		f := newPromiseFix(t, kit)
+		f.good([]string{"It works", "--name", "x1"}, "none", "y")
+		f.must(os.Remove(filepath.Join(f.root, taskFile)))
+		f.must(os.WriteFile(filepath.Join(f.root, ".git/info/exclude"), []byte("*.txt\n"), 0o644))
+		f.draft("SHOP-1", "It is free\n")
+		for _, args := range [][]string{{"--from", "SHOP-1"}, {"--from", "SHOP-1", "--add", "x1"}} {
+			lacks(t, f.refused(args, nil, "git ignores", promisedFromFile), "What must the agent")
+		}
+		f.good([]string{"It is fast", "--name", "x2"}, "none", "y")
+	})
 }
 
 // Test 7: [a] and [d], only with --from.
@@ -242,10 +266,15 @@ func TestPromiseDraftAtTheHook(t *testing.T) {
 	f.good([]string{"It works", "--name", "x1"}, "none", "y")
 	f.must(os.MkdirAll(filepath.Join(f.root, ".proofbound/drafts"), 0o755))
 	f.must(os.Symlink("../sdd-profile.json", filepath.Join(f.root, ".proofbound/drafts/LINK-1.promises")))
+	// Links to what does not exist yet: a write would create it.
+	for name, to := range map[string]string{"NEW-1": "../off-limits.paths", "NEW-2": "../keys/mallory.pub", "NEW-3": filepath.Join(f.root, ".proofbound/tests.json"), "NEW-4": "NEW-1.promises"} {
+		f.must(os.Symlink(to, filepath.Join(f.root, agentDraftPath(name))))
+	}
 	for path, allowed := range map[string]bool{
 		".proofbound/drafts/SHOP-123.promises": true, ".proofbound/drafts/#42.promises": true,
 		".proofbound/off-limits.paths": false, ".proofbound/drafts/x/y.promises": false, ".proofbound/drafts/x.json": false,
-		".proofbound/drafts/../tests.json": false, ".proofbound/drafts/LINK-1.promises": false, ".proofbound/keys/SHOP-1.promises": false,
+		".proofbound/drafts/../tests.json": false, ".proofbound/drafts/LINK-1.promises": false,
+		".proofbound/drafts/NEW-1.promises": false, ".proofbound/drafts/NEW-2.promises": false, ".proofbound/drafts/NEW-3.promises": false, ".proofbound/drafts/NEW-4.promises": false, ".proofbound/keys/SHOP-1.promises": false,
 	} {
 		for name, file := range map[string]string{"given": path, "absolute": filepath.Join(f.root, path)} {
 			ok, why := perimeterDecision(context.Background(), call(f.root, "Write", file))

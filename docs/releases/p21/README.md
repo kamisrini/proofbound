@@ -133,6 +133,7 @@ Nothing is written in any of these cases.
 | `… exists already` | The change is there. Add to it with `--add`. |
 | `was imported from Jira` | That story came in with the import. Go on with [`ticket import`](../p18/README.md#when-the-ticket-changes). |
 | `git does not ignore …` | Add the line it names to `.gitignore`. |
+| `git ignores …, so the promise could not be committed` | A rule in `.gitignore`, for example `*.txt`, covers a file of the change. Add an exception, such as `!specs/**/promised-from.txt`. |
 
 For the messages about off-limits paths, other tasks and git hooks, see
 [A promise in plain words](../p20/README.md#if-something-goes-wrong).

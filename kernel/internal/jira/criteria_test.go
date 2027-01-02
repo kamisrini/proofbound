@@ -193,6 +193,16 @@ func TestVisible(t *testing.T) {
 		"a\u200db":      `a\u{200d}b`,
 		"☀\ufe0f 1\ufe0f\u20e3 ❤\ufe0f\u200d🔥 ‼\ufe0f": "☀\ufe0f 1\ufe0f\u20e3 ❤\ufe0f\u200d🔥 ‼\ufe0f",
 		"می\u200cخواهم क्\u200dष":                      "می\u200cخواهم क्\u200dष",
+		// Ordinary words and names that hold such characters, each with a control.
+		"\u2139\ufe0f":          "\u2139\ufe0f",
+		"PDF\u200cها 5\u200cام": "PDF\u200cها 5\u200cام",
+		"PDF\u200cs":            `PDF\u{200c}s`,
+		"x \u200cها":            `x \u{200c}ها`,
+		"\u1820\u180b\u1821":    "\u1820\u180b\u1821",
+		"a\u180b":               `a\u{180b}`,
+		"葛\U000e0100城":          "葛\U000e0100城",
+		"葛\U000e0100\U000e0101": "葛\U000e0100" + `\u{e0101}`,
+		"葛\U000e01ef":           `葛\u{e01ef}`,
 	} {
 		if got := Visible(in); got != want {
 			t.Errorf("Visible(%q) = %q, want %q", in, got, want)

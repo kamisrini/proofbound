@@ -153,6 +153,9 @@ func makePromise(ctx context.Context, root string, p promiseArgs, output io.Writ
 	a, err := newAsker(output)
 	if err != nil {
 		if p.draft != nil {
+			if err := p.readyFor(ctx, root); err != nil {
+				return fmt.Errorf("%w. Nothing was written", err)
+			}
 			if _, err := fmt.Fprintf(output, "%s can be read: %d promise(s), %d left out.\n", p.draft.file, len(p.draft.promises), len(p.draft.leftOut)); err != nil {
 				return err
 			}
@@ -307,11 +310,50 @@ func badChangeName(ctx context.Context, root, name string, profile []byte, kit s
 	if who := sdd.Uncovered(profile, dir, ticketSpecPath(kit, name)); who != "" {
 		return fmt.Errorf("%s names no %s for %s, so a change there could never be warranted; add a rule for it and commit", sdd.ProfilePath, who, dir)
 	}
-	if gitIgnores(ctx, root, ticketSpecPath(kit, name)) {
-		rule := strings.TrimSpace(gitOutput(ctx, root, "check-ignore", "-v", "--no-index", "--", ticketSpecPath(kit, name)))
-		return fmt.Errorf("git ignores %s, so the promise would never be committed (%s)", dir, printableUnit(rule))
+	return notIgnored(ctx, root, ticketSpecPath(kit, name))
+}
+
+// notIgnored refuses a file git ignores before anything is asked or written.
+func notIgnored(ctx context.Context, root, file string) error {
+	if !gitIgnores(ctx, root, file) {
+		return nil
+	}
+	rule := strings.TrimSpace(gitOutput(ctx, root, "check-ignore", "-v", "--no-index", "--", file))
+	return fmt.Errorf("git ignores %s, so the promise could not be committed (%s)", file, printableUnit(rule))
+}
+
+// badNewChange is badChangeName, and why one of the other files would not be committed.
+func (p promiseArgs) badNewChange(ctx context.Context, root, name string, profile []byte, kit string) error {
+	if err := badChangeName(ctx, root, name, profile, kit); err != nil {
+		return err
+	}
+	files := promiseFiles(kit, name, nil, p.allow, nil)
+	if p.from != "" {
+		files = append(files, ticketFile{path: promiseDir(kit, name) + "/" + promisedFromFile})
+	}
+	for _, f := range files {
+		if err := notIgnored(ctx, root, f.path); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+// newName is the new change's name: as given, from the ticket, or from the first promise.
+func (p promiseArgs) newName() (string, error) {
+	switch {
+	case p.name != "":
+		return p.name, nil
+	case p.from != "":
+		if name := fromName(p.from); name != "" {
+			return name, nil
+		}
+		return "", fmt.Errorf("%s gives no name for the change; add --name, for example --name bulk-discount", p.from)
+	}
+	if name := promiseName(p.sentences[0]); len(name) >= 2 {
+		return name, nil
+	}
+	return "", errors.New("these words give no name for the change; add --name, for example --name bulk-discount")
 }
 
 func promiseDir(kit, name string) string {
@@ -382,18 +424,11 @@ func (a *asker) sayPatterns(what string, ps []string, none string) {
 }
 
 func promiseNew(ctx context.Context, root string, a *asker, kit string, profile []byte, p promiseArgs, seen seenAt) error {
-	name := p.name
-	if name == "" && p.from != "" {
-		if name = fromName(p.from); name == "" {
-			return fmt.Errorf("%s gives no name for the change; add --name, for example --name bulk-discount", p.from)
-		}
+	name, err := p.newName()
+	if err != nil {
+		return err
 	}
-	if name == "" {
-		if name = promiseName(p.sentences[0]); len(name) < 2 {
-			return errors.New("these words give no name for the change; add --name, for example --name bulk-discount")
-		}
-	}
-	if err := badChangeName(ctx, root, name, profile, kit); err != nil {
+	if err := p.badNewChange(ctx, root, name, profile, kit); err != nil {
 		return err
 	}
 	if _, err := noOtherTask(ctx, root, ""); err != nil {
@@ -465,7 +500,7 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 			if err != nil {
 				return fmt.Errorf("%w; nothing was written", err)
 			}
-			if err := badChangeName(ctx, root, to, profile, kit); err != nil {
+			if err := p.badNewChange(ctx, root, to, profile, kit); err != nil {
 				a.say("%s\n", err)
 				continue
 			}
@@ -484,7 +519,7 @@ func promiseNew(ctx context.Context, root string, a *asker, kit string, profile 
 		if err := seen.stillSeen(ctx, root, promiseDir(kit, name), promiseDir(kit, name)); err != nil {
 			return fmt.Errorf("%w; nothing was written", err)
 		}
-		if err := badChangeName(ctx, root, name, profile, kit); err != nil {
+		if err := p.badNewChange(ctx, root, name, profile, kit); err != nil {
 			return fmt.Errorf("while you were answering: %w; nothing was written", err)
 		}
 		if err := commitPromise(ctx, root, a, p.subject("Promise: "+name), want, files, "proofbound task start "+name); err != nil {
@@ -692,30 +727,50 @@ func gitShown(ctx context.Context, root string, output io.Writer, args ...string
 	return cmd.Run()
 }
 
-// promiseAdd is `promise --add` (CLI-INV-238).
-func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promiseArgs, seen seenAt) error {
-	name := p.add
+// addable is a change `promise --add` may add to, as it stands at HEAD.
+type addable struct {
+	dir, file, old string
+	have           []sdd.Promise
+}
+
+func readAddable(ctx context.Context, root, kit, name string) (c addable, err error) {
 	dir, archived := specFolder(root, name)
 	file := ticketSpecPath(kit, name)
 	switch _, imported, _ := readTicketRecord(root, strings.ToUpper(name)); {
 	case !promiseNameRE.MatchString(name) || dir == "":
-		return fmt.Errorf("there is no change %q; without --add this makes a new one", printableUnit(name))
+		return c, fmt.Errorf("there is no change %q; without --add this makes a new one", printableUnit(name))
 	case archived:
-		return fmt.Errorf("%s is archived, so its promises are settled; make a new change", dir)
+		return c, fmt.Errorf("%s is archived, so its promises are settled; make a new change", dir)
 	case imported:
-		return fmt.Errorf("%s was imported from Jira, which keeps its own numbers: run `proofbound ticket import %s` and add the promise with [e] at confirm", dir, strings.ToUpper(name))
+		return c, fmt.Errorf("%s was imported from Jira, which keeps its own numbers: run `proofbound ticket import %s` and add the promise with [e] at confirm", dir, strings.ToUpper(name))
 	}
 	if changed := uncommitted(ctx, root, dir); len(changed) > 0 {
-		return fmt.Errorf("these files of %s differ from the last commit, and adding a promise would commit what you have not been shown: %s. Commit or undo them first", name, printableUnit(strings.Join(shortList(changed, 5), ", ")))
+		return c, fmt.Errorf("these files of %s differ from the last commit, and adding a promise would commit what you have not been shown: %s. Commit or undo them first", name, printableUnit(strings.Join(shortList(changed, 5), ", ")))
 	}
 	raw, err := gitBytes(ctx, root, "show", "HEAD:"+file)
 	old := string(raw)
 	if err != nil || !strings.Contains(old, promiseMark) || !onlyAdded(ctx, root, kit, name, old) {
-		return fmt.Errorf("%s was not made by this command, so its promises are kept in its own files: add the promise there, as its format asks, and commit it", dir)
+		return c, fmt.Errorf("%s was not made by this command, so its promises are kept in its own files: add the promise there, as its format asks, and commit it", dir)
 	}
 	have, cause := sdd.ReadPromises(kit, old)
 	if cause != "" {
-		return fmt.Errorf("the promises in %s cannot be read (%s); fix it first", file, cause)
+		return c, fmt.Errorf("the promises in %s cannot be read (%s); fix it first", file, cause)
+	}
+	return addable{dir, file, old, have}, nil
+}
+
+// promiseAdd is `promise --add` (CLI-INV-238).
+func promiseAdd(ctx context.Context, root string, a *asker, kit string, p promiseArgs, seen seenAt) error {
+	name := p.add
+	c, err := readAddable(ctx, root, kit, name)
+	if err != nil {
+		return err
+	}
+	dir, file, old, have := c.dir, c.file, c.old, c.have
+	if p.from != "" {
+		if err := promisedFromKept(ctx, root, name); err != nil {
+			return err
+		}
 	}
 	active, err := noOtherTask(ctx, root, name)
 	if err != nil {
