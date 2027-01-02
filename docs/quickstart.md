@@ -34,16 +34,16 @@ paths you gave it ([P14](releases/p14/README.md)). `task check --tests '<command
 test notices ([P15](releases/p15/README.md)), and `proofbound lock add` / `lock check` tell you
 whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
 
-**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira or another tracker](#jira) · [no spec tool](#no-spec-tool).
-Every other step is the same.
+**Choose where your promises come from:** [OpenSpec](#openspec) · [Spec Kit](#spec-kit) · [Jira or another tracker](#jira) · [no spec tool](#no-spec-tool)
+([compared](promises.md#where-promises-come-from)). Every other step is the same.
 
 ## Before you start
 
 - **Linux or macOS.** On Windows, use WSL, or see the Windows note in step 1.
 - **git**, and a **GitHub** repository if you want the pull-request check.
-- **Your project already writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
-  [Spec Kit](https://github.com/github/spec-kit), **or keeps its requirements in Jira Cloud**. With Jira you need
-  neither tool. With none of the three, set up OpenSpec or Spec Kit first.
+- **In v0.3.2, a project that writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
+  [Spec Kit](https://github.com/github/spec-kit). Built from source, Proofbound needs neither: your agent can read
+  tickets, or you write each promise as a sentence.
 - **Port 55432 free**, or your own PostgreSQL (see step 1).
 - **On your main branch, with nothing unmerged.** Do steps 2 to 4 on `main` and push them there
   before your next pull request. A pull request is checked from `main` forward: code commits made
@@ -122,25 +122,8 @@ proofbound promise --from SHOP-123
 How to connect your agent, and what to check before you say yes:
 [Promises from a ticket your agent reads](releases/p21/README.md#set-it-up).
 
-#### Jira Cloud, with the exact words
-
-An AI model passes the words on, so it can change or miss a criterion. If you need them copied by fixed rules, let
-Proofbound read Jira Cloud itself:
-
-```bash
-proofbound init jira --site yourcompany.atlassian.net --owner maya
-```
-
-Proofbound turns a story's acceptance criteria into promises and writes them as a Spec Kit spec, in
-`specs/shop-123/`. You don't need Spec Kit installed. A task name is the story's key in lower case, for example
-`shop-123`. The owner is whoever decides what is promised, usually the product owner.
-
-**Already using OpenSpec or Spec Kit?** Run that tool's `init` first, then `init jira`. Stories are then written
-in that tool's format, beside your own specs, and the owner stays as it was.
-
-Each person who imports stories also needs a Jira token:
-[Once per person](releases/p18/README.md#once-per-person). After step 6,
-[import your first story](releases/p18/README.md#import-a-story).
+**Need the ticket's exact words?** An AI model passes the words on here, so it can change or miss a criterion.
+Proofbound can read Jira Cloud itself and copy them: [Promises from Jira, word for word](releases/p18/README.md).
 
 ### No spec tool
 

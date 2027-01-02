@@ -13,6 +13,7 @@ Short answers, each linking to where the detail lives.
 - [My project already uses Spec Kit (or OpenSpec). Do I still run `proofbound init speckit`?](#my-project-already-uses-spec-kit-or-openspec-do-i-still-run-proofbound-init-speckit)
 - [Does everything work on OpenSpec as well as Spec Kit?](#does-everything-work-on-openspec-as-well-as-spec-kit)
 - [My requirements are in Jira. Do I still need Spec Kit or OpenSpec?](#my-requirements-are-in-jira-do-i-still-need-spec-kit-or-openspec)
+- [Can my agent's Jira connection (MCP) bring the ticket in, and can I trust what it says?](#can-my-agents-jira-connection-mcp-bring-the-ticket-in-and-can-i-trust-what-it-says)
 - [Isn't git already a ledger? What does Proofbound add?](#isnt-git-already-a-ledger-what-does-proofbound-add)
 
 **[Specs and promises](#specs-and-promises)**
@@ -175,7 +176,7 @@ OpenSpec's format if that is what you use. After that, tasks, reviews and warran
 tracker your agent can read. Not in v0.3.2. [Quick start: Jira](quickstart.md#jira).
 
 If you need the ticket's exact words, `proofbound ticket import` reads Jira Cloud itself:
-[the two ways compared](releases/p21/README.md#this-or-the-jira-import).
+[the two compared](releases/p21/README.md#this-or-the-jira-import).
 
 ### Can my agent's Jira connection (MCP) bring the ticket in, and can I trust what it says?
 
@@ -214,15 +215,10 @@ is kept as written, so a vague line makes a vague promise: the reviewer can mark
 Untestable. Details and the accepted formats:
 [Promises](promises.md#where-promises-come-from).
 
-Requirements in Jira or another tracker? Your agent reads the ticket and drafts the promises, and you agree with
-`proofbound promise --from <ticket>` ([how](releases/p21/README.md)). Or `proofbound ticket import` reads a Jira Cloud
-story itself and copies its acceptance criteria in their own words ([how](releases/p18/README.md)). Nothing reads the
-ticket after that: the committed spec is what counts. Neither is in v0.3.2. Proofbound itself reads no other tracker,
-no emails and no documents.
-
-No spec tool and no Jira? `proofbound promise "<sentence>"` writes such a spec from your own words. It is not in
-v0.3.2 either. [How](releases/p20/README.md). Jira and plain sentences are only other ways in: both end as a
-Spec Kit or OpenSpec spec in git, and one repository can use them side by side.
+The spec doesn't have to come from a spec tool: your agent can draft it from a ticket, Proofbound can copy a Jira
+Cloud story, or you can write a sentence (none of these is in v0.3.2).
+[The ways compared](promises.md#where-promises-come-from). Nothing reads the ticket after that: the committed spec is
+what counts. Proofbound reads no emails and no documents.
 
 ### What does Proofbound read from Jira, and where does my token go?
 
@@ -237,7 +233,7 @@ The token stays in your own shell. Proofbound doesn't write it to a file or give
 only to the site you set in `PROOFBOUND_JIRA_SITE`, so a commit that edits the project's Jira settings can't send
 it elsewhere. The promises' words go into git when you confirm them, and so do those you drop; the rest of the
 ticket doesn't. Jira Cloud only, and not in v0.3.2. Setting it up, and which kind of token to create:
-[Promises from Jira](releases/p18/README.md#set-it-up).
+[Promises from Jira, word for word](releases/p18/README.md#set-it-up).
 
 ### Can a pull request deliver only part of a spec?
 

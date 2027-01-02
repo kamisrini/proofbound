@@ -1,15 +1,12 @@
-# Promises from Jira (P18)
+# Promises from Jira, word for word (P18)
 
 [Docs home](../../README.md) · [All features](../r3/README.md#3-what-you-can-do)
 
-> **Most teams should start with [Promises from a ticket your agent reads](../p21/README.md).** It needs no Jira token
-> and works with any tracker. Use this import when you need the ticket's exact words, copied by fixed rules and not
-> by an AI model. [The two compared](../p21/README.md#this-or-the-jira-import).
+Proofbound reads a Jira Cloud story itself and copies its acceptance criteria as promises, by fixed rules. It can also
+point out what people agreed to only in the comments, and you decide on each. You commit the result before the code.
 
-If your team writes its requirements in Jira, you don't have to write them again as a spec. Proofbound reads
-one story and turns its acceptance criteria into promises, in their own words. It can also point out what
-people agreed to only in the comments, and you decide on each. You commit the result before the code. From
-there, tasks, reviews and warranties work as for any spec.
+**Most teams should [let their agent read the ticket](../p21/README.md) instead:** it needs no Jira token and works with
+any tracker. Use this import when you need the exact words. [The two compared](../p21/README.md#this-or-the-jira-import).
 
 **Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
 It has so far been tested only against a fake Jira, not a live site.
@@ -25,9 +22,9 @@ It has so far been tested only against a fake Jira, not a live site.
 bash docs/releases/p18/demo-jira.sh
 ```
 
-It takes one story to a verified warranty in two throwaway repositories under `$HOME/projects/p18-jira-demo`,
-one Spec Kit and one OpenSpec, and ends with `DEMO PASSED`. Jira and the AI model are small stand-ins on your
-computer, so nothing is sent and nothing costs money. Add `--ask` to answer the questions yourself. Linux or WSL.
+It takes one story to a verified warranty in two throwaway repositories under `$HOME/projects/p18-jira-demo`, and ends
+with `DEMO PASSED`. Jira and the AI model are stand-ins on your computer, so nothing is sent and nothing costs money.
+Add `--ask` to answer the questions yourself.
 
 ## Set it up
 
@@ -40,9 +37,8 @@ that can see the stories. Proofbound only reads, so the login needs no right to 
 proofbound init jira --site yourcompany.atlassian.net --owner maya
 ```
 
-The owner is whoever decides what is promised, usually the product owner. If the repository already has an
-OpenSpec or Spec Kit profile, it stays as it is, owner included. If it has none, this also sets up Spec Kit's
-format, as `proofbound init speckit` does; for OpenSpec, run `proofbound init openspec` first.
+The owner is whoever decides what is promised, usually the product owner. A repository that is already set up keeps
+its format and its owner. A new one gets Spec Kit's format; for OpenSpec, run `proofbound init openspec` first.
 
 Commit the files it lists. Reviews also need keys: see the [quick start](../../quickstart.md).
 
@@ -115,9 +111,8 @@ It may be a new promise:
 [agent reviewer](../../quickstart.md#the-agent-reviewer-on-by-default).
 
 **2. `confirm`** first asks what the agent must not touch for this story. Type paths, then `done`, or `none`. The
-answer is saved with the promises: [how it works](../p20/README.md#what-the-agent-must-not-touch). If you confirm a changed
-story, it first shows the paths already named, committed or not, and they stay. Then it shows the whole list and
-asks once before it writes:
+answer is saved with the promises: [how it works](../p20/README.md#what-the-agent-must-not-touch). For a changed story,
+the paths you named before are shown and stay. Then it shows the whole list and asks once before it writes:
 
 ```text
 Write these 3 promise(s)? [y] yes   [n] no   [e] change the list
@@ -142,6 +137,8 @@ git add specs/shop-123 .proofbound/tickets/shop-123.json .proofbound/jira.json
 git commit -m "Promises from SHOP-123"
 proofbound task start shop-123
 ```
+
+OpenSpec names the promises `SHOP-123 promise 1`, `SHOP-123 promise 2`; Spec Kit, `FR-001`, `FR-002`.
 
 The commit is where you agree to the promises, so make it yourself and not through an agent. From here on, follow
 [Your first warranty](../mvp/QUICKSTART.md).

@@ -17,7 +17,7 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 |---|---|
 | Check an agent's work alone, in any git repository, with no setup | [Quick Task and Scope Report](releases/p14/README.md) |
 | Set Proofbound up on an OpenSpec or Spec Kit project (about 5 minutes) | **[Quick start](quickstart.md)** |
-| Set it up when your requirements are in Jira † | **[Quick start: Jira](quickstart.md#jira)** |
+| Set it up when your requirements are in Jira or another tracker † | **[Quick start: Jira](quickstart.md#jira)** |
 | Set it up with no spec tool: promises as plain sentences † | **[Quick start: no spec tool](quickstart.md#no-spec-tool)** |
 | Take one change from a task to a signed warranty, after setup | **[Your first warranty](releases/mvp/QUICKSTART.md)** |
 | See it catch an agent before you install anything in your own project (about 15 minutes) | [Agent demo](releases/r3/DEMO-AGENT.md) |
@@ -32,9 +32,10 @@ Entries marked † are newer than v0.3.2 and need a
 
 | Task | Guide |
 |---|---|
+| Choose where your promises come from | [Promises: the ways compared](promises.md#where-promises-come-from) |
 | Understand promises, and claim only some of a spec's | [Promises](promises.md) |
 | Let your agent read a ticket, in Jira or any tracker, and agree to the promises it drafts † | [Promises from a ticket your agent reads](releases/p21/README.md) |
-| Have Proofbound read Jira Cloud itself: turn a Jira story's acceptance criteria into promises, and see later what changed in the ticket † | [Promises from Jira](releases/p18/README.md) |
+| Copy a Jira Cloud story's acceptance criteria word for word, and see later what changed in the ticket † | [Promises from Jira, word for word](releases/p18/README.md) |
 | Write a promise as one sentence, with no spec tool † | [A promise in plain words](releases/p20/README.md) |
 | Get an agent's commits to claim their spec automatically | [Your first warranty §1](releases/mvp/QUICKSTART.md#1-start-a-task-review-it-get-a-warranty) |
 
@@ -119,7 +120,7 @@ The [FAQ](faq.md) lists every question at the top, in these groups:
 
 | Topic | In the FAQ |
 |---|---|
-| Windows or WSL, no spec, Spec Kit, OpenSpec and Jira, what it adds to git | [Getting started](faq.md#getting-started) |
+| Windows or WSL, no spec, Spec Kit, OpenSpec, Jira and MCP, what it adds to git | [Getting started](faq.md#getting-started) |
 | Where promises come from, Jira and your token, part of a spec, what a claim is checked for | [Specs and promises](faq.md#specs-and-promises) |
 | Why start a task, lines outside the area, locks | [Working with agents](faq.md#working-with-agents) |
 | The three roles, team setup, working alone, committed `.proofbound/` files | [Teams and roles](faq.md#teams-and-roles) |
@@ -127,8 +128,9 @@ The [FAQ](faq.md) lists every question at the top, in these groups:
 | What a warranty does not guarantee, QA, EU laws, other tools | [What a warranty means, and compliance](faq.md#what-a-warranty-means-and-compliance) |
 | A first release bundle, a page that stopped working | [Troubleshooting](faq.md#troubleshooting) |
 
-Setup problems: [quick start, Troubleshooting](quickstart.md#troubleshooting). Jira errors:
-[Promises from Jira](releases/p18/README.md#if-something-goes-wrong).
+Setup problems: [quick start, Troubleshooting](quickstart.md#troubleshooting). Messages about tickets:
+[your agent reads them](releases/p21/README.md#if-something-goes-wrong), or
+[the Jira import](releases/p18/README.md#if-something-goes-wrong).
 
 ## Why it exists
 

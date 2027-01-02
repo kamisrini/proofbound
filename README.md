@@ -81,14 +81,11 @@ On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
 - **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
   person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
   any change to one, however it was made.
-- **[A promise in plain words](docs/releases/p20/README.md):** no spec tool needed. `proofbound promise "<sentence>"`
-  asks what the agent must not touch, commits the promise before the code and starts the task.
-- **[Promises from a ticket your agent reads](docs/releases/p21/README.md):** your agent reads the ticket, in Jira or
-  any tracker, and drafts the promises; you compare and agree. Proofbound needs no token and says it has not read the
-  ticket. Tested so far only with a script as the agent.
-- **[Promises from Jira](docs/releases/p18/README.md):** for the ticket's exact words, turn a Jira Cloud story's acceptance criteria into the
-  promises an agent's change is checked against, without writing them again as a spec. An AI model can point out
-  promises made only in the comments; a person decides on each. Tested so far only against a fake Jira.
+- **Promises without a spec tool:** [let your agent read a ticket](docs/releases/p21/README.md), in Jira or any tracker,
+  and agree to the promises it drafts; [copy a Jira Cloud story word for word](docs/releases/p18/README.md); or
+  [write a sentence](docs/releases/p20/README.md). Each time you are asked what the agent must not touch, and the
+  promise is in git before the code. Not yet tried with a live agent on a real ticket, or on a live Jira site.
+  [The ways compared](docs/promises.md#where-promises-come-from).
 
 **Windows:** use WSL. The native build of v0.3.2 cannot sign a review or a warranty
 ([why](docs/faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).

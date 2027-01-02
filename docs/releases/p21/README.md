@@ -148,7 +148,8 @@ For the messages about off-limits paths, other tasks and git hooks, see
 
 ## This or the Jira import?
 
-Use this one unless you need the exact words. [The import](../p18/README.md) has Proofbound read Jira Cloud itself.
+Use this one unless you need the exact words. (No ticket at all?
+[All the ways compared](../../promises.md#where-promises-come-from).) [The import](../p18/README.md) has Proofbound read Jira Cloud itself.
 
 | | Your agent reads the ticket | The Jira import |
 |---|---|---|

@@ -11,21 +11,22 @@ The decision behind this page:
 
 ## Where promises come from
 
-| Spec tool | A promise is | Its id |
+Pick one way, or mix them in one repository. Entries marked † are newer than v0.3.2.
+
+| Your team | How the promises get in | Guide |
+|---|---|---|
+| writes specs with Spec Kit or OpenSpec | Proofbound reads the specs you already have | [Quick start](quickstart.md#openspec) |
+| has tickets, in Jira or any tracker your agent can read | the agent drafts them, you compare and agree: `proofbound promise --from <ticket>` † | [Promises from a ticket your agent reads](releases/p21/README.md) |
+| has tickets in Jira Cloud and needs their exact words | Proofbound copies the acceptance criteria: `proofbound ticket import`, `ticket confirm` † | [Promises from Jira, word for word](releases/p18/README.md) |
+| has none of these | you write a sentence: `proofbound promise "<sentence>"` † | [A promise in plain words](releases/p20/README.md) |
+
+All end as a spec in git, in one of two formats, committed before the code. From there, tasks, reviews and
+warranties are the same. You choose the format once, at `init`, and don't need the tool installed.
+
+| Format | A promise is | Its id |
 |---|---|---|
 | [Spec Kit](https://github.com/github/spec-kit) | each `FR-`, `SC-` or `NFR-` line in `specs/<feature>/spec.md` | `FR-001` (Proofbound writes it `O-FR-001`) |
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) | each requirement in a change's delta specs | from the section and name, for example `O-ADD-CSV-EXPORT` (shown by `proofbound report intent sdd:<change>`) |
-
-Requirements in Jira or another tracker? Your agent reads the ticket and drafts them, and you agree with
-`proofbound promise --from <ticket>`: [Promises from a ticket your agent reads](releases/p21/README.md). Newer than v0.3.2.
-
-For the ticket's exact words, `proofbound ticket import` and `ticket confirm` write either of these from a Jira Cloud
-story, one promise for each acceptance criterion: `FR-001`, `FR-002` for Spec Kit, and requirements named
-`SHOP-123 promise 1`, `SHOP-123 promise 2` for OpenSpec. A promise keeps its number when the ticket is imported
-again. Newer than v0.3.2: [Promises from Jira](releases/p18/README.md).
-
-No spec tool? `proofbound promise "<sentence>"` writes either format from a sentence, and asks what the agent must
-not touch. Newer than v0.3.2: [A promise in plain words](releases/p20/README.md).
 
 ### How Proofbound reads a Spec Kit promise
 

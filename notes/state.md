@@ -6,13 +6,15 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the agent runs the full gate on P21 and asks before a push. Then the owner tries one real ticket through a live agent and MCP (`docs/releases/p21/README.md`).
+**Exact next action:** the owner tries one real ticket through a live agent and MCP (`docs/releases/p21/README.md`).
 
 **P21, promises from a ticket the agent reads: built** (`docs/plans/p21-promises-through-the-agent-spec.md` draft 3,
 `VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`). The owner does not like the P18 import and expected
 MCP. `proofbound promise --from <ticket>`; `bash docs/releases/p21/demo-from-ticket.sh` prints DEMO PASSED on both
 formats. Spec round 1: 0 HIGH, 5 MED, answered; the second round was not used. Code
-review (1 of 1): 0 HIGH, 4 MED, fixed with tests and reviewed by no one else; LOW are `DEF-P21-CODE-LOW-001`. The P18 import stays as the second way.
+review (1 of 1): 0 HIGH, 4 MED, fixed with tests and reviewed by no one else; LOW are `DEF-P21-CODE-LOW-001`.
+Every part of `make check` passed on `76ab8de`, run as separate parts, and so did the P18, P20 and P21 demos. The owner
+said to push on 2027-01-01, after a docs clean-up; the ways to get promises in are compared in `docs/promises.md`. The P18 import stays as the second way.
 
 **P20, a promise in plain words: built, code review used (1 of 1)** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,
 `VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). `proofbound promise`, `--add`, `--off-limits`; guide
