@@ -1,11 +1,13 @@
 # Spec: promises from a ticket, read by the agent (P21)
 
-**Status:** draft 1, 2027-01-01, for the owner to decide. Planning only: no code, no review round used.
+**Status:** draft 2, 2027-01-01. The owner approved draft 1 with both recommendations (§8). No review round used yet;
+no code before one.
 Asked for by the owner: a ticket should come in through MCP, not through an import Proofbound runs itself.
-Contract rows, if approved: from CLI-INV-244.
+Contract rows: from CLI-INV-244.
+Decision: `VD-p21-agent-read-tickets-2027-01-01`. Intent: `CI-agent-read-tickets-qfdwa5` (implements `BR-agent-read-tickets-ql1pp2` O-1, O-2, O-3).
 
 **Builds on:** `proofbound promise` ([P20](p20-plain-promise-spec.md)): its question, its commit, its off-limits
-answer. **Amends, if approved:** the place of [P18](p18-jira-promises-spec.md) (§5).
+answer. **Amends:** the place of [P18](p18-jira-promises-spec.md) (§5).
 
 ## 0. The problem and the boundary
 
@@ -108,12 +110,9 @@ never read.
 
 ## 5. What happens to the P18 import
 
-It is in no release. Three choices:
-- **Keep it, second (recommended for now):** this becomes the way the guides show. The import stays for a team that
-  needs the exact words, with its own page that says so. Decide on removal after one real ticket through MCP.
-- **Remove it now:** less code to keep, and one way in. The exact copy, `ticket diff`, the epic report and the bug
-  link go with it.
-- **Keep both as equals:** two answers to one question in every guide. Not recommended.
+It is in no release. It stays, as the second way: the guides lead with this one, and the import keeps its own page,
+which says it is for a team that needs the exact words. Its code does not change, except that each way refuses the
+other's change. Removal is decided after one real ticket through MCP.
 
 ## 6. Tests (to derive)
 
@@ -141,9 +140,8 @@ server, with a live agent.
   connection is the safe choice.
 - The ticket's text goes to the agent's model. P18's `--no-ai` path has no equal here.
 
-## 8. For the owner to decide
+## 8. Decided by the owner, 2027-01-01
 
-1. **The P18 import** (§5): keep it second, remove it, or keep both as equals. Recommended: keep it second for now.
-2. **Should it ask how many criteria the ticket has?** A number that differs from the list would expose a missing one,
-   and it makes the person open the ticket. It is also one more question every time, and a wrong count stops nobody.
-   Recommended: no; the notice is enough to start with.
+1. The P18 import stays, second to this, until one real ticket has gone through MCP.
+2. It does not ask how many criteria the ticket has. That could expose a missing one, but it is one more question
+   every time, and a wrong count stops nobody.

@@ -22,6 +22,7 @@
 - [VD-p18-jira-promises-2026-12-30: P18 makes Jira a third source of promises, beside OpenSpec and Spec Kit (a person confirms promises drafted from a story; the confirmed text lives in git, and everything after it is unchanged)](VD-p18-jira-promises-2026-12-30.md) — Accepted (2026-12-30)
 - [VD-p19-off-limits-paths-2026-12-30: P19 adds a list of what a change must not touch, beside scope.paths (both options stay; off limits wins)](VD-p19-off-limits-paths-2026-12-30.md) — Accepted (2026-12-30)
 - [VD-p20-plain-promise-2027-01-01: P20 turns a sentence into a promise, and always asks what the agent must not touch](VD-p20-plain-promise-2027-01-01.md) — Accepted (2027-01-01)
+- [VD-p21-agent-read-tickets-2027-01-01: P21 lets the agent read the ticket and a person agree to the promises](VD-p21-agent-read-tickets-2027-01-01.md) — Accepted (2027-01-01)
 - [VD-p3-github-connector-2026-08-26: GitHub Actions and deployments first](VD-p3-github-connector-2026-08-26.md) — Accepted (2026-08-26) (2026-08-26)
 - [VD-p4-twin-replay-calibration-2026-08-26: VD-p4-twin-replay-calibration](VD-p4-twin-replay-calibration-2026-08-26.md) — Accepted (2026-08-26) (2026-08-26)
 - [VD-p5-intent-provenance-2026-09-10: adopt the P5 Proofbound intent-provenance semantics](VD-p5-intent-provenance-2026-09-10.md) — Accepted (2026-09-10)
