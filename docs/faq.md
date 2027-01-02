@@ -210,6 +210,10 @@ their own words. A promise found only in a comment is added only when you say ye
 ticket after that: the committed spec is what counts. It is not in v0.3.2.
 [How](releases/p18/README.md). Proofbound reads no other tracker, no emails and no documents.
 
+No spec tool and no Jira? `proofbound promise "<sentence>"` writes such a spec from your own words. It is not in
+v0.3.2 either. [How](releases/p20/README.md). Jira and plain sentences are only other ways in: both end as a
+Spec Kit or OpenSpec spec in git, and one repository can use them side by side.
+
 ### What does Proofbound read from Jira, and where does my token go?
 
 It reads the story you name: its description, criteria and comments, the criteria of the epics above it, and,
