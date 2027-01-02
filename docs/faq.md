@@ -90,13 +90,13 @@ why the quick start makes it required.
 
 ### Does Proofbound run on Windows, or only in WSL?
 
-**Use WSL.** There is a native Windows build (64-bit Intel/AMD), but in v0.3.2 it cannot sign: it
+**Use WSL.** There is a native Windows build (64-bit Intel/AMD), but it cannot sign (as of v0.4.0): it
 refuses its own key file with `has mode 666; it must be 0600`, because Windows does not report Unix
 file permissions. Without a signing key you cannot seal a signed review or issue a warranty.
 
 - **WSL:** follow the [quick start](quickstart.md) as on Linux. Run your coding agent inside WSL too: a
   Windows agent started from WSL runs its hooks on the Windows side, where they won't find Proofbound.
-- **What does work natively in v0.3.2,** from Git Bash (part of Git for Windows): `init`, the commit
+- **What does work natively,** from Git Bash (part of Git for Windows): `init`, the commit
   hooks, tasks, `sync`, `check`, [Quick Task](releases/p14/README.md),
   [Test Notice](releases/p15/README.md) and [Solo Lock](releases/p16/README.md). Commands that use the
   database are much slower than on Linux.
@@ -131,9 +131,9 @@ proofbound promise "An order of 100 items or more costs 10% less"
 
 It asks what the agent must not touch ("none" is an answer), commits the promise before the code and starts the
 task. Reviews and warranties then work as for any spec; they still need keys and a reviewer who is not the author.
-It is newer than v0.3.2: [A promise in plain words](releases/p20/README.md).
+It needs v0.4.0 or later: [A promise in plain words](releases/p20/README.md).
 
-**In v0.3.2**, write two small files by hand instead, for example `specs/bulk-discount/spec.md` with the line
+**To write it by hand instead,** make two small files, for example `specs/bulk-discount/spec.md` with the line
 `- **FR-001**: An order of 100 items or more MUST cost 10% less.`, and `specs/bulk-discount/tasks.md` with
 `- [ ] Add the discount`. Commit both before the code, then run `proofbound task start bulk-discount`. A spec without
 `tasks.md` is not read.
@@ -173,7 +173,7 @@ example [the behavior-lock demo](releases/p13/README.md)). Other spec tools are 
 No. Your coding agent reads the ticket through its own connection (MCP) and drafts the promises, and you agree with
 `proofbound promise --from SHOP-123`. They are kept as a Spec Kit spec, without Spec Kit installed, or in
 OpenSpec's format if that is what you use. After that, tasks, reviews and warranties work the same. It works with any
-tracker your agent can read. Not in v0.3.2. [Quick start: Jira](quickstart.md#jira).
+tracker your agent can read. [Quick start: Jira](quickstart.md#jira).
 
 If you need the ticket's exact words, `proofbound ticket import` reads Jira Cloud itself:
 [the two compared](releases/p21/README.md#this-or-the-jira-import).
@@ -216,7 +216,7 @@ Untestable. Details and the accepted formats:
 [Promises](promises.md#where-promises-come-from).
 
 The spec doesn't have to come from a spec tool: your agent can draft it from a ticket, Proofbound can copy a Jira
-Cloud story, or you can write a sentence (none of these is in v0.3.2).
+Cloud story, or you can write a sentence.
 [The ways compared](promises.md#where-promises-come-from). Nothing reads the ticket after that: the committed spec is
 what counts. Proofbound reads no emails and no documents.
 
@@ -232,7 +232,7 @@ it: `proofbound check` and the pull request check don't.
 The token stays in your own shell. Proofbound doesn't write it to a file or give it to an AI model, and sends it
 only to the site you set in `PROOFBOUND_JIRA_SITE`, so a commit that edits the project's Jira settings can't send
 it elsewhere. The promises' words go into git when you confirm them, and so do those you drop; the rest of the
-ticket doesn't. Jira Cloud only, and not in v0.3.2. Setting it up, and which kind of token to create:
+ticket doesn't. Jira Cloud only. Setting it up, and which kind of token to create:
 [Promises from Jira, word for word](releases/p18/README.md#set-it-up).
 
 ### Can a pull request deliver only part of a spec?
@@ -327,7 +327,7 @@ reject it, before they can sign (control C10 in the Audit room). It is a plain c
 
 - **Name what must not be touched instead.** List it once for the project in `.proofbound/off-limits.paths`,
   such as `src/payments/**`, and commit it. Every changed line in those files then needs a reviewer's
-  decision, with or without a `scope.paths`. This is newer than v0.3.2: [Off-limits
+  decision, with or without a `scope.paths`. It needs v0.4.0 or later: [Off-limits
   paths](releases/p19/README.md) says how it works.
 - **Let the agent plan first.** Ask it for the list of files it expects to change, before it writes code.
   A person reads the list, commits it as `scope.paths`, and only then does the coding start.

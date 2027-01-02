@@ -1,10 +1,11 @@
-# Proofbound v0.3 release notes (v0.3.0, v0.3.1, v0.3.2)
+# Proofbound release notes (v0.3.0 to v0.4.0)
 
 [Docs home](../../README.md) · [Features and demos](README.md)
 
 <details>
 <summary>On this page</summary>
 
+- [v0.4.0 (2027-01-01)](#v040-2027-01-01-off-limits-paths-and-promises-from-a-ticket-or-a-sentence)
 - [v0.3.2 (2026-11-23)](#v032-2026-11-23-a-ui-for-compliance-reviewers-spec-owners-and-agents-unclaimed-code-fails-the-check-agents-get-the-claim-added-for-them-line-level-scope-signed-waivers-and-release-evidence-in-a-browser)
 - [v0.3.1 (patch, 2026-11-20): the pull-request check works in CI](#v031-patch-2026-11-20-the-pull-request-check-works-in-ci)
 - [Install](#install)
@@ -23,6 +24,43 @@ and [`VD-vertical-mvp-first-ai3dhn`](../../decisions/VD-vertical-mvp-first-ai3dh
 **Status:** R3 slice 1 accepted by the owner 2026-11-20. MVP steps 1 to 4 built 2026-11-20, each with
 its spec and code reviewed by a non-author (Law 11 budget). Published by the owner's decision of
 2026-11-20.
+
+## v0.4.0 (2027-01-01): off-limits paths, and promises from a ticket or a sentence
+
+You no longer need a spec tool to start, and you can say once what no agent may touch.
+
+### New
+
+- **Promises from a ticket your agent reads** ([P21](../p21/README.md)). Your coding agent reads a ticket, in Jira
+  or any tracker it is connected to, and drafts the promises. You run `proofbound promise --from <ticket>`, compare
+  them with the ticket, change what is wrong and agree. Proofbound never contacts the tracker and needs no token.
+- **A promise in plain words** ([P20](../p20/README.md)). `proofbound promise "<sentence>"` writes the promise,
+  commits it before the code and starts the task.
+- **Promises from Jira Cloud, word for word** ([P18](../p18/README.md)). `proofbound ticket import` copies a story's
+  acceptance criteria exactly, and `ticket diff` shows later what changed in the ticket.
+- **What the agent must not touch is asked every time** one of these makes promises. "None" is an answer, and it is
+  kept in git with the promise.
+- **Off-limits paths** ([P19](../p19/README.md)). List once, in `.proofbound/off-limits.paths`, the files no change
+  may touch without a person's decision. Claude Code refuses an agent's edit to them, and any change to one, however
+  it was made, waits for a reviewer.
+
+[The ways to get promises in, compared](../../promises.md#where-promises-come-from).
+
+### Upgrading from v0.3.2
+
+- Run the install command again. Specs, reviews, keys and warranties you have stay as they are.
+- **Upgrade everyone.** v0.3.2 ignores an off-limits list and says nothing about it. A pull-request check pinned to
+  `@v0.3.2` needs the new tag too.
+- `init` does not change an `AGENTS.md` block it wrote earlier, so your agent won't know the ticket steps until you
+  add them: [how](../p21/README.md#set-it-up).
+- If git ignores a file these features need, the command names the line to add to `.gitignore`.
+
+### Not proven yet
+
+- No live agent has read a real ticket through MCP, and the Jira import has never run against a live Jira site. Both
+  were tested with a script playing the agent and a stand-in Jira.
+- With `--from`, Proofbound cannot tell whether the agent's words match the ticket. The screen says so; compare them.
+- The native Windows build still cannot sign a review or a warranty. Use WSL.
 
 ## v0.3.2 (2026-11-23): a UI for compliance, reviewers, spec owners and agents; unclaimed code fails the check; agents get the claim added for them; line-level scope, signed waivers, and release evidence in a browser
 
@@ -542,4 +580,4 @@ and never uses `sudo`. Quickstart:
   Action, refuses an unsigned release such as v0.3.1 or earlier; set
   `PROOFBOUND_INSECURE_SKIP_SIGNATURE: "1"` in the job's `env` to install one anyway. Pin the action to
   a tag once you rely on it.
-- Only OpenSpec and GitHub Spec Kit are supported.
+- Promises are kept in OpenSpec or GitHub Spec Kit format, whichever way they get in.

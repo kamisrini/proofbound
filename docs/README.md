@@ -5,7 +5,7 @@ shows what each change was asked to do, every line it touched outside that, whet
 when its code is undone, and which agent session wrote each line. Someone other than the author signs
 off, and you get a warranty anyone can verify against your repository.
 
-Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
+Current release: **v0.4.0** ([release notes](releases/r3/RELEASE-NOTES.md)).
 
 **Find it here:** [Start](#start) · [Guides by task](#guides-by-task) · [Demos](#demos) · [Reference](#reference) ·
 [Questions and problems](#questions-and-problems) · [Why it exists](#why-it-exists) ·
@@ -17,15 +17,14 @@ Current release: **v0.3.2** ([release notes](releases/r3/RELEASE-NOTES.md)).
 |---|---|
 | Check an agent's work alone, in any git repository, with no setup | [Quick Task and Scope Report](releases/p14/README.md) |
 | Set Proofbound up on an OpenSpec or Spec Kit project (about 5 minutes) | **[Quick start](quickstart.md)** |
-| Set it up when your requirements are in Jira or another tracker † | **[Quick start: Jira](quickstart.md#jira)** |
-| Set it up with no spec tool: promises as plain sentences † | **[Quick start: no spec tool](quickstart.md#no-spec-tool)** |
+| Set it up when your requirements are in Jira or another tracker | **[Quick start: Jira](quickstart.md#jira)** |
+| Set it up with no spec tool: promises as plain sentences | **[Quick start: no spec tool](quickstart.md#no-spec-tool)** |
 | Take one change from a task to a signed warranty, after setup | **[Your first warranty](releases/mvp/QUICKSTART.md)** |
 | See it catch an agent before you install anything in your own project (about 15 minutes) | [Agent demo](releases/r3/DEMO-AGENT.md) |
 
 ## Guides by task
 
-Entries marked † are newer than v0.3.2 and need a
-[build from source](../README.md#quick-start-from-source). For the same list with each command, see
+For the same list with each command, see
 [all features](releases/r3/README.md#3-what-you-can-do).
 
 ### Say what is promised
@@ -34,9 +33,9 @@ Entries marked † are newer than v0.3.2 and need a
 |---|---|
 | Choose where your promises come from | [Promises: the ways compared](promises.md#where-promises-come-from) |
 | Understand promises, and claim only some of a spec's | [Promises](promises.md) |
-| Let your agent read a ticket, in Jira or any tracker, and agree to the promises it drafts † | [Promises from a ticket your agent reads](releases/p21/README.md) |
-| Copy a Jira Cloud story's acceptance criteria word for word, and see later what changed in the ticket † | [Promises from Jira, word for word](releases/p18/README.md) |
-| Write a promise as one sentence, with no spec tool † | [A promise in plain words](releases/p20/README.md) |
+| Let your agent read a ticket, in Jira or any tracker, and agree to the promises it drafts | [Promises from a ticket your agent reads](releases/p21/README.md) |
+| Copy a Jira Cloud story's acceptance criteria word for word, and see later what changed in the ticket | [Promises from Jira, word for word](releases/p18/README.md) |
+| Write a promise as one sentence, with no spec tool | [A promise in plain words](releases/p20/README.md) |
 | Get an agent's commits to claim their spec automatically | [Your first warranty §1](releases/mvp/QUICKSTART.md#1-start-a-task-review-it-get-a-warranty) |
 
 ### Keep an agent inside its task
@@ -44,8 +43,8 @@ Entries marked † are newer than v0.3.2 and need a
 | Task | Guide |
 |---|---|
 | Keep a Claude Code agent inside the spec's area, and log which session wrote each line | [Your first warranty: Claude Code](releases/mvp/QUICKSTART.md#when-your-agents-run-in-claude-code) |
-| Say which files no change may touch without a person's decision † | [Off-limits paths](releases/p19/README.md) |
-| Answer, for each change, what the agent must not touch † | [A promise in plain words](releases/p20/README.md#what-the-agent-must-not-touch) |
+| Say which files no change may touch without a person's decision | [Off-limits paths](releases/p19/README.md) |
+| Answer, for each change, what the agent must not touch | [A promise in plain words](releases/p20/README.md#what-the-agent-must-not-touch) |
 
 ### Review a change
 
@@ -157,7 +156,7 @@ For contributors, and for anyone checking our work. Proofbound is built under it
 
 ## Earlier releases
 
-Everything they shipped is still in v0.3.2.
+Everything they shipped is still in v0.4.0.
 
 | Release | Pages |
 |---|---|

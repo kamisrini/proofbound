@@ -57,7 +57,7 @@ must match.
 ## Before you start
 
 You need:
-- **Proofbound v0.3.2** on your PATH. If you installed it before 2026-11-25, run the install command in
+- **Proofbound v0.3.2 or later** on your PATH. If you installed it before 2026-11-25, run the install command in
   the [README](README.md) again: this page needs two fixes added that week.
 - **Claude Code**, signed in (`claude` on your PATH). On Windows, run everything inside WSL with the
   **Linux** Claude Code. The Windows `claude.exe` started from WSL runs its hooks on the Windows side,

@@ -11,7 +11,7 @@ Proofbound itself contacts no tracker and needs no token, so this works with any
 **Proofbound has not read the ticket, so it can't tell you when the agent changed a criterion or missed one.** It says
 so before you answer. Open the ticket and compare.
 
-**Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
+**Needs v0.4.0 or later** (`proofbound version`); to upgrade, run the [install command](../../quickstart.md#1-install-the-cli) again.
 It has so far been tested with a script playing the agent, not with a live agent and a real ticket.
 
 [Try it](#try-it) · [Set it up](#set-it-up) · [Start a ticket](#start-a-ticket) ·

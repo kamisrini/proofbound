@@ -6,7 +6,11 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the owner tries one real ticket through a live agent and MCP (`docs/releases/p21/README.md`).
+**Exact next action:** finish publishing v0.4.0 (below), then the owner tries one real ticket through a live agent and MCP (`docs/releases/p21/README.md`).
+
+**v0.4.0, holding P18 to P21:** the owner chose a new release over replacing v0.3.2, and approved publishing it once
+the full check passes (2027-01-01). Notes: `docs/releases/r3/RELEASE-NOTES.md`. v0.3.2 stays published as it was.
+If `gh release view v0.4.0` finds nothing, it is not out yet: gate, push, `scripts/release-build.sh v0.4.0 <dir>`, tag, release.
 
 **P21, promises from a ticket the agent reads: built** (`docs/plans/p21-promises-through-the-agent-spec.md` draft 3,
 `VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`). The owner does not like the P18 import and expected
@@ -50,13 +54,13 @@ and the pages made from it stay outside this public repository.
 **Pushed 2027-01-01:** `main` to `9df114f`, at the owner's word, without a full gate: P18, its docs and the docs
 reorganization. The full gate ran later that day, on `fe158b8`; see below.
 
-**Open for the owner:** a release that holds P19, the Windows signing fixes, and whether the two architecture
+**Open for the owner:** the Windows signing fixes, and whether the two architecture
 pages join the public docs.
 
 **P19, off-limits paths: built.** Two spec rounds and one code round used (Law 11). The code review found 0 HIGH,
 6 MED, 7 LOW (`docs/verification/verdicts/p19-code-review-3b7a205.md`); the MEDs are fixed with tests, and no
 one but the author has reviewed those fixes. The LOWs are `DEF-OFF-LIMITS-LOW-001`. Try it:
-`bash docs/releases/p19/demo-off-limits.sh`. It is not in the published v0.3.2.
+`bash docs/releases/p19/demo-off-limits.sh`. It is not in v0.3.2.
 
 **Immediate blockers:** none. Never run a demo or cli tests while `make check` runs (port 55432).
 

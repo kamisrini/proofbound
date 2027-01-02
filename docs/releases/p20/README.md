@@ -9,7 +9,7 @@ what the agent must not touch. "None" is an answer, but you have to give one.
 From there nothing is different: the agent works, someone else reviews, and the warranty says whether the
 promise was kept.
 
-**Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
+**Needs v0.4.0 or later** (`proofbound version`); to upgrade, run the [install command](../../quickstart.md#1-install-the-cli) again.
 
 [Try it](#try-it) · [Set it up](#set-it-up) · [Make a promise](#make-a-promise) ·
 [What the agent must not touch](#what-the-agent-must-not-touch) · [Add a promise](#add-a-promise-later) ·

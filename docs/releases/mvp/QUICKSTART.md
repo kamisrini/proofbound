@@ -38,7 +38,7 @@ will differ from the ones shown; everything else should match.
 
 ## Before you start
 
-You need Proofbound v0.3.2 on your PATH, plus `git` and `jq`. Port 55432 must be free (Proofbound
+You need Proofbound v0.3.2 or later on your PATH, plus `git` and `jq`. Port 55432 must be free (Proofbound
 starts a private database there for each command and stops it afterwards).
 
 This page uses a throwaway repository in the state the [quick start](../../quickstart.md) leaves yours
@@ -128,7 +128,7 @@ Nothing is printed. A spec needs no claim to commit.
 **With OpenSpec,** write the change as usual under `openspec/changes/<name>/` (its proposal, tasks and
 spec deltas), and use that folder's name wherever this page says `001-csv-export`.
 
-**With Jira** (newer than v0.3.2), don't write the spec: tell your agent "Start SHOP-123" and run the
+**With Jira** (v0.4.0 or later), don't write the spec: tell your agent "Start SHOP-123" and run the
 `proofbound promise --from SHOP-123` it gives you, or run `proofbound ticket import SHOP-123` and
 `proofbound ticket confirm SHOP-123`, commit what it writes, and use `shop-123` wherever this page says
 `001-csv-export`. [The two ways compared](../p21/README.md#this-or-the-jira-import).
@@ -570,7 +570,7 @@ request from the next (`VD-bundle-keys-at-base-du6uja`). When that is why a comm
 bundle prints a `note:` naming the commit that declared the key and the command to bundle from it.
 
 **Checking it with nothing installed.** `proofbound-verify.html` from the
-[release page](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2) checks the warranty files
+[release page](https://github.com/kamisrini/proofbound/releases/tag/v0.4.0) checks the warranty files
 in a browser, offline, against a key fingerprint the customer got from you separately (SIGNATURE ONLY or
 INVALID). `warranty verify --repo` stays the full check, and `proofbound ui --bundle "$W/release"`
 opens the folder as a read-only page.

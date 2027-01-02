@@ -41,8 +41,8 @@ whether a rewrite still does what the code did ([P16](releases/p16/README.md)).
 
 - **Linux or macOS.** On Windows, use WSL, or see the Windows note in step 1.
 - **git**, and a **GitHub** repository if you want the pull-request check.
-- **In v0.3.2, a project that writes specs** with [OpenSpec](https://github.com/Fission-AI/OpenSpec) or
-  [Spec Kit](https://github.com/github/spec-kit). Built from source, Proofbound needs neither: your agent can read
+- **No spec tool needed.** Proofbound reads [OpenSpec](https://github.com/Fission-AI/OpenSpec) and
+  [Spec Kit](https://github.com/github/spec-kit) specs if you write them. If you don't, your agent can read
   tickets, or you write each promise as a sentence.
 - **Port 55432 free**, or your own PostgreSQL (see step 1).
 - **On your main branch, with nothing unmerged.** Do steps 2 to 4 on `main` and push them there
@@ -58,7 +58,7 @@ proofbound version
 ```
 
 ```text
-proofbound v0.3.2
+proofbound v0.4.0
 ```
 
 - The installer puts one binary in `~/.local/bin` (`PROOFBOUND_INSTALL_DIR` changes that), never uses
@@ -66,10 +66,10 @@ proofbound v0.3.2
   and the download matches it. Checking the signature needs `ssh-keygen` (OpenSSH 8.1 or later, already
   on Linux, macOS and GitHub's runners); `PROOFBOUND_INSECURE_SKIP_SIGNATURE=1` skips it, which isn't
   recommended.
-  `PROOFBOUND_VERSION=v0.3.2` pins a release. If an older `proofbound` is earlier on your PATH, the
+  `PROOFBOUND_VERSION=v0.4.0` pins a release. If an older `proofbound` is earlier on your PATH, the
   installer warns you and names it.
 - **Windows:** use WSL and the command above. There is a native build, `proofbound_windows_amd64.tar.gz` on the
-  [releases page](https://github.com/kamisrini/proofbound/releases), but in v0.3.2 it cannot sign a review or a
+  [releases page](https://github.com/kamisrini/proofbound/releases), but it cannot sign a review or a
   warranty ([what works](faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
 - **Database: nothing to set up.** On first use, Proofbound starts a private embedded PostgreSQL for
   the repository on port 55432. It downloads it once per machine (about 15 MB, from Maven Central).
@@ -102,8 +102,6 @@ or `NFR-` line); how it reads them, and how a piece of work claims only some, is
 
 ### Jira
 
-Newer than v0.3.2: install Proofbound [from source](../README.md#quick-start-from-source) instead of step 1.
-
 ```bash
 proofbound init speckit --owner maya
 ```
@@ -126,8 +124,6 @@ How to connect your agent, and what to check before you say yes:
 Proofbound can read Jira Cloud itself and copy them: [Promises from Jira, word for word](releases/p18/README.md).
 
 ### No spec tool
-
-Newer than v0.3.2: install Proofbound [from source](../README.md#quick-start-from-source) instead of step 1.
 
 ```bash
 proofbound init speckit --owner maya
@@ -245,7 +241,7 @@ reused`). The fingerprint is the same in every repository.
    From then on every change to your main branch goes through a pull request whose check passes:
    pushing straight to it is refused.
 3. Optional: in `.github/workflows/proofbound.yml`, change `kamisrini/proofbound@main` to
-   `kamisrini/proofbound@v0.3.2` to pin a release.
+   `kamisrini/proofbound@v0.4.0` to pin a release.
 
 **Teammates:** git hooks are not stored in git, so after cloning, each person runs `init` once:
 
@@ -299,7 +295,7 @@ That's it: Proofbound is set up.
   refuses agent edits outside it, and every line changed outside it is named in review.
 - **Say what is off limits.** List what no change may touch without a person's decision, such as
   `src/payments/**`, in `.proofbound/off-limits.paths`, once for the project, and commit it yourself.
-  Newer than v0.3.2: for now it needs a build from source. [How](releases/p19/README.md).
+  [How](releases/p19/README.md).
 
 ### The agent reviewer (on by default)
 

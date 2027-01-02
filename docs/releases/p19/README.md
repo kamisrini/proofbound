@@ -7,7 +7,7 @@ payments, sign-in, database migrations, release settings. P19 lets you write tha
 an agent's edit to one of those files is refused in Claude Code, and any change to one, however it was made,
 waits for a reviewer to accept it with a reason or reject it.
 
-**Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
+**Needs v0.4.0 or later** (`proofbound version`); to upgrade, run the [install command](../../quickstart.md#1-install-the-cli) again.
 An older version ignores the list and says nothing about it.
 
 ## Try it

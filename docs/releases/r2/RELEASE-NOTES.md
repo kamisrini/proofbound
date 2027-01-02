@@ -7,7 +7,7 @@ Suggested tag: `v0.2.0` · Line decided in [`VD-release-line-r2-sdd-t5j34p`](../
 
 **Status: accepted by the owner, 2026-11-19.** Every milestone below passed one independent
 (non-author) review under the Law 11 review budget. Tagged `v0.2.0`; the current release is
-[v0.3.2](../r3/RELEASE-NOTES.md).
+[v0.4.0](../r3/RELEASE-NOTES.md).
 
 ---
 

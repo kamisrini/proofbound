@@ -8,7 +8,7 @@ point out what people agreed to only in the comments, and you decide on each. Yo
 **Most teams should [let their agent read the ticket](../p21/README.md) instead:** it needs no Jira token and works with
 any tracker. Use this import when you need the exact words. [The two compared](../p21/README.md#this-or-the-jira-import).
 
-**Not in v0.3.2.** Until the next release, build Proofbound [from source](../../../README.md#quick-start-from-source).
+**Needs v0.4.0 or later** (`proofbound version`); to upgrade, run the [install command](../../quickstart.md#1-install-the-cli) again.
 It has so far been tested only against a fake Jira, not a live site.
 
 [Try it](#try-it) · [Set it up](#set-it-up) · [Import a story](#import-a-story) ·

@@ -11,14 +11,14 @@ The decision behind this page:
 
 ## Where promises come from
 
-Pick one way, or mix them in one repository. Entries marked † are newer than v0.3.2.
+Pick one way, or mix them in one repository.
 
 | Your team | How the promises get in | Guide |
 |---|---|---|
 | writes specs with Spec Kit or OpenSpec | Proofbound reads the specs you already have | [Quick start](quickstart.md#openspec) |
-| has tickets, in Jira or any tracker your agent can read | the agent drafts them, you compare and agree: `proofbound promise --from <ticket>` † | [Promises from a ticket your agent reads](releases/p21/README.md) |
-| has tickets in Jira Cloud and needs their exact words | Proofbound copies the acceptance criteria: `proofbound ticket import`, `ticket confirm` † | [Promises from Jira, word for word](releases/p18/README.md) |
-| has none of these | you write a sentence: `proofbound promise "<sentence>"` † | [A promise in plain words](releases/p20/README.md) |
+| has tickets, in Jira or any tracker your agent can read | the agent drafts them, you compare and agree: `proofbound promise --from <ticket>` | [Promises from a ticket your agent reads](releases/p21/README.md) |
+| has tickets in Jira Cloud and needs their exact words | Proofbound copies the acceptance criteria: `proofbound ticket import`, `ticket confirm` | [Promises from Jira, word for word](releases/p18/README.md) |
+| has none of these | you write a sentence: `proofbound promise "<sentence>"` | [A promise in plain words](releases/p20/README.md) |
 
 All end as a spec in git, in one of two formats, committed before the code. From there, tasks, reviews and
 warranties are the same. You choose the format once, at `init`, and don't need the tool installed.

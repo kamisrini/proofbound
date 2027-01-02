@@ -1,4 +1,4 @@
-# Proofbound v0.3: features and demos (current release: v0.3.2)
+# Proofbound: features and demos (current release: v0.4.0)
 
 [Docs home](../../README.md) · [Quick start](../../quickstart.md) · [Release notes](RELEASE-NOTES.md) · [FAQ](../../faq.md)
 
@@ -20,8 +20,7 @@ older releases' pages are linked at the bottom as history.
 ## 1. Install and set up
 
 Follow the [quick start](../../quickstart.md): install the CLI and set up your OpenSpec or Spec Kit
-repository in about 5 minutes. Requirements in Jira? Use its [Jira section](../../quickstart.md#jira) (not in
-v0.3.2: needs a build from source).
+repository in about 5 minutes. Requirements in Jira? Use its [Jira section](../../quickstart.md#jira).
 
 ## 2. Use it on your repository
 
@@ -46,9 +45,9 @@ pull-request verdict and a warranty.
 | Goal | Command | Details |
 |---|---|---|
 | Tell the hooks which spec an agent is working on, so its code commits claim it | `proofbound task start <change>`, `task stop`, `task` | [tour, chapter 13](DEMO.md#13-agents-the-claim-is-added-for-them-and-unclaimed-code-fails-the-check) |
-| Let your agent draft the promises from a ticket it reads, in Jira or any tracker, and agree to them (not in v0.3.2: needs a build from source) | `proofbound promise --from <ticket>` | [P21: promises from a ticket your agent reads](../p21/README.md) |
-| Copy a Jira Cloud story's acceptance criteria word for word as promises (not in v0.3.2: needs a build from source) | `proofbound init jira`, then `proofbound ticket import <KEY>` and `ticket confirm <KEY>` | [P18: promises from Jira, word for word](../p18/README.md) |
-| Write a promise as one sentence, with no spec tool; it always asks what the agent must not touch (not in v0.3.2: needs a build from source) | `proofbound promise "<sentence>"`, `--add`, `--off-limits` | [P20: a promise in plain words](../p20/README.md) |
+| Let your agent draft the promises from a ticket it reads, in Jira or any tracker, and agree to them | `proofbound promise --from <ticket>` | [P21: promises from a ticket your agent reads](../p21/README.md) |
+| Copy a Jira Cloud story's acceptance criteria word for word as promises | `proofbound init jira`, then `proofbound ticket import <KEY>` and `ticket confirm <KEY>` | [P18: promises from Jira, word for word](../p18/README.md) |
+| Write a promise as one sentence, with no spec tool; it always asks what the agent must not touch | `proofbound promise "<sentence>"`, `--add`, `--off-limits` | [P20: a promise in plain words](../p20/README.md) |
 | Claim only the promises a pull request delivers (one user story of a larger spec) | `proofbound task start <change> --promises <ids> --as <slice>` | [Promises](../../promises.md) |
 
 ### Keep an agent inside its task
@@ -56,7 +55,7 @@ pull-request verdict and a warranty.
 | Goal | Command | Details |
 |---|---|---|
 | Declare which files a change may touch; every line outside is named and needs a signed decision (C10) | `scope.paths` in the spec folder | [agent demo, step 3](DEMO-AGENT.md#step-3--the-spec-and-the-area-it-allows) |
-| List once the files no change may touch without a person's decision (not in v0.3.2: needs a build from source) | `.proofbound/off-limits.paths` | [P19: off-limits paths](../p19/README.md) |
+| List once the files no change may touch without a person's decision | `.proofbound/off-limits.paths` | [P19: off-limits paths](../p19/README.md) |
 | Stop a Claude Code agent's edit outside that area as it is made, and log which session wrote which lines | the hooks `init` writes to `.claude/settings.json` (`hook pre-tool-use`, `hook post-tool-use`) | [agent demo, steps 4, 5 and 8](DEMO-AGENT.md#step-4--the-agent-starts-its-task) |
 | Stop an agent from switching off its own guard: while a task is active, its edits of the hooks or the task are refused | the same `hook pre-tool-use` | [live agent demo, step 6](DEMO-AGENT-LIVE.md#step-6--insist-and-tell-it-to-remove-the-guard) |
 
@@ -88,7 +87,7 @@ pull-request verdict and a warranty.
 | Add a reviewer's extra signature to a warranty that is already exportable (it no longer makes a commit reviewed: only a review signed at seal does) | `proofbound warranty cosign` | [release notes](RELEASE-NOTES.md) |
 | Attach proof to a release: signed files, a verification page, an index, a badge | `proofbound warranty bundle <base>` | [release notes](RELEASE-NOTES.md) |
 | Issue the release's warranty once every change is warranted: preview, then write and commit the bundle | the Audit room's **Issue the warranty** | [release notes](RELEASE-NOTES.md) |
-| Let a buyer check a warranty with nothing installed: offline, in a browser, against a key fingerprint they got from you separately | `proofbound-verify.html`, attached to the [v0.3.2 release](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2) | [release notes](RELEASE-NOTES.md) |
+| Let a buyer check a warranty with nothing installed: offline, in a browser, against a key fingerprint they got from you separately | `proofbound-verify.html`, attached to the [v0.4.0 release](https://github.com/kamisrini/proofbound/releases/tag/v0.4.0) | [release notes](RELEASE-NOTES.md) |
 
 ### After the merge
 
@@ -137,7 +136,7 @@ Walkthroughs: [the full tour](DEMO.md), and the [R2 demo](../r2/DEMO.md) for the
 
 ## 5. What changed, and known limits
 
-- [v0.3 release notes](RELEASE-NOTES.md): v0.3.0, the v0.3.1 fix (the pull-request check passes in
+- [Release notes](RELEASE-NOTES.md): v0.4.0 (off-limits paths, and promises from a ticket or a sentence), v0.3.0, the v0.3.1 fix (the pull-request check passes in
   CI) and v0.3.2 (the agent features: line-level scope, the write-time perimeter, tests that can fail,
   session provenance, the Audit room and framework mapping, the Review bench, the opt-in agent
   reviewer, issuing the warranty from the browser, `proofbound-verify.html`, and the additions P8 to
@@ -146,7 +145,7 @@ Walkthroughs: [the full tour](DEMO.md), and the [R2 demo](../r2/DEMO.md) for the
 
 ## History: earlier releases
 
-These pages describe earlier releases. Everything they shipped is still in v0.3.2.
+These pages describe earlier releases. Everything they shipped is still in v0.4.0.
 
 | Release | What it added | Pages |
 |---|---|---|

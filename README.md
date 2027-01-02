@@ -62,9 +62,19 @@ curl -fsSL https://raw.githubusercontent.com/kamisrini/proofbound/main/install.s
 
 Then follow the [quick start](docs/quickstart.md) to set up your repository, and
 [Your first warranty](docs/releases/mvp/QUICKSTART.md) to use it. Current release:
-[v0.3.2](https://github.com/kamisrini/proofbound/releases/tag/v0.3.2).
+[v0.4.0](https://github.com/kamisrini/proofbound/releases/tag/v0.4.0).
 
-New in v0.3.2, in the browser (`proofbound ui`):
+New in v0.4.0:
+- **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
+  person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
+  any change to one, however it was made.
+- **Promises without a spec tool:** [let your agent read a ticket](docs/releases/p21/README.md), in Jira or any tracker,
+  and agree to the promises it drafts; [copy a Jira Cloud story word for word](docs/releases/p18/README.md); or
+  [write a sentence](docs/releases/p20/README.md). Each time you are asked what the agent must not touch, and the
+  promise is in git before the code. Not yet tried with a live agent on a real ticket, or on a live Jira site.
+  [The ways compared](docs/promises.md#where-promises-come-from).
+
+In the browser since v0.3.2 (`proofbound ui`):
 - **Review bench:** a reviewer does the whole review with no terminal: runs the tests, decides each
   untested part and each line outside the spec's area, then seals and signs.
 - **Agent reviewer, on by default:** an agent answers beside each question first and the person
@@ -75,19 +85,9 @@ New in v0.3.2, in the browser (`proofbound ui`):
 - **`proofbound-verify.html`**, attached to the release: a buyer checks a warranty offline in a
   browser, with nothing installed.
 
-Details: [v0.3 release notes](docs/releases/r3/RELEASE-NOTES.md).
+Details: [release notes](docs/releases/r3/RELEASE-NOTES.md).
 
-On `main`, not in v0.3.2 yet (build it [from source](#quick-start-from-source)):
-- **[Off-limits paths](docs/releases/p19/README.md):** list once the files no change may touch without a
-  person's decision, such as `src/payments/**`. Claude Code refuses an agent's edit to them, and a review names
-  any change to one, however it was made.
-- **Promises without a spec tool:** [let your agent read a ticket](docs/releases/p21/README.md), in Jira or any tracker,
-  and agree to the promises it drafts; [copy a Jira Cloud story word for word](docs/releases/p18/README.md); or
-  [write a sentence](docs/releases/p20/README.md). Each time you are asked what the agent must not touch, and the
-  promise is in git before the code. Not yet tried with a live agent on a real ticket, or on a live Jira site.
-  [The ways compared](docs/promises.md#where-promises-come-from).
-
-**Windows:** use WSL. The native build of v0.3.2 cannot sign a review or a warranty
+**Windows:** use WSL. The native build cannot sign a review or a warranty
 ([why](docs/faq.md#does-proofbound-run-on-windows-or-only-in-wsl)).
 
 **Start here:** set up with the [quick start](docs/quickstart.md); all documentation is in the [docs home](docs/README.md).
@@ -187,7 +187,7 @@ clean-clone proof of this release is recorded in
 **What Release 1 does not do yet:** it does not regenerate failing code, predict outcomes, govern
 actions with policy envelopes, issue portable signed warranties, or redistribute a bundled database —
 those are **Release 3**. Its first slice, the portable signed warranty, is accepted and published as
-v0.3.0 to v0.3.2 ([`docs/releases/r3/DEMO.md`](docs/releases/r3/DEMO.md)). **Release 2**, the SDD Warranty Connector, is
+v0.3.0 to v0.4.0 ([`docs/releases/r3/DEMO.md`](docs/releases/r3/DEMO.md)). **Release 2**, the SDD Warranty Connector, is
 built and accepted (2026-11-19): it warrants the output of spec-driven-development tools (OpenSpec and
 Spec Kit) by binding each commit to the exact spec revision it claims, recording independent
 verification, and flagging drift when a verified spec changes.

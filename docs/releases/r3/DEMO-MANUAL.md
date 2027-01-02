@@ -47,11 +47,11 @@ own key. The demo keeps their private keys in separate files so you can see that
 
 ## Before you start
 
-You need Proofbound v0.3.2 on your PATH, plus `git` and `jq`. Port 55432 must be free (Proofbound
+You need Proofbound v0.3.2 or later on your PATH, plus `git` and `jq`. Port 55432 must be free (Proofbound
 starts a private database there for each command and stops it afterwards).
 
 ```bash
-proofbound version    # proofbound v0.3.2
+proofbound version    # proofbound v0.4.0
 ```
 
 If that says `command not found`, install it with the one-line command in the [README](README.md), then
