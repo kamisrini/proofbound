@@ -6,8 +6,9 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the owner tries one real Jira story by hand (`docs/releases/p18/README.md`). Nothing
-else blocks it.
+**Exact next action:** the owner decides on draft 1 of `docs/plans/p21-promises-through-the-agent-spec.md` (§8, two
+choices). The owner does not like the P18 import and expected MCP: the agent reads the ticket, a person agrees
+through `proofbound promise --from <ticket>`. No code before a yes.
 
 **P20, a promise in plain words: built, code review used (1 of 1)** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,
 `VD-p20-plain-promise-2027-01-01`, `CI-plain-promise-pgnveq`). `proofbound promise`, `--add`, `--off-limits`; guide
