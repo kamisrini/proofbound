@@ -6,8 +6,8 @@ As of: 2027-01-01
 
 ## Resume — 2027-01-01
 
-**Exact next action:** the agent has `docs/plans/p21-promises-through-the-agent-spec.md` (draft 2, approved by the owner
-2027-01-01, `VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`) reviewed, fixes HIGH and MED, then builds it. The owner does not like the P18 import and expected MCP: the agent reads the ticket, a person agrees
+**Exact next action:** the agent has `docs/plans/p21-promises-through-the-agent-spec.md` (draft 3, spec round 1 answered, approved by the owner
+2027-01-01, `VD-p21-agent-read-tickets-2027-01-01`, `CI-agent-read-tickets-qfdwa5`) to build; then the one code review and the full gate. The owner does not like the P18 import and expected MCP: the agent reads the ticket, a person agrees
 through `proofbound promise --from <ticket>`. Ask before a push.
 
 **P20, a promise in plain words: built, code review used (1 of 1)** (spec draft 4, `docs/plans/p20-plain-promise-spec.md`,

@@ -583,7 +583,7 @@ agent must not touch; "none" is an answer, and it is kept in git.
 
 **Payoff (Law 11):** `docs/releases/p20/demo-promise.sh`, prints DEMO PASSED on both formats. Code review used (1 of 1), its HIGH and MED fixed; not in a release.
 
-## P21 — Promises from a ticket the agent reads (decided 2027-01-01; spec draft 2, `docs/plans/p21-promises-through-the-agent-spec.md`)
+## P21 — Promises from a ticket the agent reads (decided 2027-01-01; spec draft 3, `docs/plans/p21-promises-through-the-agent-spec.md`)
 
 **The problem:** P18 needs its own Jira login and reads Jira Cloud only; the agent can often read the ticket already.
 Decision: `VD-p21-agent-read-tickets-2027-01-01`. Intent: `CI-agent-read-tickets-qfdwa5`.
@@ -591,7 +591,7 @@ Decision: `VD-p21-agent-read-tickets-2027-01-01`. Intent: `CI-agent-read-tickets
 **What it does:** the agent drafts promises from a ticket it reads through MCP; a person agrees with
 `proofbound promise --from <ticket>`. The P18 import stays as the second way.
 
-**Payoff (Law 11):** `docs/releases/p21/demo-from-ticket.sh`, to print DEMO PASSED on both formats. Spec review next.
+**Payoff (Law 11):** `docs/releases/p21/demo-from-ticket.sh`, to print DEMO PASSED on both formats. Spec round 1 answered; build next.
 
 ## After P10 — the 2028–2030 queue (recorded 2026-12-08)
 
